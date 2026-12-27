@@ -26,8 +26,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Oracle Agent Spec SDK (independent check of relay spec)
-        run: pip install pyagentspec
+      - name: Python dependencies for Agent Spec validation and the real-world pack
+        run: python -m pip install pyagentspec pytest
       - name: git identity for test repositories
         run: |
           git config --global user.name ci
