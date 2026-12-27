@@ -322,3 +322,46 @@ func TestItemDiffAndActivity(t *testing.T) {
 		t.Fatalf("recent: %+v", recent)
 	}
 }
+
+// The blueprint editor can save a split station, a timed approval and a
+// schedule, and the state the panel draws from reports when each schedule
+// runs next.
+func TestPanelSavesSplitsTimeoutsAndSchedules(t *testing.T) {
+	ts, _, cfgPath := setup(t, "")
+	body := `{"schedules":[{"name":"nightly","title":"Update dependencies","at":"03:00"}],
+		"stages":[{"name":"split","kind":"split","agent":"a","max_items":4},
+		{"name":"approve","kind":"human","timeout_minutes":90,"on_timeout":"approve"},{"name":"ship","kind":"human"}]}`
+	if code, out := do(t, ts, "", "PUT", "/api/config/factory", body); code != 200 {
+		t.Fatalf("save: %d %v", code, out)
+	}
+	saved, _ := os.ReadFile(cfgPath)
+	for _, want := range []string{`"kind": "split"`, `"on_timeout": "approve"`, `"at": "03:00"`, `"x_keep": 1`} {
+		if !strings.Contains(string(saved), want) {
+			t.Errorf("relay.json lacks %s:\n%s", want, saved)
+		}
+	}
+	var st struct {
+		Kinds     []string `json:"kinds"`
+		Schedules []struct {
+			Name string    `json:"name"`
+			Next time.Time `json:"next"`
+		} `json:"schedules"`
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		getJSON(t, ts.URL, "/api/state", &st)
+		if len(st.Schedules) == 1 && !st.Schedules[0].Next.IsZero() || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(strings.Join(st.Kinds, ","), "split") {
+		t.Errorf("kinds: %v", st.Kinds)
+	}
+	if len(st.Schedules) != 1 || st.Schedules[0].Name != "nightly" || st.Schedules[0].Next.Before(time.Now()) {
+		t.Errorf("schedules: %+v", st.Schedules)
+	}
+	if code, _ := do(t, ts, "", "PUT", "/api/config/factory", `{"stages":[{"name":"ship","kind":"human"},{"name":"split","kind":"split","agent":"a"}]}`); code == 200 {
+		t.Error("a split as the last station should be refused")
+	}
+}

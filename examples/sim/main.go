@@ -28,15 +28,19 @@ import (
 
 // Item is the part of relay's item record the checks read.
 type Item struct {
-	ID      string         `json:"id"`
-	Title   string         `json:"title"`
-	Status  string         `json:"status"`
-	Stage   string         `json:"stage"`
-	Reason  string         `json:"reason"`
-	Base    string         `json:"base"`
-	Branch  string         `json:"branch"`
-	Visits  map[string]int `json:"visits"`
-	History []struct {
+	ID     string         `json:"id"`
+	Title  string         `json:"title"`
+	Status string         `json:"status"`
+	Stage  string         `json:"stage"`
+	Reason string         `json:"reason"`
+	Base   string         `json:"base"`
+	Branch string         `json:"branch"`
+	Visits map[string]int `json:"visits"`
+	// A split station's links between an epic and its stories.
+	Parent   string   `json:"parent"`
+	Children []string `json:"children"`
+	After    []string `json:"after"`
+	History  []struct {
 		Stage   string    `json:"stage"`
 		Visit   int       `json:"visit"`
 		Agent   string    `json:"agent"`

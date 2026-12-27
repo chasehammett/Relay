@@ -141,7 +141,10 @@ func (p *Pipeline) callOnce(ctx context.Context, a agent.Agent, c callInfo) (age
 	}
 	id := p.spend.start()
 	defer p.spend.end(id)
-	req := agent.Request{Role: c.role, Task: c.task, Prompt: c.prompt, Dir: c.dir, Check: c.check}
+	req := agent.Request{Role: c.role, Task: c.task, Prompt: c.prompt, Dir: c.dir, Check: c.check,
+		// Planning and judging never need to change the code, and a verifier
+		// that could edit the work it reviews could also pass it.
+		ReadOnly: c.role == "planner" || c.role == "verifier"}
 	if p.OnTrace != nil {
 		role, task := c.role, c.task
 		req.Trace = func(e agent.HarnessEvent) { p.OnTrace(role, task, e) }

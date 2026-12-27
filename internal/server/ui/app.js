@@ -226,7 +226,7 @@ function who(stage) {
   const list = [stage.agent, ...(stage.cascade || [])].filter(Boolean);
   if (stage.kind === "relay" && !list.length) return "roles.worker";
   if (stage.kind === "gate") return "$ " + stage.run;
-  if (stage.kind === "human") return "you";
+  if (stage.kind === "human") return stage.on_timeout ? `you, else ${stage.on_timeout} after ${stage.timeout_minutes} min` : "you";
   if (stage.kind === "publish") return stage.merge ? "CI, then merge" : "CI, then you merge";
   return list.join(" → ");
 }
@@ -250,6 +250,9 @@ function viewLine() {
       kpi(today.length, "shipped today", "--ok"),
       kpi(stats.done ? pct(stats.first_pass_rate) : "–", "done with no rework", "--accent"),
       kpi(money(stats.total_cost_usd), "metered spend", "--gate")));
+  const due = (st.schedules || []).filter((x) => x.next);
+  if (due.length) add(wrap, h("div", { class: "inbox sched" }, h("strong", {}, "Scheduled"),
+    due.map((x) => h("span", { class: "chip", title: x.description || "" }, "⟳ ", trunc(x.title, 32), h("span", { class: "muted" }, " · " + new Date(x.next).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }))))));
   if (waiting.length) add(wrap, h("div", { class: "inbox" }, h("strong", {}, `${waiting.length === 1 ? "1 item needs" : waiting.length + " items need"} your decision`),
     waiting.map((i) => h("span", { class: "chip", onclick: () => openItem(i.id) }, h("span", { class: "dot waiting" }), `${trunc(i.title, 40)} · ${i.stage}`))));
   if (!st.items.length) {
@@ -327,6 +330,7 @@ function card(it) {
       !active(it) ? h("span", {}, since(it.updated) + " ago") : null),
     it.status === "running" && live && live.stage === it.stage ? h("div", { class: "tick" + (live.err ? " err" : ""), title: live.text }, "› " + live.text) : null,
     it.status === "failed" ? h("div", { class: "m err" }, trunc(it.reason, 90)) : null,
+    links(it),
     pips(it));
   if (it.status === "waiting") {
     add(c, h("div", { class: "acts" },
@@ -334,6 +338,19 @@ function card(it) {
       h("button", { class: "small", onclick: (e) => { e.stopPropagation(); reject(it); } }, "Send back")));
   }
   return c;
+}
+
+// links shows how an item relates to others: the stories a split made, what
+// it waits on, and the schedule that added it.
+function links(it) {
+  const byID = Object.fromEntries((S.state.items || []).map((i) => [i.id, i]));
+  const waits = it.status === "queued" ? (it.after || []).filter((id) => byID[id] && byID[id].status !== "done") : [];
+  const parts = [];
+  if ((it.children || []).length) parts.push(h("span", { class: "tag k-split", title: "split into stories" }, `split into ${it.children.length}`));
+  if (waits.length) parts.push(h("span", { class: "tag k-human", title: waits.map((id) => byID[id].title).join(", ") }, `waits on ${waits.length === 1 ? trunc(byID[waits[0]].title, 26) : waits.length + " items"}`));
+  if (it.parent && byID[it.parent]) parts.push(h("span", { class: "tag", title: "part of " + byID[it.parent].title }, "part of " + trunc(byID[it.parent].title, 22)));
+  if (it.schedule) parts.push(h("span", { class: "tag k-gate", title: "added by a schedule" }, "⟳ " + it.schedule));
+  return parts.length ? h("div", { class: "m links" }, parts) : null;
 }
 
 function reject(it) {
@@ -420,12 +437,22 @@ function drawItem() {
         h("span", {}, "From"), h("code", {}, (it.base || "").slice(0, 12)),
         it.branch ? [h("span", {}, "Code on"), h("code", {}, it.branch)] : null,
         it.issue ? [h("span", {}, "Issue"), h("a", { class: "wl", href: it.issue.url, target: "_blank", rel: "noreferrer" }, "#" + it.issue.number + " ↗")] : null,
+        it.parent ? [h("span", {}, "Part of"), h("span", { class: "chips" }, itemLink(it.parent))] : null,
+        (it.children || []).length ? [h("span", {}, "Split into"), h("span", { class: "chips" }, it.children.map(itemLink))] : null,
+        (it.after || []).length ? [h("span", {}, "Waits on"), h("span", { class: "chips" }, it.after.map(itemLink))] : null,
+        it.schedule ? [h("span", {}, "Added by"), h("span", {}, "schedule " + it.schedule)] : null,
         it.description ? [h("span", {}, "Brief"), h("span", { style: "white-space: pre-wrap" }, it.description)] : null),
       h("div", { class: "chips", style: "margin-top: 10px" }, acts, h("button", { class: "ghost", title: "This item's notes in .relay/vault", onclick: () => { closeDrawer(); openFile("vault", `items/${it.id}/${it.id}.md`); } }, "Open in vault")),
       h("div", { class: "tabs" }, tab("timeline", "Timeline", (it.history || []).length), tab("docs", "Documents", (it.files || []).length), tab("diff", "Diff"), tab("live", "Live"))),
     h("div", { class: "dbody" }, body));
   d.hidden = false;
   if (S.tab === "live") { const t = d.querySelector(".term"); if (t) t.scrollTop = t.scrollHeight; }
+}
+
+// itemLink opens another item from this one, with its status.
+function itemLink(id) {
+  const x = (S.state.items || []).find((i) => i.id === id);
+  return h("span", { class: "chip", onclick: () => openItem(id) }, h("span", { class: "dot " + (x ? x.status : "canceled") }), x ? trunc(x.title, 36) : id);
 }
 
 function timeline(it) {
@@ -685,8 +712,8 @@ function paintConsoleRight() {
 
 // ---------- blueprint ----------
 // KIND_NAME is what the panel calls each kind of station in relay.json.
-const KIND_NAME = { agent: "agent", relay: "build", gate: "check", human: "approval", publish: "publish" };
-const KIND_COLOR = { agent: "--run", relay: "--accent", gate: "--gate", human: "--human", publish: "--flare" };
+const KIND_NAME = { agent: "agent", split: "split", relay: "build", gate: "check", human: "approval", publish: "publish" };
+const KIND_COLOR = { agent: "--run", split: "--accent2", relay: "--accent", gate: "--gate", human: "--human", publish: "--flare" };
 function flowDiagram(bp) {
   const W = 150, H = 58, G = 40, top = 64, n = bp.stages.length;
   const width = n * W + (n - 1) * G + 20, height = top + H + 24;
@@ -752,7 +779,7 @@ function viewBlueprint() {
     const earlier = bp.stages.slice(0, i + 1).map((o) => o.name).filter(Boolean);
     const f = [field("Name", text(x, "name", "review")), field("Kind", select(x, "kind", st.kinds, null, KIND_NAME))];
     const panel = (x.panel || []).length > 0;
-    if ((x.kind === "agent" && !panel) || x.kind === "relay") {
+    if ((x.kind === "agent" && !panel) || x.kind === "relay" || x.kind === "split") {
       f.push(field(x.kind === "relay" ? "Worker" : "Agent", select(x, "agent", agents, x.kind === "relay" ? "roles.worker" : "choose…")));
       f.push(field("Cascade on rework", h("input", { value: (x.cascade || []).join(", "), placeholder: "local-big, claude",
         onchange: (e) => { const v = e.target.value.split(",").map((y) => y.trim()).filter(Boolean); x.cascade = v.length ? v : undefined; rerender(); } }), "each later visit uses the next agent"));
@@ -764,7 +791,15 @@ function viewBlueprint() {
         onchange: (e) => { const v = e.target.value.split(",").map((y) => y.trim()).filter(Boolean); x.panel = v.length ? v : undefined; if (v.length) { x.agent = undefined; x.cascade = undefined; x.pass = "verdict"; } else x.quorum = undefined; rerender(); } }), "several agents vote; replaces agent"));
       if (panel) f.push(field("Quorum", select(x, "quorum", ["all", "majority", "any"]), "how many must pass"));
     }
-    if (x.kind === "agent" || x.kind === "relay") f.push(field("Skills", h("input", { value: (x.skills || []).join(", "), placeholder: "pstack:tdd, pstack:unslop",
+    if (x.kind === "split") {
+      f.push(field("Playbook", text(x, "playbook", "split"), st.playbooks[x.name] ? "now: " + st.playbooks[x.name] : null));
+      f.push(field("Most stories", text(x, "max_items", "8", true), "per item; small items pass on whole"));
+    }
+    if (x.kind === "human") {
+      f.push(field("Decide after (minutes)", text(x, "timeout_minutes", "never", true), "for an unattended line"));
+      if (x.timeout_minutes) f.push(field("Then", select(x, "on_timeout", ["approve", "reject"], "keep waiting")));
+    }
+    if (x.kind === "agent" || x.kind === "relay" || x.kind === "split") f.push(field("Skills", h("input", { value: (x.skills || []).join(", "), placeholder: "pstack:tdd, pstack:unslop",
       onchange: (e) => { const v = e.target.value.split(",").map((y) => y.trim()).filter(Boolean); x.skills = v.length ? v : undefined; rerender(); } }), "added to its instructions; browse them on Skills"));
     if (x.kind === "gate") f.push(field("Command", text(x, "run", "go test ./..."), "{branch} {base} {item} are filled in"), field("Minimum coverage %", text(x, "min_coverage", "off", true), "reads the total the command prints"));
     if (x.kind === "publish") f.push(field("Merge", h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!x.merge, onchange: (e) => { x.merge = e.target.checked || undefined; rerender(); } }), "merge when CI passes"), "off: you merge it"));
@@ -793,14 +828,32 @@ function viewBlueprint() {
         field("Stop the line after", text(bp, "stop_after_failures", "3", true), "failed items in a row (−1: never)"),
         field("Playbooks folder", text(bp, "playbooks_dir", "~/zstack/skills"), "your own skills; the bundled packs fill gaps"),
         field("Lessons", h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!bp.lessons, onchange: (e) => { bp.lessons = e.target.checked || undefined; rerender(); } }), "remember why work was sent back"), "stations read recent lessons before they start"))),
+    schedulesEditor(bp, field, text, rerender),
     h("div", { class: "panel section" }, h("h2", {}, "Stations"), rows,
       h("div", { class: "chips", style: "margin-top: 12px" },
         h("button", { onclick: () => { bp.stages.push({ name: "review-" + (bp.stages.length + 1), kind: "agent", agent: agents[0], pass: "verdict" }); S.edit = bp.stages.length - 1; rerender(); } }, "+ Agent"),
         agents.length > 1 ? h("button", { onclick: () => { bp.stages.push({ name: "panel-" + (bp.stages.length + 1), kind: "agent", panel: agents.slice(0, 3), quorum: "majority", pass: "verdict" }); S.edit = bp.stages.length - 1; rerender(); } }, "+ Review panel") : null,
         h("button", { onclick: () => { bp.stages.push({ name: "tests", kind: "gate", run: "make test" }); S.edit = bp.stages.length - 1; rerender(); } }, "+ Check"),
         h("button", { onclick: () => { bp.stages.push({ name: "approve", kind: "human" }); S.edit = bp.stages.length - 1; rerender(); } }, "+ Approval"),
+        h("button", { onclick: () => { bp.stages.splice(Math.min(1, bp.stages.length), 0, { name: "split", kind: "split", agent: agents[0] }); S.edit = Math.min(1, bp.stages.length - 1); rerender(); } }, "+ Split"),
         h("button", { onclick: () => { bp.stages.push({ name: "build", kind: "relay" }); S.edit = bp.stages.length - 1; rerender(); } }, "+ Build"),
         h("button", { onclick: () => go("workflows") }, "Ready-made checks and CI"))));
+}
+
+// schedulesEditor edits the line's recurring items.
+function schedulesEditor(bp, field, text, rerender) {
+  const list = bp.schedules || [];
+  const rows = list.map((sc, i) => h("div", { class: "grid sched" },
+    field("Name", text(sc, "name", "nightly-deps")),
+    field("Item title", text(sc, "title", "Update dependencies")),
+    field("Every (hours)", text(sc, "every_hours", "", true), "or a daily time"),
+    field("Daily at", text(sc, "at", "03:00"), "HH:MM, server time"),
+    field("Description", text(sc, "description", "What the item should do")),
+    h("div", { class: "tools" }, h("button", { class: "small danger", "aria-label": "Remove schedule", onclick: () => { list.splice(i, 1); bp.schedules = list.length ? list : undefined; rerender(); } }, "✕"))));
+  return h("div", { class: "panel section" }, h("h2", { style: "margin-bottom: 4px" }, "Schedules"),
+    h("p", { class: "hint" }, "Recurring work the line adds by itself. A schedule skips its turn while its last item is still on the line."),
+    rows,
+    h("button", { style: "margin-top: 10px", onclick: () => { bp.schedules = [...list, { name: "schedule-" + (list.length + 1), title: "", every_hours: 24 }]; rerender(); } }, "+ Schedule"));
 }
 
 // ---------- models ----------

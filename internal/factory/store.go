@@ -26,6 +26,9 @@ type Store struct {
 	ev    *os.File
 	subs  map[chan Event]struct{}
 	lock  string
+	// ran is when each schedule last added an item or skipped its turn,
+	// loaded from schedules.json on first use.
+	ran map[string]time.Time
 	// activity is each item's recent live log, newest last. It lives in
 	// memory only: it shows what a station is doing now, and the stage
 	// documents and run files are the durable record.
@@ -164,11 +167,9 @@ func (s *Store) takeLock() error {
 		if !errors.Is(err, os.ErrExist) {
 			return err
 		}
-		b, _ := os.ReadFile(s.lock)
-		var pid int
-		_, _ = fmt.Sscanf(string(b), "%d", &pid)
+		pid, url := readLock(s.lock)
 		if pid > 0 && processAlive(pid) {
-			return fmt.Errorf("the factory in %s is already open (pid %d); stop that relay first", s.Dir, pid)
+			return &LockedError{Dir: s.Dir, PID: pid, URL: url}
 		}
 		_ = os.Remove(s.lock)
 	}
@@ -176,6 +177,36 @@ func (s *Store) takeLock() error {
 }
 
 func (s *Store) releaseLock() { _ = os.Remove(s.lock) }
+
+// LockedError is a factory another relay process has open. URL is its
+// control panel's address when it serves one.
+type LockedError struct {
+	Dir string
+	PID int
+	URL string
+}
+
+func (e *LockedError) Error() string {
+	if e.URL != "" {
+		return fmt.Sprintf("the factory in %s is already open by relay serve at %s (pid %d)", e.Dir, e.URL, e.PID)
+	}
+	return fmt.Sprintf("the factory in %s is already open (pid %d); stop that relay first", e.Dir, e.PID)
+}
+
+// readLock reads the pid on a lock file's first line and the panel address
+// on its second, if any.
+func readLock(path string) (pid int, url string) {
+	b, _ := os.ReadFile(path)
+	first, rest, _ := strings.Cut(string(b), "\n")
+	_, _ = fmt.Sscanf(first, "%d", &pid)
+	return pid, strings.TrimSpace(rest)
+}
+
+// Advertise records the control panel's address in the lock file, so a
+// relay command that finds the factory open can say where to send itself.
+func (s *Store) Advertise(url string) error {
+	return os.WriteFile(s.lock, []byte(fmt.Sprintf("%d\n%s\n", os.Getpid(), url)), 0o644)
+}
 
 // Close releases the lock and the event log.
 func (s *Store) Close() error {
@@ -353,5 +384,7 @@ func clone(it *Item) *Item {
 	}
 	c.History = append([]Step(nil), it.History...)
 	c.RunIDs = append([]string(nil), it.RunIDs...)
+	c.Children = append([]string(nil), it.Children...)
+	c.After = append([]string(nil), it.After...)
 	return &c
 }

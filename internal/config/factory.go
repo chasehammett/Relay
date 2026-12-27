@@ -18,7 +18,20 @@ const (
 	// StagePublish pushes the item, opens a pull or merge request and waits
 	// for CI; with merge it merges once CI passes.
 	StagePublish = "publish"
+	// StageSplit asks an agent whether the item is too big for one build
+	// and, if so, breaks it into smaller items with an order between them.
+	// The new items start at the next station; the original ends there.
+	StageSplit = "split"
 )
+
+// Human stage timeouts.
+const (
+	OnTimeoutApprove = "approve"
+	OnTimeoutReject  = "reject"
+)
+
+// DefaultMaxItems is how many items a split station may make from one.
+const DefaultMaxItems = 8
 
 // Panel quorums.
 const (
@@ -51,7 +64,20 @@ type Factory struct {
 	Lessons bool `json:"lessons,omitempty"`
 	// Intake queues tracker issues that carry a label.
 	Intake *Intake `json:"intake,omitempty"`
-	Stages []Stage `json:"stages"`
+	// Schedules add an item on a timetable: a nightly dependency update, a
+	// weekly pass over flaky tests. A schedule whose last item is still on
+	// the line skips its turn instead of piling up.
+	Schedules []Schedule `json:"schedules,omitempty"`
+	Stages    []Stage    `json:"stages"`
+}
+
+// Schedule is recurring work. Set every_hours or at, not both.
+type Schedule struct {
+	Name        string  `json:"name"`
+	Title       string  `json:"title"`
+	Description string  `json:"description,omitempty"`
+	EveryHours  float64 `json:"every_hours,omitempty"` // from when the line starts
+	At          string  `json:"at,omitempty"`          // daily, "HH:MM" in the server's local time
 }
 
 // Intake watches the repository's issues on GitHub or GitLab. Adding the
@@ -98,7 +124,20 @@ type Stage struct {
 	OnFail         string `json:"on_fail,omitempty"`
 	MaxRework      int    `json:"max_rework,omitempty"`      // how many times OnFail may be taken. Default 2
 	WIP            int    `json:"wip,omitempty"`             // overrides Factory.WIP for this stage
-	TimeoutMinutes int    `json:"timeout_minutes,omitempty"` // gates (default 30) and publish (default 60)
+	TimeoutMinutes int    `json:"timeout_minutes,omitempty"` // gates (default 30), publish (default 60), human (with on_timeout)
+	// OnTimeout decides for a person who has not answered a human stage in
+	// timeout_minutes: approve or reject. Empty: wait for as long as it takes.
+	OnTimeout string `json:"on_timeout,omitempty"`
+	// MaxItems caps how many items a split station makes from one. Default 8.
+	MaxItems int `json:"max_items,omitempty"`
+}
+
+// SplitLimit is a split stage's item cap with the default filled in.
+func (s Stage) SplitLimit() int {
+	if s.MaxItems > 0 {
+		return s.MaxItems
+	}
+	return DefaultMaxItems
 }
 
 // StageWIP is the limit for one stage.
@@ -166,6 +205,9 @@ func (c *Config) validateFactory() error {
 	if f.Intake != nil && strings.TrimSpace(f.Intake.Label) == "" {
 		return fmt.Errorf("factory: intake needs a label")
 	}
+	if err := validateSchedules(f.Schedules); err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 	for i, s := range f.Stages {
 		where := fmt.Sprintf("factory stage %d (%s)", i+1, s.Name)
@@ -202,6 +244,9 @@ func (c *Config) validateStage(s Stage, i int) error {
 	if err := validateKind(s); err != nil {
 		return err
 	}
+	if s.Kind == StageSplit && i == len(c.Factory.Stages)-1 {
+		return fmt.Errorf("a split stage hands its items to the next station, so it cannot be last")
+	}
 	for _, a := range append(append([]string{s.Agent}, s.Cascade...), s.Panel...) {
 		if _, ok := c.Agents[a]; a != "" && !ok {
 			return fmt.Errorf("unknown agent %q", a)
@@ -226,19 +271,34 @@ func validateKind(s Stage) error {
 		if s.AgentFor(0) == "" && len(s.Panel) == 0 {
 			return fmt.Errorf("agent stages need an agent or a panel")
 		}
+	case StageSplit:
+		if s.AgentFor(0) == "" {
+			return fmt.Errorf("split stages need an agent")
+		}
 	case StageRelay, StageHuman, StagePublish:
 	case StageGate:
 		if strings.TrimSpace(s.Run) == "" {
 			return fmt.Errorf("gate stages need run")
 		}
 	default:
-		return fmt.Errorf("unknown kind %q (want agent, relay, gate, human or publish)", s.Kind)
+		return fmt.Errorf("unknown kind %q (want agent, relay, gate, human, publish or split)", s.Kind)
 	}
+	return s.validateFields()
+}
+
+// validateFields checks the settings that belong to some kinds of station.
+func (s Stage) validateFields() error {
 	if err := s.validateWorkflow(); err != nil {
 		return err
 	}
-	if len(s.Skills) > 0 && s.Kind != StageAgent && s.Kind != StageRelay {
-		return fmt.Errorf("skills are for agent and relay stages")
+	if len(s.Skills) > 0 && s.Kind != StageAgent && s.Kind != StageRelay && s.Kind != StageSplit {
+		return fmt.Errorf("skills are for agent, relay and split stages")
+	}
+	if s.MaxItems != 0 && (s.Kind != StageSplit || s.MaxItems < 2) {
+		return fmt.Errorf("max_items is for split stages and must be at least 2")
+	}
+	if err := s.validateTimeout(); err != nil {
+		return err
 	}
 	if s.Pass != "" && s.Pass != PassOutput && s.Pass != PassVerdict {
 		return fmt.Errorf("pass %q is not output or verdict", s.Pass)

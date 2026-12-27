@@ -43,6 +43,10 @@ type Request struct {
 	// something the caller needs (a review without its VERDICT line). It
 	// is far cheaper than rerunning the whole call. CLI agents ignore it.
 	Require func(answer string) (followUp string)
+	// ReadOnly offers the model only the tools that read (list, find, grep,
+	// read). Planners, verifiers and relay agent -plan use it, so a call
+	// meant to judge or plan cannot change the code. CLI agents ignore it.
+	ReadOnly bool
 }
 
 // Timed limits every call to an agent to D. A call that hits the limit fails

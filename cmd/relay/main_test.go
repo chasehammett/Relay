@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -13,6 +14,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/chasehammett/relay/internal/agent"
+	"github.com/chasehammett/relay/internal/factory"
 )
 
 // TestBinaryEndToEnd builds the real relay binary and runs it against a real
@@ -520,6 +524,62 @@ func TestAgentCommand(t *testing.T) {
 	}
 }
 
+// relay agent -plan reads and plans: the model is offered no tool that
+// writes, an edit it sends anyway changes nothing, and the plan is printed.
+func TestAgentPlanModeChangesNothing(t *testing.T) {
+	tmp := t.TempDir()
+	bin := filepath.Join(tmp, "relay")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	var offered []string
+	turn := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Tools []struct {
+				Function struct{ Name string } `json:"function"`
+			} `json:"tools"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		turn++
+		if turn == 1 {
+			for _, tl := range req.Tools {
+				offered = append(offered, tl.Function.Name)
+			}
+		}
+		msg := map[string]any{"role": "assistant", "content": "1. change greet.go to return hello\n2. test with go test"}
+		if turn == 1 {
+			msg = map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "c1", "type": "function",
+				"function": map[string]any{"name": "edit_file", "arguments": `{"path": "greet.go", "old": "\"hi\"", "new": "\"hello\""}`}}}}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": msg, "finish_reason": "stop"}},
+			"usage": map[string]any{"prompt_tokens": 10, "completion_tokens": 5}})
+	}))
+	defer srv.Close()
+	repo := filepath.Join(tmp, "repo")
+	os.MkdirAll(repo, 0o755)
+	src := "package greet\n\nfunc Hello() string { return \"hi\" }\n"
+	os.WriteFile(filepath.Join(repo, "greet.go"), []byte(src), 0o644)
+	cfgPath := filepath.Join(tmp, "relay.json")
+	os.WriteFile(cfgPath, []byte(fmt.Sprintf(`{"agents": {"local": {"type": "openai", "base_url": %q, "model_id": "m", "allow_shell": true}},
+		"roles": {"planner": "local", "worker": "local", "verifier": "local"}}`, srv.URL)), 0o644)
+	cmd := exec.Command(bin, "agent", "-plan", "-c", cfgPath, "-C", repo, "make Hello return hello")
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("relay agent -plan: %v\n%s", err, stderr.String())
+	}
+	if got, _ := os.ReadFile(filepath.Join(repo, "greet.go")); string(got) != src {
+		t.Fatalf("plan mode changed greet.go:\n%s", got)
+	}
+	if strings.Join(offered, ",") != "list_files,find_files,grep,read_file" {
+		t.Errorf("tools offered in plan mode: %v", offered)
+	}
+	if !strings.Contains(stdout.String(), "1. change greet.go") || !strings.Contains(stderr.String(), "plan mode") {
+		t.Errorf("stdout %q\nstderr %q", stdout.String(), stderr.String())
+	}
+}
+
 func TestFactoryFlagsMayFollowTheID(t *testing.T) {
 	fs := flag.NewFlagSet("x", flag.ContinueOnError)
 	note := fs.String("note", "", "")
@@ -527,5 +587,47 @@ func TestFactoryFlagsMayFollowTheID(t *testing.T) {
 	pos := parseInterspersed(fs, []string{"item-1", "-server", "http://h", "-note", "fix it", "--", "-literal"})
 	if *note != "fix it" || *srv != "http://h" || strings.Join(pos, ",") != "item-1,-literal" {
 		t.Fatalf("note %q server %q pos %q", *note, *srv, pos)
+	}
+}
+
+// /plan and /build switch an interactive session's mode between tasks.
+func TestAgentSessionSwitchesModes(t *testing.T) {
+	var readOnly []bool
+	a := agent.Func{ID: "a", F: func(_ context.Context, r agent.Request) (agent.Result, error) {
+		readOnly = append(readOnly, r.ReadOnly)
+		return agent.Result{Output: "ok"}, nil
+	}}
+	var out, log strings.Builder
+	s := &agentSession{a: a, dir: t.TempDir(), out: &out, log: &log, quiet: true}
+	if err := s.repl(context.Background(), strings.NewReader("first\n/plan\nsecond\n/build\nthird\n")); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(readOnly) != "[false true false]" {
+		t.Errorf("read-only per task: %v", readOnly)
+	}
+	if !strings.Contains(log.String(), "plan mode") || !strings.Contains(log.String(), "build mode") {
+		t.Errorf("log: %s", log.String())
+	}
+}
+
+// factory ls and show name an item's split, what it waits on and the
+// schedule that added it.
+func TestFactoryListingShowsLinks(t *testing.T) {
+	epic := &factory.Item{ID: "e1", Title: "CSV export", Status: factory.Done, Stage: "split", Children: []string{"s1", "s2"}}
+	story := &factory.Item{ID: "s2", Title: "Export button", Status: factory.Queued, Stage: "build", Parent: "e1", After: []string{"s1"}}
+	nightly := &factory.Item{ID: "n1", Title: "Update deps", Status: factory.Queued, Stage: "build", Schedule: "nightly"}
+	var ls strings.Builder
+	if err := printItems(&ls, []*factory.Item{epic, story, nightly}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"CSV export  (split into 2)", "Export button  (waits on s1)", "Update deps  [schedule nightly]"} {
+		if !strings.Contains(ls.String(), want) {
+			t.Errorf("ls lacks %q:\n%s", want, ls.String())
+		}
+	}
+	var show strings.Builder
+	printItem(&show, story)
+	if !strings.Contains(show.String(), "part of: e1") || !strings.Contains(show.String(), "starts after: s1") {
+		t.Errorf("show:\n%s", show.String())
 	}
 }

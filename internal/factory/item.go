@@ -50,6 +50,15 @@ type Item struct {
 	Issue  *IssueRef `json:"issue,omitempty"`
 	Change string    `json:"change,omitempty"`
 
+	// Parent is the item a split station made this one from, and Children
+	// the items a split made from this one. After lists items that must
+	// ship (be done) before this one starts.
+	Parent   string   `json:"parent,omitempty"`
+	Children []string `json:"children,omitempty"`
+	After    []string `json:"after,omitempty"`
+	// Schedule names the schedule that added the item.
+	Schedule string `json:"schedule,omitempty"`
+
 	// Base is the commit the item started from; Branch is where its code is
 	// (the latest integration branch of a relay stage), empty before any.
 	Base   string   `json:"base,omitempty"`

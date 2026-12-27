@@ -1,6 +1,6 @@
 # Multi-agent simulation
 
-`examples/sim` runs the software factory through 22 scenarios with many agents at once, end to end, through the real `relay` binary. Each scenario:
+`examples/sim` runs the software factory through 23 scenarios with many agents at once, end to end, through the real `relay` binary. Each scenario:
 
 1. starts a fresh git repository holding a small Go module with a test
 2. writes a `relay.json` whose agents point at scripted model personas
@@ -15,7 +15,7 @@ The work is real code. Workers write a Go function and its test. The gates run `
 - at the `qa` station
 
 ```sh
-make sim                                   # builds bin/relay, runs all 22
+make sim                                   # builds bin/relay, runs all 23
 go run ./examples/sim -relay bin/relay -only quorum -v   # some, with relay's output
 ```
 
@@ -48,7 +48,7 @@ When an item comes back for rework, a persona changes its file, as a model actin
 
 ## Results
 
-The latest run had all 22 scenarios passing every check. The last column comes from the driver's own checkout of each shipped branch, not from relay. In total, 43 branches were checked and 86 tests passed.
+The latest run had all 23 scenarios passing every check. The last column comes from the driver's own checkout of each shipped branch, not from relay. In total, 60 branches were checked and 122 tests passed.
 
 | scenario | items | time | requests | over Anthropic API | injected errors | `go test` on shipped branches | checks |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -74,8 +74,9 @@ The latest run had all 22 scenarios passing every check. The last column comes f
 | `load` | done 16 | 14.7s | 176 | 0 | 0 | 32 tests passing | 7/7 |
 | `compaction-openai` | done 1 | 1.6s | 9 | 0 | 0 | 2 tests passing | 3/3 |
 | `compaction-anthropic` | done 1 | 1.7s | 9 | 7 | 0 | 2 tests passing | 3/3 |
+| `epic-split` | done 8 (2 epics, 6 stories) | 5.0s | 46 | 0 | 0 | 14 tests passing | 6/6 |
 
-Each passing branch runs two tests: the module's own, and the one the worker wrote.
+Each passing branch runs two tests: the module's own, and the one the worker wrote. In `epic-split` an API story's branch also carries its core story's code and test, so it runs three.
 
 What each scenario checks:
 
@@ -98,6 +99,10 @@ What each scenario checks:
 - **andon**: a gate that always fails, with `stop_after_failures` 2. The line stops after two failed items. WIP is per station, so a third item was already building while the second sat at the gate. It finishes that build and waits; the last two never start.
 - **load**: 16 items at WIP 6, each worker capped at 2 calls in flight. Every item ships, each built once. Neither worker ever goes over its cap, and both reach it.
 - **compaction-\***: an 8K window and a 300 KB file. Relay compacts the conversation, the worker carries on from its notes, and the item ships.
+- **epic-split**: a `split` station breaks each of two epics into three stories: a core, an API that comes after the core, and docs that need neither.
+  - The epics are never built themselves; the six stories are, each through a real build and the Go tests.
+  - No API story starts before its core story has shipped, by the items' own timestamps.
+  - Each API story's branch holds its core story's file, so it was built on that code, and `go test` passes on it.
 
 ## What the simulation found
 

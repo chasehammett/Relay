@@ -190,6 +190,8 @@ type stateReply struct {
 	Lint    []string          `json:"lint"`      // blueprint warnings
 	Mermaid string            `json:"mermaid"`
 	Now     time.Time         `json:"now"`
+	// Schedules are the blueprint's recurring items and when each runs next.
+	Schedules []factory.ScheduleStatus `json:"schedules"`
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
@@ -200,13 +202,14 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	books := map[string]string{}
 	for _, st := range cfg.Factory.Stages {
 		names = append(names, st.Name)
-		if st.Kind == config.StageAgent {
+		if st.Kind == config.StageAgent || st.Kind == config.StageSplit {
 			books[st.Name] = factory.ResolvePlaybook(st.Playbook, st.Name, cfg.Factory.PlaybooksDir, s.F.Repo).Source
 		}
 	}
 	reply(w, stateReply{Stopped: stopped, Why: why, Items: items, Factory: cfg.Factory, Agents: agentViews(cfg),
 		Roles: cfg.Roles, Stats: factory.Compute(items, names), Config: path, Books: books, Now: time.Now(), Lint: cfg.Factory.Lint(), Mermaid: cfg.Factory.Mermaid(),
-		Kinds: []string{config.StageAgent, config.StageRelay, config.StageGate, config.StageHuman, config.StagePublish}})
+		Schedules: s.F.Schedules(),
+		Kinds:     []string{config.StageAgent, config.StageSplit, config.StageRelay, config.StageGate, config.StageHuman, config.StagePublish}})
 }
 
 func agentViews(cfg *config.Config) []AgentView {

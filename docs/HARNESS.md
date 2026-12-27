@@ -50,6 +50,8 @@ No single tool result may take more than a quarter of the window. Set `context_t
 
 **Required answers.** A caller can set `Request.Require` to read the final answer. If it returns a follow-up, the harness sends it in the same conversation, at most twice. Verdict stations use it: a review that forgets its `VERDICT:` line is asked for one instead of failing the visit and rerunning the whole review.
 
+**Read-only calls.** A request with `ReadOnly` set is offered only `list_files`, `find_files`, `grep` and `read_file`, and the prompt says the call cannot change anything. A write the model sends anyway is refused as an unknown tool. The pipeline sets it on every planner and verifier call, so a judge cannot edit the work it judges (`TestPlannerAndVerifierCallsAreReadOnly`, `TestReadOnlyCallCannotChangeFiles`).
+
 **Stats.** Every call reports `HarnessStats`: turns, tool calls, tool errors, repairs, truncations, compactions, edits, check runs, in-place retries and required follow-ups. `relay agent` prints them.
 
 ## Other harnesses on the same model
@@ -93,6 +95,40 @@ Hello now returns hello.
 
 That output is from `TestAgentCommand`, which drives the built binary against a scripted model. The panel's **Console** page runs the same harness from the browser on its own branch and streams the same steps; see [FACTORY.md](FACTORY.md#the-control-panel).
 
+### Plan mode
+
+```sh
+relay agent -plan "move the cache behind an interface"
+```
+
+`-plan` makes every call read-only and asks for a plan: what the change is and why, each file and what changes in it, how to test it, and the risks. Nothing in the checkout changes, and no checks run. In the interactive prompt, `/plan` and `/build` switch modes between tasks, and the next task is told what was planned (the plan's first lines), so "now build it" has something to go on. This is OpenCode's plan and build modes. With relay's harness the read-only part is enforced; a CLI agent gets the instruction only (`TestAgentPlanModeChangesNothing`, `TestAgentSessionSwitchesModes`).
+
+## Tool hooks
+
+A prompt can ask a model to leave the migrations alone; a hook makes sure. `pre_tool_hook` on an `openai`, `anthropic` or `bedrock` agent names a command that runs before every tool call:
+
+```json
+"local": { "type": "openai", "base_url": "http://gpu:8000/v1", "model_id": "qwen3-coder-30b",
+           "pre_tool_hook": ["./hooks/guard.sh"] }
+```
+
+```sh
+#!/bin/sh
+# hooks/guard.sh: the call arrives on stdin as one compact JSON object with tool, args and dir
+in=$(cat)
+case "$in" in
+  *'"path":"migrations/'*) echo "migrations are frozen; add a new one instead"; exit 1 ;;
+esac
+```
+
+- Exit 0 lets the call run. Any other exit blocks it, and what the hook printed goes back to the model as the reason.
+- It sees the call after relay's repairs, so a model that wrote `str_replace` with `file_path` arrives as `edit_file` with `path`.
+- A hook that cannot start, or runs past 30 seconds, blocks the call. A policy that silently stopped applying would be worse.
+- It runs in the checkout with `run_command`'s scrubbed environment (plus `shell_env`), because the arguments it reads were written by a model.
+- `./` paths resolve against the config file. CLI agents and the `claude-code` and `codex` harnesses have their own hooks, so relay refuses the setting there.
+
+`TestPreToolHookBlocksACallAndTellsTheModelWhy` runs a model that tries a frozen path, is refused, and writes somewhere else; `TestPreToolHookFailsClosed` and `TestPreToolHookSeesNoSecrets` cover the rest.
+
 ## The Anthropic adapter
 
 An `anthropic` agent calls `POST /v1/messages` with `x-api-key` and `anthropic-version: 2023-06-01`, so Claude can sit on any role or station with a key straight from Anthropic:
@@ -117,6 +153,7 @@ An `anthropic` agent calls `POST /v1/messages` with `x-api-key` and `anthropic-v
 | `context_tokens` | 32768 (`openai`), 200000 (`anthropic`), 128000 (`bedrock`) | the model's context window |
 | `max_checks` | 2 | in-loop check runs per worker call; negative turns them off |
 | `max_turns` | 60 | model turns per call |
+| `pre_tool_hook` | none | a command that can block each tool call; see [Tool hooks](#tool-hooks) |
 
 ## Testing
 
@@ -132,3 +169,5 @@ An `anthropic` agent calls `POST /v1/messages` with `x-api-key` and `anthropic-v
 - The multi-agent simulation (`docs/SIMULATION.md`) runs every tool-call style on both wire formats through the real binary.
 - `TestExternalHarnessCommands`, `TestHarnessValidation`: the Claude Code and Codex commands and their checks.
 - `TestAgentCommand`: `relay agent` end to end on the built binary.
+- `TestAgentPlanModeChangesNothing`, `TestReadOnlyCallCannotChangeFiles`, `TestPlannerAndVerifierCallsAreReadOnly`: read-only calls offer no write tool and change nothing.
+- `TestPreToolHookBlocksACallAndTellsTheModelWhy`, `TestPreToolHookFailsClosed`, `TestPreToolHookSeesNoSecrets`: tool hooks.

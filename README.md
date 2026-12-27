@@ -28,9 +28,9 @@ goal ─► Planner ─► tasks + dependencies ─► Workers in parallel git w
 
 **Status.** An independent review in December 2026 attacked relay as a distributed system. It caused every failure for real and mutation-tested the suite. It found two cases that reported a wrong pass and eleven other problems. All are fixed, each with a test that reproduces it. The review, the fixes and what is still open are in [docs/FINDINGS.md](docs/FINDINGS.md). relay has **not yet** been benchmarked against a single agent with real models; [`scripts/benchmark.sh`](scripts/benchmark.sh) is how that will be done.
 
-**Harness.** relay has its own agent loop for models reached through an API, built for open-weight models on vLLM or Ollama. It has targeted edits, grep and ranged reads. It repairs tool calls written as text or with broken JSON, keeps long tasks inside the context window, and runs your gates before the model is allowed to finish. On eight scripted open-model failure modes it passes 8 of 8; relay 0.1's loop passed 1. `relay agent` runs it in your checkout like Claude Code, and any open model can also be driven by Claude Code or Codex instead. See [docs/HARNESS.md](docs/HARNESS.md).
+**Harness.** relay has its own agent loop for models reached through an API, built for open-weight models on vLLM or Ollama. It has targeted edits, grep and ranged reads. It repairs tool calls written as text or with broken JSON, keeps long tasks inside the context window, and runs your gates before the model is allowed to finish. Planners and verifiers get read-only tools, so a judge cannot edit the work it judges, and a `pre_tool_hook` can veto any tool call before it runs. On eight scripted open-model failure modes it passes 8 of 8; relay 0.1's loop passed 1. `relay agent` runs it in your checkout like Claude Code (`-plan` for a read-only plan first), and any open model can also be driven by Claude Code or Codex instead. See [docs/HARNESS.md](docs/HARNESS.md).
 
-**Software factory.** relay also runs as a line. A queue of work items goes through stations you define: brief, spec, plan review, a human check, a relay build, review, QA and ship. Each station has its own model, and reworks go to stronger ones. It runs on open-weight models on your own GPU or a VPS, with a web control panel or a desktop window. See [The software factory](#the-software-factory).
+**Software factory.** relay also runs as a line. A queue of work items goes through stations you define: brief, spec, plan review, a human check, a relay build, review, QA and ship. Each station has its own model, and reworks go to stronger ones. A split station breaks an epic into stories that ship in order, schedules add recurring work, and a timed approval keeps an unattended line moving. It runs on open-weight models on your own GPU or a VPS, with a web control panel or a desktop window. See [The software factory](#the-software-factory).
 
 **New to relay?** Start with the guide in [`docs/learn/`](docs/learn/README.md). It goes from "what is a coding agent?" to running, changing and measuring relay, in eight short pages with exercises.
 
@@ -99,6 +99,8 @@ relay factory add "Add rate limiting to /login"
 
 - **Blueprint.** The stations live in `relay.json`. Each one is an agent call with a playbook, a full relay build, a shell gate, or a human approval. The default follows zstack's route for large work and reads its playbooks from your zstack checkout. Built-in playbooks fill any gaps.
 - **Per-station models and a cascade.** A cheap model takes each station's first visit. When a later station sends an item back, the rework goes to the next model in the cascade, with the rejection as feedback.
+- **Split big items.** A `split` station asks whether an item fits one build. If not, it becomes stories at the next station, each built, reviewed and shipped on its own, and a story waits for the ones it depends on and starts from their code.
+- **Schedules and timed approvals.** `schedules` add an item on a timetable (a nightly dependency update), skipping a turn while the last one is still on the line. A human station with `on_timeout` approves or rejects by itself after a deadline, so the line does not stall overnight.
 - **Review panels.** A station can be worked by several agents at once, each in its own checkout, with their verdicts combined by a quorum (all, majority or any). Different models catch different problems; the rework gets every failing reviewer's points.
 - **Lessons.** With `"lessons": true`, every rework records the reviewer's specific points against the station the item went back to. That station reads the recent ones before its next item, so a mistake the line was told about once is not paid for again.
 - **The blueprint is a graph.** `relay factory graph` draws it as Mermaid or Graphviz. `relay factory lint` warns about shapes that run but probably are not what you meant: a station that can fail with nowhere to send the item, a rework loop that skips the build, a line with nothing that writes code.
@@ -117,7 +119,7 @@ relay factory add "Add rate limiting to /login"
   - **Blueprint**: a diagram, the lint, and an editor.
   - **Models** and **Stats**: per station, model and harness, including how often a pass was later sent back, and the lessons.
 
-  <kbd>⌘K</kbd> opens a command palette, <kbd>⌘O</kbd> a quick switcher over every file and <kbd>⌘⇧F</kbd> search. The panel uses Obsidian's palette by default (the first amber look is a theme in the palette) and follows your system's light mode. It binds to loopback by default; anywhere else it requires a token. The [desktop app](docs/FACTORY.md#desktop-app) for macOS, Windows and Linux opens the same panel in a native window.
+  <kbd>⌘K</kbd> opens a command palette, <kbd>⌘O</kbd> a quick switcher over every file and <kbd>⌘⇧F</kbd> search. Themes: Void (the default), Eclipse, Abyss and Daylight, plus Obsidian and Amber, which follow your system's light mode; the Theme button switches them. It binds to loopback by default; anywhere else it requires a token. The [desktop app](docs/FACTORY.md#desktop-app) for macOS, Windows and Linux opens the same panel in a native window.
 
 The keyless demo runs the whole line against a scripted open model behind an OpenAI-compatible API, so every station goes through relay's harness: `sh examples/factory-demo/demo.sh`. Details are in [docs/FACTORY.md](docs/FACTORY.md), and the model catalog, with sources, is in [docs/MODELS.md](docs/MODELS.md).
 
@@ -136,6 +138,7 @@ Then, in your repository:
 relay init                                   # writes relay.json (planner Claude Code, worker Ergo on Bedrock)
 relay doctor                                 # checks git, every agent's binary or credentials, gates, budget
 relay agent "add rate limiting to /login"    # one agent in this checkout, through relay's harness
+relay agent -plan "add rate limiting"        # read-only: a plan, no changes
 relay plan "add rate limiting to /login"     # see the plan only
 relay run  "add rate limiting to /login"     # plan, implement, verify (-record calls.jsonl to keep it)
 relay view <run-id> -open                    # HTML timeline: every call, retry, fallback and gate, with cost
@@ -230,6 +233,22 @@ When a config has a pool or routes, `-ablate` adds `-single-worker`, `-no-rotati
 - CLI agents run as you, with your environment. Their own permission mode is their safety.
 - Full reference: [docs/DESIGN.md](docs/DESIGN.md#configuration-reference).
 
+## How it compares
+
+Several open-source projects coordinate coding agents. Each does something relay now borrows:
+
+| project | what relay took from it | where in relay |
+| --- | --- | --- |
+| [OpenHands Agent Canvas](https://github.com/OpenHands/OpenHands) | agents that run on a schedule | factory `schedules` |
+| [Gas Town](https://github.com/gastownhall/gastown) and [Gas City](https://github.com/gastownhall/gascity) | convoys of related work; orders that run formulas on a timetable | `split` stations and `after` order; `schedules` |
+| [BMAD Method](https://github.com/bmad-code-org/BMAD-METHOD) | sharding a large spec into stories a builder can finish | `split` stations |
+| [GSD Core](https://github.com/open-gsd/gsd-core) | discuss, plan, execute in parallel waves with fresh context, verify, ship | relay already worked this way: planner, waves of workers in their own worktrees, verifier, `relay pr` |
+| [OpenCode](https://github.com/anomalyco/opencode) | a read-only plan mode beside the build mode | `relay agent -plan`, `/plan` and `/build` |
+| [Goose](https://github.com/aaif-goose/goose) | recipes and scheduled runs | `schedules`; the skill library covers reusable instructions |
+| [StrongDM Attractor](https://github.com/strongdm/attractor) | a pre-tool hook that can veto a call; a human gate with a default on timeout; the pipeline as a checked graph | `pre_tool_hook`; `on_timeout`; `relay factory lint` |
+
+What relay keeps that most of these leave to the model: deterministic gates decide what passes, every claim of success is checked against hidden tests (`relay eval`), and failures are classified, retried, fallen back and broken out of the run so a fault never becomes a reported success.
+
 ## Standards it follows
 
 | standard | where |
@@ -261,8 +280,10 @@ internal/redact/        masks secret values before anything is written or sent
 internal/factory/       the software factory: work items, stations, panels, lessons, the vault, foreman, playbooks, stats
 internal/models/        hardware detection, the open-weight model catalog, vLLM and Ollama setup
 internal/server/        the control panel: JSON API, explorer and graphs, and the embedded web UI (ui/)
+internal/panel/         opening a repository's line and serving the panel, for relay serve and the desktop app
 internal/notes/         reads Markdown the way Obsidian does: properties, tags, wikilinks, link resolution
 docs/                   learn/ (start here), DESIGN.md, HARNESS.md, FACTORY.md, SIMULATION.md, MODELS.md, EVALUATION.md, RESILIENCE.md, FINDINGS.md
+desktop/                the native desktop app (Wails): its own Go module around internal/panel
 examples/               keyless demos (script-agents, eval-demo, factory-demo, fakemodel), the multi-agent simulation (sim), configs, a GitHub Actions workflow
 scripts/                benchmark.sh, recorded-run.sh, validate_agentspec.py, check_docs.py
 ```
@@ -274,7 +295,7 @@ scripts/                benchmark.sh, recorded-run.sh, validate_agentspec.py, ch
 ```sh
 make check     # gofmt, go vet, go test -race -cover
 make lint      # staticcheck (all checks), errcheck, govulncheck, complexity budget, doc references
-make sim       # 22 multi-agent factory scenarios against scripted model personas
+make sim       # 23 multi-agent factory scenarios against scripted model personas
 ```
 
 Both run in CI. Lint is clean:
@@ -290,7 +311,7 @@ Every package has tests, all run under the race detector. The CLI is tested end 
 - **Chaos tests:** take down each role on purpose.
 - **OpenAI adapter and GitHub client:** tested against fake servers that speak the real wire formats.
 - **Real-world pack:** five projects in Python, JavaScript, Rust, Go and Java, each with a real bug, visible tests and hidden tests, run through a Claude line (Haiku, Sonnet, Opus) or any other config. See [examples/realworld](examples/realworld/README.md).
-- **Multi-agent simulation:** 22 scenarios drive the real binary through factory lines with many agents at once, building a Go module whose tests run at every gate. Scripted personas speak both the OpenAI and Anthropic APIs, write tool calls in every sloppy format, error, rate-limit, die, review leniently or strictly, forget verdicts, and write code that fails its tests. The scenarios cover tests caught and fixed inside a call, bad code blocked, cascades, panels under each quorum, fallbacks, the andon, load under concurrency caps, and compaction. The first run found five bugs, now fixed. Every shipped branch is then checked out and tested again without trusting relay. See [docs/SIMULATION.md](docs/SIMULATION.md).
+- **Multi-agent simulation:** 23 scenarios drive the real binary through factory lines with many agents at once, building a Go module whose tests run at every gate. Scripted personas speak both the OpenAI and Anthropic APIs, write tool calls in every sloppy format, error, rate-limit, die, review leniently or strictly, forget verdicts, and write code that fails its tests. The scenarios cover tests caught and fixed inside a call, bad code blocked, cascades, panels under each quorum, fallbacks, the andon, load under concurrency caps, compaction, and epics split into stories that ship in order. The first run found five bugs, now fixed. Every shipped branch is then checked out and tested again without trusting relay. See [docs/SIMULATION.md](docs/SIMULATION.md).
 - **Harness:** eight open-model failure modes over HTTP (all pass; relay 0.1 passed one), repair rules, compaction that never sends a turn over the window, and checks inside the loop. `relay agent` is tested on the built binary.
 - **Factory:** the whole line, rework through the cascade, the andon, WIP limits, cancellation and crash recovery, on real git repositories, with the real pipeline as a station. Panels under each quorum, a panelist that errors, lessons reaching the next item, and a vault whose every wikilink resolves. The panel's API is tested over HTTP, including token checks, config edits that must validate before they write, and an explorer that will not serve an ignored `.env`, a path with `../` or a symlink out of the checkout.
 - **MCP server:** tested in memory and over stdio against the built binary, with the official Go SDK client.
@@ -307,7 +328,7 @@ Bugs found and fixed:
 - [DESIGN.md](docs/DESIGN.md): architecture and the reasoning behind each decision
 - [HARNESS.md](docs/HARNESS.md): relay's agent loop, what it repairs, other harnesses on the same model, `relay agent`
 - [FACTORY.md](docs/FACTORY.md): the software factory, the control panel, the desktop app, and running on your own hardware
-- [SIMULATION.md](docs/SIMULATION.md): 22 multi-agent scenarios against scripted model personas, their results, and the bugs they found
+- [SIMULATION.md](docs/SIMULATION.md): 23 multi-agent scenarios against scripted model personas, their results, and the bugs they found
 - [MODELS.md](docs/MODELS.md): the open-weight model catalog and where each figure comes from
 - [EVALUATION.md](docs/EVALUATION.md): how tasks are mined and graded, and how to read the report
 - [RESILIENCE.md](docs/RESILIENCE.md): failure handling, chaos scenarios and the safety invariant

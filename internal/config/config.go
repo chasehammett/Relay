@@ -37,6 +37,11 @@ type AgentSpec struct {
 	// default it gets only PATH, HOME, locale, proxy and toolchain variables,
 	// never API keys or cloud credentials.
 	ShellEnv []string `json:"shell_env,omitempty"`
+	// PreToolHook is a command that sees every tool call relay's harness is
+	// about to run, as JSON on stdin, and blocks it with a non-zero exit;
+	// what it prints is the reason the model reads. "./" paths resolve
+	// against the config file. CLI agents have their own hooks.
+	PreToolHook []string `json:"pre_tool_hook,omitempty"`
 
 	// openai: any Chat Completions server (OpenAI, OpenRouter, Groq, Ollama,
 	// vLLM, ...). model_id, max_turns, max_tokens, prices and allow_shell
@@ -216,14 +221,23 @@ func (c *Config) resolveCommands(dir string) {
 		return
 	}
 	for name, a := range c.Agents {
-		if a.Type == "cli" && len(a.Command) > 0 &&
-			(strings.HasPrefix(a.Command[0], "./") || strings.HasPrefix(a.Command[0], "../")) {
-			cmd := append([]string(nil), a.Command...)
-			cmd[0] = filepath.Join(abs, cmd[0])
-			a.Command = cmd
-			c.Agents[name] = a
+		if a.Type == "cli" {
+			a.Command = relativeTo(abs, a.Command)
 		}
+		a.PreToolHook = relativeTo(abs, a.PreToolHook)
+		c.Agents[name] = a
 	}
+}
+
+// relativeTo resolves a command whose program starts with ./ or ../ against
+// dir, and returns any other command unchanged.
+func relativeTo(dir string, cmd []string) []string {
+	if len(cmd) == 0 || !(strings.HasPrefix(cmd[0], "./") || strings.HasPrefix(cmd[0], "../")) {
+		return cmd
+	}
+	out := append([]string(nil), cmd...)
+	out[0] = filepath.Join(dir, out[0])
+	return out
 }
 
 func (c *Config) defaults() {

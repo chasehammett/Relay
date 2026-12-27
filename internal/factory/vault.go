@@ -261,7 +261,11 @@ func (f *Foreman) writeItemNotes(bp *config.Factory, dir string, it *Item) error
 	if it.Branch != "" {
 		fmt.Fprintf(&b, "branch: %s\n", yamlStr(it.Branch))
 	}
+	if it.Schedule != "" {
+		fmt.Fprintf(&b, "schedule: %s\n", yamlStr(it.Schedule))
+	}
 	fmt.Fprintf(&b, "---\n# %s\n\nIn [[items]]. Now at [[%s]], %s.\n", it.Title, stageNote(bp, it.Stage), it.Status)
+	b.WriteString(f.relatedLinks(it))
 	if it.Reason != "" {
 		fmt.Fprintf(&b, "\n> [!warning] %s\n", it.Reason)
 	}
@@ -357,4 +361,34 @@ func (f *Foreman) writeLessonsNote(dir string) error {
 		b.WriteString("\n")
 	}
 	return writeNote(filepath.Join(dir, "LESSONS.md"), b.String())
+}
+
+// relatedLinks links an item to the items a split made it from or into, and
+// those it waits on, so the graph view shows an epic and its stories.
+func (f *Foreman) relatedLinks(it *Item) string {
+	link := func(id string) string {
+		title := id
+		if x, err := f.Store.Get(id); err == nil {
+			title = strings.NewReplacer("|", "-", "]", ")", "[", "(").Replace(x.Title)
+		}
+		return fmt.Sprintf("[[items/%s/%s|%s]]", id, id, title)
+	}
+	list := func(ids []string) string {
+		out := make([]string, len(ids))
+		for i, id := range ids {
+			out[i] = link(id)
+		}
+		return strings.Join(out, ", ")
+	}
+	var b strings.Builder
+	if it.Parent != "" {
+		fmt.Fprintf(&b, "\nPart of %s.\n", link(it.Parent))
+	}
+	if len(it.Children) > 0 {
+		fmt.Fprintf(&b, "\nSplit into %s.\n", list(it.Children))
+	}
+	if len(it.After) > 0 {
+		fmt.Fprintf(&b, "\nStarts after %s.\n", list(it.After))
+	}
+	return b.String()
 }

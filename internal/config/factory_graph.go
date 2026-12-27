@@ -74,6 +74,9 @@ func (f *Factory) lintStage(i int, s Stage, builds bool) []string {
 	if len(s.Panel) > 0 && s.QuorumRule() == QuorumAny {
 		out = append(out, where+": quorum any lets one lenient reviewer pass the item over the others")
 	}
+	if s.Kind == StageSplit && !reworkBuilds(f.Stages[i+1:]) {
+		out = append(out, where+": no relay stage after the split, so its stories are never built")
+	}
 	return out
 }
 
@@ -87,6 +90,8 @@ func lintRework(s Stage) string {
 		return "on_fail points at itself; a " + s.Kind + " station reruns the same check on the same code"
 	case s.Kind == StageAgent && s.PassRule() == PassOutput && s.OnFail != "":
 		return "on_fail is set but pass is output, so this station never fails; use pass verdict"
+	case s.Kind == StageSplit && s.OnFail != "":
+		return "a split station passes or splits and never fails, so on_fail is never taken"
 	}
 	return ""
 }
@@ -154,6 +159,8 @@ func (f *Factory) Mermaid() string {
 			open, end = "([", "])"
 		case StageRelay:
 			open, end = "[[", "]]"
+		case StageSplit:
+			open, end = "[/", "\\]"
 		}
 		fmt.Fprintf(&b, "  %s%s\"%s\"%s\n", mermaidID(s.Name), open, label, end)
 	}
@@ -180,7 +187,7 @@ func (f *Factory) DOT() string {
 	var b strings.Builder
 	b.WriteString("digraph factory {\n  rankdir=LR;\n  node [shape=box, style=rounded, fontname=\"Helvetica\"];\n")
 	b.WriteString("  queue [shape=circle];\n  \"(shipped)\" [shape=doublecircle];\n")
-	shapes := map[string]string{StageGate: "hexagon", StageHuman: "parallelogram", StageRelay: "box3d", StageAgent: "box", StagePublish: "cds"}
+	shapes := map[string]string{StageGate: "hexagon", StageHuman: "parallelogram", StageRelay: "box3d", StageAgent: "box", StagePublish: "cds", StageSplit: "trapezium"}
 	for _, s := range f.Stages {
 		fmt.Fprintf(&b, "  %q [label=%q, shape=%s];\n", s.Name, strings.ReplaceAll(stageLabel(s), `\n`, "\n"), shapes[s.Kind])
 	}

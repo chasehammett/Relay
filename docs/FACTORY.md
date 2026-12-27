@@ -28,7 +28,7 @@ The `build` station is the real relay pipeline. The reviewer fails every item's 
 | --- | --- | --- |
 | Work item | One feature, bug or chore, with its history, documents and branch | `Item` in `item.go` |
 | Blueprint | The ordered stations in `relay.json` under `factory` | `Factory` in `internal/config/factory.go` |
-| Station | One step: `agent`, `relay`, `gate` or `human` | `Stage` in `internal/config/factory.go` |
+| Station | One step: `agent`, `split`, `relay`, `gate`, `human` or `publish` | `Stage` in `internal/config/factory.go` |
 | Foreman | The scheduler: WIP limits, rework, andon | `Foreman` in `foreman.go` |
 | Cascade | Cheap model on the first visit, stronger ones on reworks | `AgentFor` in `internal/config/factory.go` |
 | Andon | Stops the line after N items fail in a row | `count` in `foreman.go` |
@@ -39,18 +39,21 @@ The `build` station is the real relay pipeline. The reviewer fails every item's 
 
 The panel calls a `relay` station a build, a `gate` a check and a `human` an approval. These are the names in `relay.json`:
 
+- **split**: one agent decides whether the item fits one build. If it does, the item passes on whole. If not, its stories become new items at the next station, in an order, and the item itself ends there. See [Splitting big items](#splitting-big-items).
+
 - **agent**: one call to one agent. The agent runs in a throwaway checkout of the item's code. It sees the item, the documents from earlier stations, and the diff so far. Its answer is the station's document. With `"pass": "verdict"`, the answer must end with `VERDICT: PASS` or `VERDICT: FAIL`. A model that leaves the line off is asked for it in the same conversation, up to twice; an answer still without one counts as a station error, never as a pass.
 - **relay**: the full planner → workers → verifier pipeline. The goal is the item plus every earlier station's document. A rework starts from the previous attempt's integration branch, with the feedback added to the goal. Each run is an ordinary relay run in `.relay/runs/<id>/`, so `relay view` and `relay pr` work on it.
 - **gate**: a shell command on the item's code. Exit 0 passes. `{branch}`, `{base}` and `{item}` are filled in, shell-quoted. With `"min_coverage": 80` it also reads the total coverage the command printed and fails under it.
   A check runs code an agent wrote, so it sees only PATH, HOME, locale, proxy and toolchain variables, never your API keys or tokens. Name any others it needs in `"env"` (`TestGatesCannotReadKeys`). This is not a sandbox: the command still runs as you.
 - **publish**: pushes the item, opens a pull or merge request and waits for CI on that exact commit. A red build goes back to `on_fail` with the failing jobs and the end of their logs. With `"merge": true` it merges once CI passes.
-- **human**: the item waits for an operator to approve it or send it back. An operator's note becomes the rework feedback.
+- **human**: the item waits for an operator to approve it or send it back. An operator's note becomes the rework feedback. With `timeout_minutes` and `on_timeout`, the station decides by itself when nobody has answered; see [Running unattended](#running-unattended).
 
 ### What happens when a station finishes
 
 | Result | What the foreman does |
 | --- | --- |
 | pass | Moves the item to the next station, or to Done after the last |
+| split | Queues the stories at the next station; the item itself is done |
 | fail | Sends it back to `on_fail` with the station's answer as feedback, up to `max_rework` times (default 2). With no `on_fail`, or past the limit, the item fails |
 | error | The station broke (crash, timeout, no verdict). It retries the same station twice, then fails the item |
 
@@ -86,8 +89,12 @@ Failed items in a row count toward the andon (`stop_after_failures`, default 3).
 | `max_rework` | How many times `on_fail` may be taken. Default 2 |
 | `wip` | Items this station works on at once. Overrides the line's `wip` (default 2) |
 | `run`, `timeout_minutes` | Gate command and its limit (default 30) |
+| `max_items` | Split stations: the most stories one item may become. Default 8 |
+| `timeout_minutes`, `on_timeout` | Human stations: decide `approve` or `reject` after this many minutes without an answer |
 | `panel`, `quorum` | Several agents work the station at once and vote; see below |
 | `lessons` (line) | Record why work was sent back and show the station the recent reasons; see below |
+| `schedules` (line) | Items the line adds on a timetable; see [Running unattended](#running-unattended) |
+| `intake` (line) | `{"label": "relay", "every_minutes": 2}`: queue GitHub or GitLab issues that carry the label; see [GitHub and GitLab](#github-and-gitlab) |
 
 ### Review panels
 
@@ -112,6 +119,24 @@ With `"lessons": true` on the factory, every rework records the failing station'
 
 Lessons are kept in `.relay/factory/lessons.jsonl` (the last 500), listed newest first by `relay factory lessons [-stage build]`, shown on the Stats page, and mirrored to `LESSONS.md` in the vault. It is astack's compound step done by the line itself: a mistake the line was told about once should not cost a rework on the next item. `TestLessonsReachTheNextItem` checks that a review's points reach the second item's build.
 
+### Splitting big items
+
+A relay run turns one goal into tasks, but they all land in one change and one review. An epic is better shipped as several changes, each built, reviewed and merged on its own. A `split` station does that:
+
+```json
+{ "name": "split", "kind": "split", "agent": "claude", "max_items": 6 },
+{ "name": "build", "kind": "relay" }
+```
+
+- The agent reads the item, the earlier stations' documents and the code, and answers with stories as JSON: an id, a title, a description, and `after`, the ids of stories that must ship first. The answer format is added to the prompt whatever playbook you give it, and a model that leaves the JSON off is asked again in the same call.
+- None or one story: the item was small enough, and passes on whole.
+- Two or more: each becomes an ordinary item at the next station, carrying the whole item's goal and documents, because it skips the stations the epic already passed. Everything later on the line applies to each one: the cascade, panels, lessons, the andon.
+- A story waits until everything in its `after` list is done. Before its first station it moves its starting point to the latest finished dependency's branch, so a story builds on the code it waited for.
+- A story whose dependency failed or was canceled fails with that reason. It does not count toward the andon.
+- The epic shows "split into N" with links to its stories, and each story shows what it is part of and what it waits on, on the Line page, in `relay factory ls` and `show`, and as wikilinks in the vault.
+
+The built-in playbook asks for vertical slices that each leave the build green, with stories that touch the same code chained. This is BMAD's story sharding and Gas Town's convoys, on relay's line. `TestSplitMakesItemsThatShipInOrder` and the simulation's `epic-split` scenario check that a story starts only after what it waits on ships, and from its code.
+
 ### The blueprint as a graph
 
 Stations are nodes; the line's order gives the forward edges and `on_fail` the rework edges back.
@@ -129,6 +154,8 @@ relay factory lint                # exits non-zero on warnings, so it can gate C
 - a gate first on the line, which checks the starting commit;
 - no relay station at all, so nothing writes code;
 - quorum `any`, which lets one lenient reviewer overrule the rest.
+- a split station with no relay station after it, so its stories are never built;
+- `on_fail` on a split station, which passes or splits and never fails.
 
 The Blueprint page shows the same warnings above the diagram. Every example config is lint-clean (`TestExampleConfigsAreValid`).
 
@@ -389,9 +416,40 @@ A binary named `relay-desktop` opens the window when started with no arguments, 
 - `internal/models/models_test.go` covers hardware detection, backend and model choice, and config merging that keeps unknown keys and never overwrites an agent by accident.
 - The panel itself was checked in a real browser (Playwright, Chromium) against the demo. Every page, the item drawer's four tabs, a console run, the Files reading view on vault and repository notes, search, tags, bookmarks, hover previews, embeds, hidden sidebars kept across a reload, all three graphs and the command palette were captured, and the browser logged no errors or Content Security Policy violations.
 
+## Running unattended
+
+Two settings let the line run while nobody watches it.
+
+**Schedules** add recurring work:
+
+```json
+"schedules": [
+  { "name": "nightly-deps", "title": "Update dependencies", "description": "Bump what is safe; keep the tests green.", "at": "03:00" },
+  { "name": "flaky-tests",  "title": "Fix the flakiest test", "every_hours": 168 }
+]
+```
+
+- `at` is a daily time on the server's clock; `every_hours` counts from the schedule's last turn. Set one or the other.
+- A new schedule starts its clock when the line first sees it, so adding one does not fire it at once.
+- A schedule whose last item is still on the line skips its turn instead of piling up a second.
+- The last turn is kept in `.relay/factory/schedules.json`, so a restart keeps the timetable, and after downtime a schedule fires once, not once per missed turn.
+- The Line page shows when each runs next, and its items carry a ⟳ tag.
+
+This is Gas City's orders and OpenHands' scheduled workflows.
+
+**Timed approvals** keep a human station from stalling the line overnight:
+
+```json
+{ "name": "approve-plan", "kind": "human", "timeout_minutes": 240, "on_timeout": "approve", "on_fail": "spec" }
+```
+
+After four hours without an answer the station approves, and the item's history says it was the default. `on_timeout: reject` sends the item back to `on_fail` instead, or fails it. `relay factory run -until-idle` waits for such a station, since it will move on its own. This is the default choice of Attractor's interviewer. `TestHumanStageDecidesAfterItsTimeout` and `TestScheduleAddsItemsOnItsTimetable` cover both.
+
 ## Known limitations
 
-- One process owns a line. There is no multi-user login: a token is one shared operator.
+- One process owns a line. There is no multi-user login: a token is one shared operator. A second relay command that finds the line open names the running panel's address, so it can be sent there with `-server`.
+- A story that waits on several others starts from the branch of the last one to finish, not from a merge of all of them.
+- Timed approvals count from when the item reached the station, in whole minutes.
 - WIP limits are per station, not per GPU. `max_concurrency` on each agent is what protects a model server.
 - No benchmark has measured whether a cascade of open-weight models beats one strong model on cost per resolved item. `relay eval` measures single runs; the factory's Stats tab records the numbers a benchmark would need.
 - The catalog's memory figures are planning guides from the sources in [MODELS.md](MODELS.md), not measurements on your hardware.

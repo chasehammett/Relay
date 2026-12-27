@@ -29,6 +29,7 @@ func cmdAgent(ctx context.Context, args []string) error {
 	check := fs.String("check", "", "command that must pass before the agent finishes (default: the config's gates; \"none\" to skip)")
 	shell := fs.Bool("shell", false, "let the agent run shell commands (allow_shell) for this session")
 	quiet := fs.Bool("q", false, "print only the agent's answer")
+	plan := fs.Bool("plan", false, "plan only: the agent reads the code and answers with a plan, changing nothing")
 	_ = fs.Parse(args)
 
 	cfg, err := config.Load(*cfgPath)
@@ -53,13 +54,17 @@ func cmdAgent(ctx context.Context, args []string) error {
 	if err != nil {
 		root = *dir
 	}
-	s := &agentSession{a: a, dir: root, out: os.Stdout, log: os.Stderr, quiet: *quiet, check: checkFor(*check, cfg.Gates)}
+	s := &agentSession{a: a, dir: root, out: os.Stdout, log: os.Stderr, quiet: *quiet, plan: *plan, check: checkFor(*check, cfg.Gates)}
 	if !*quiet {
 		h := agent.HarnessOf(a)
 		if h == "" {
 			h = "cli"
 		}
-		fmt.Fprintf(os.Stderr, "relay agent: %s (harness %s) in %s\n", *name, h, root)
+		mode := ""
+		if *plan {
+			mode = ", plan mode"
+		}
+		fmt.Fprintf(os.Stderr, "relay agent: %s (harness %s%s) in %s\n", *name, h, mode, root)
 	}
 	if task := strings.TrimSpace(strings.Join(fs.Args(), " ")); task != "" {
 		return s.do(ctx, task)
@@ -96,6 +101,7 @@ type agentSession struct {
 	out     io.Writer
 	log     io.Writer
 	quiet   bool
+	plan    bool // read-only: answer with a plan instead of changing files
 	check   func(string) func(context.Context) (string, bool)
 	history []string // one line per finished task, carried into the next
 	cost    float64
@@ -108,7 +114,11 @@ func (s *agentSession) do(ctx context.Context, task string) error {
 			strings.Join(s.history, "\n- ") + "\n\nNow: " + task
 	}
 	req := agent.Request{Role: "agent", Prompt: prompt, Dir: s.dir}
-	if s.check != nil {
+	switch {
+	case s.plan:
+		req.ReadOnly = true
+		req.Prompt = planPrompt + prompt
+	case s.check != nil:
 		req.Check = s.check(s.dir)
 	}
 	if !s.quiet {
@@ -122,6 +132,9 @@ func (s *agentSession) do(ctx context.Context, task string) error {
 	fmt.Fprintln(s.out, strings.TrimSpace(res.Output))
 	if !s.quiet {
 		fmt.Fprintln(s.log, s.summary(res))
+	}
+	if s.plan {
+		task = "(planned, not built) " + task
 	}
 	s.history = append(s.history, task+" -> "+firstN(strings.ReplaceAll(strings.TrimSpace(res.Output), "\n", " "), 200))
 	return nil
@@ -163,7 +176,7 @@ func (s *agentSession) summary(res agent.Result) string {
 func (s *agentSession) repl(ctx context.Context, in io.Reader) error {
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
-	fmt.Fprintln(s.log, "type a task and press Enter; exit or Ctrl-D to quit")
+	fmt.Fprintln(s.log, "type a task and press Enter; /plan and /build switch modes; exit or Ctrl-D to quit")
 	for {
 		fmt.Fprint(s.log, "> ")
 		if !sc.Scan() {
@@ -177,6 +190,11 @@ func (s *agentSession) repl(ctx context.Context, in io.Reader) error {
 		if task == "exit" || task == "quit" {
 			break
 		}
+		if task == "/plan" || task == "/build" {
+			s.plan = task == "/plan"
+			fmt.Fprintln(s.log, modeLine(s.plan))
+			continue
+		}
 		if err := s.do(ctx, task); err != nil {
 			if errors.Is(err, context.Canceled) {
 				return err
@@ -188,4 +206,22 @@ func (s *agentSession) repl(ctx context.Context, in io.Reader) error {
 		fmt.Fprintf(s.log, "session cost $%.4f\n", s.cost)
 	}
 	return sc.Err()
+}
+
+// planPrompt turns a task into a request for a plan. Plan mode is
+// read-only: CLI agents get only the instruction, so for them it is a
+// request, not a guarantee.
+const planPrompt = `Plan this task; do not change any files. Read the code you need, then answer with:
+1. what the change is and why, in two or three sentences;
+2. each file to change and what changes in it;
+3. how to test it, naming the tests to add or run;
+4. risks or open questions.
+
+Task: `
+
+func modeLine(plan bool) string {
+	if plan {
+		return "plan mode: the agent reads and plans, and changes nothing"
+	}
+	return "build mode: the agent changes files and runs the checks"
 }

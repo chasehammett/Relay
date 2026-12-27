@@ -25,16 +25,18 @@ const anthropicVersion = "2023-06-01"
 
 // Anthropic is an API-driven agent over the Messages API.
 type Anthropic struct {
-	ID            string
-	BaseURL       string // without /v1; default DefaultAnthropicURL
-	ModelID       string
-	APIKey        string
-	Headers       map[string]string
-	MaxTurns      int
-	MaxTokens     int // per reply; the API requires it, default 8192
-	PriceInMTok   float64
-	PriceOutMTok  float64
-	AllowShell    bool
+	ID           string
+	BaseURL      string // without /v1; default DefaultAnthropicURL
+	ModelID      string
+	APIKey       string
+	Headers      map[string]string
+	MaxTurns     int
+	MaxTokens    int // per reply; the API requires it, default 8192
+	PriceInMTok  float64
+	PriceOutMTok float64
+	AllowShell   bool
+	// PreToolHook runs before each tool call and can block it; see hooks.go.
+	PreToolHook   []string
 	CmdTimeout    time.Duration
 	ShellEnv      []string
 	ContextTokens int // default 200000
@@ -59,7 +61,7 @@ func (a *Anthropic) harness() harness {
 		ctxTok = 200000
 	}
 	return harness{name: a.ID, maxTurns: a.MaxTurns, contextTokens: ctxTok, maxChecks: a.MaxChecks,
-		toolsCfg: toolConfig{allowShell: a.AllowShell, timeout: a.CmdTimeout, shellEnv: a.ShellEnv}, price: a.price}
+		toolsCfg: toolConfig{allowShell: a.AllowShell, timeout: a.CmdTimeout, shellEnv: a.ShellEnv, preTool: a.PreToolHook}, price: a.price}
 }
 
 // Run hands the request to relay's harness; turn is this adapter's part.

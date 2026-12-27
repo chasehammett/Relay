@@ -510,7 +510,11 @@ func (p *Persona) station(stage string, c convo) turn {
 		}
 		return turn{text: "## " + stage + ": " + title + "\n\n" + body + "\n\nVERDICT: " + v}
 	}
-	if stage != "review" && stage != "plan-review" {
+	switch stage {
+	case "split":
+		return p.split(title)
+	case "review", "plan-review":
+	default:
 		return turn{text: "## " + stage + ": " + title + "\n\nAcceptance criteria:\n1. Valid input works.\n2. Empty input errors clearly."}
 	}
 	if stage == "plan-review" {
@@ -552,4 +556,18 @@ func (p *Persona) Snapshot() PersonaStats {
 		s.Verdicts[k] = v
 	}
 	return s
+}
+
+// split answers a split station with three stories: the core, an API on top
+// of it, and docs that need neither. Real planners order work the same way.
+func (p *Persona) split(title string) turn {
+	p.mu.Lock()
+	p.Stats.Verdicts["split"]++
+	p.mu.Unlock()
+	b, _ := json.Marshal(map[string]any{"items": []map[string]any{
+		{"id": "core", "title": title + " core", "description": "The core logic, with a test."},
+		{"id": "api", "title": title + " api", "description": "Expose the core, with a test.", "after": []string{"core"}},
+		{"id": "docs", "title": title + " docs", "description": "Document it, with a test."},
+	}})
+	return turn{text: "## split: " + title + "\n\nThree slices.\n\n```json\n" + string(b) + "\n```"}
 }

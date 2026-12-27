@@ -193,7 +193,13 @@ func TestVaultIsAWalkableWorkspace(t *testing.T) {
 	if cat := read("items/items.md"); !strings.Contains(cat, "[["+it.ID+"\\|Say hello]]") {
 		t.Errorf("items catalog:\n%s", cat)
 	}
-	// Every wikilink resolves to a note in the vault, by path or by name.
+	checkVaultLinks(t, v)
+}
+
+// checkVaultLinks fails on any wikilink that does not resolve to a note in
+// the vault, by path or by name.
+func checkVaultLinks(t *testing.T, v string) {
+	t.Helper()
 	names := map[string]bool{}
 	filepath.WalkDir(v, func(p string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".md") {

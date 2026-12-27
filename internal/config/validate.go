@@ -33,12 +33,18 @@ func (c *Config) validateAgents() error {
 			if a.Output != "" && a.Output != "text" && a.Output != agent.OutputClaudeJSON {
 				return fmt.Errorf("agent %s: output %q is not text or %s", name, a.Output, agent.OutputClaudeJSON)
 			}
+			if len(a.PreToolHook) > 0 {
+				return fmt.Errorf("agent %s: pre_tool_hook works with relay's harness; a cli agent uses its own hooks", name)
+			}
 		case "bedrock", "openai", "anthropic":
 			if a.ModelID == "" {
 				return fmt.Errorf("agent %s: %s agents need model_id", name, a.Type)
 			}
 			if err := validHarness(name, a); err != nil {
 				return err
+			}
+			if len(a.PreToolHook) > 0 && a.Harness != "" && a.Harness != HarnessRelay {
+				return fmt.Errorf("agent %s: pre_tool_hook works with relay's harness, not %s", name, a.Harness)
 			}
 		default:
 			return fmt.Errorf("agent %s: unknown type %q (want cli, bedrock, openai or anthropic)", name, a.Type)
@@ -131,4 +137,55 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// validateTimeout checks a human stage's default decision.
+func (s Stage) validateTimeout() error {
+	switch {
+	case s.OnTimeout == "":
+		return nil
+	case s.Kind != StageHuman:
+		return fmt.Errorf("on_timeout is for human stages")
+	case s.OnTimeout != OnTimeoutApprove && s.OnTimeout != OnTimeoutReject:
+		return fmt.Errorf("on_timeout %q is not approve or reject", s.OnTimeout)
+	case s.TimeoutMinutes <= 0:
+		return fmt.Errorf("on_timeout needs timeout_minutes")
+	}
+	return nil
+}
+
+// validateSchedules checks each schedule has a name, a title and one timetable.
+func validateSchedules(list []Schedule) error {
+	seen := map[string]bool{}
+	for i, sc := range list {
+		where := fmt.Sprintf("factory schedule %d (%s)", i+1, sc.Name)
+		switch {
+		case strings.TrimSpace(sc.Name) == "":
+			return fmt.Errorf("%s: a name is required", where)
+		case seen[sc.Name]:
+			return fmt.Errorf("%s: duplicate schedule name", where)
+		case strings.TrimSpace(sc.Title) == "":
+			return fmt.Errorf("%s: a title is required; it becomes the item's title", where)
+		case (sc.EveryHours > 0) == (sc.At != ""):
+			return fmt.Errorf("%s: set every_hours or at, not both", where)
+		case sc.EveryHours < 0:
+			return fmt.Errorf("%s: every_hours must be positive", where)
+		}
+		if sc.At != "" {
+			if _, err := ParseClock(sc.At); err != nil {
+				return fmt.Errorf("%s: %w", where, err)
+			}
+		}
+		seen[sc.Name] = true
+	}
+	return nil
+}
+
+// ParseClock reads "HH:MM" as minutes after midnight.
+func ParseClock(s string) (int, error) {
+	var h, m int
+	if n, err := fmt.Sscanf(s, "%d:%d", &h, &m); err != nil || n != 2 || h < 0 || h > 23 || m < 0 || m > 59 || len(s) != 5 {
+		return 0, fmt.Errorf("at %q is not a time like 03:30", s)
+	}
+	return h*60 + m, nil
 }

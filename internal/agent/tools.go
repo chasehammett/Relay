@@ -28,6 +28,23 @@ type toolConfig struct {
 	allowShell bool
 	timeout    time.Duration
 	shellEnv   []string // extra variables run_command may see
+	// preTool runs before every tool call; a non-zero exit blocks the call
+	// and its output goes back to the model as the reason (see hooks.go).
+	preTool []string
+}
+
+// readTools are the tools that cannot change anything.
+var readTools = map[string]bool{"list_files": true, "find_files": true, "grep": true, "read_file": true}
+
+// readOnly keeps the tools that only read.
+func readOnly(specs []toolSpec) []toolSpec {
+	var out []toolSpec
+	for _, s := range specs {
+		if readTools[s.Name] {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // toolSpecs lists the tools a model may call. run_command is only offered

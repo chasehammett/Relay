@@ -155,8 +155,8 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		maxChecks = 2
 	}
 	cw := newContextWindow(h.contextTokens)
-	tools := toolSpecs(h.toolsCfg.allowShell)
-	msgs := []hMsg{{Role: "user", Text: req.Prompt}}
+	tools, prompt := h.toolsFor(req)
+	msgs := []hMsg{{Role: "user", Text: prompt}}
 	resultCap := cw.resultCap()
 
 	for turn := 0; turn < maxTurns; turn++ {
@@ -203,6 +203,16 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		return finish(nil)
 	}
 	return finish(fmt.Errorf("agent %s: hit max turns (%d)", h.name, maxTurns))
+}
+
+// toolsFor is the tool list and opening prompt for a request: every tool,
+// or only those that read when the call is read-only.
+func (h harness) toolsFor(req Request) ([]toolSpec, string) {
+	tools := toolSpecs(h.toolsCfg.allowShell)
+	if !req.ReadOnly {
+		return tools, req.Prompt
+	}
+	return readOnly(tools), req.Prompt + "\n\nThis call is read-only: you can list, search and read the code, but not change it."
 }
 
 // runCalls runs a turn's tool calls and returns their result messages.
@@ -273,6 +283,9 @@ func (h harness) call(ctx context.Context, dir string, c hCall, tools []toolSpec
 	}
 	in = canonicalArgs(name, in)
 	repaired = repaired || name != c.Name
+	if why := preToolHook(ctx, h.toolsCfg, dir, name, in); why != "" {
+		return "error: the pre_tool hook blocked this call: " + why, true, repaired
+	}
 	out, err := execTool(ctx, dir, name, in, h.toolsCfg)
 	if err != nil {
 		return "error: " + err.Error(), true, repaired

@@ -42,13 +42,15 @@ func TestDefaults(t *testing.T) {
 
 func TestValidationErrors(t *testing.T) {
 	cases := map[string]string{
-		"roles.worker is required": `{"agents":{"a":{"type":"cli","command":["x"]}},"roles":{"planner":"a","verifier":"a"}}`,
-		"unknown agent \"nope\"":   `{"agents":{"a":{"type":"cli","command":["x"]}},"roles":{"planner":"a","worker":"nope","verifier":"a"}}`,
-		"need a command":           `{"agents":{"a":{"type":"cli"}},"roles":{"planner":"a","worker":"a","verifier":"a"}}`,
-		"need model_id":            `{"agents":{"a":{"type":"bedrock"}},"roles":{"planner":"a","worker":"a","verifier":"a"}}`,
-		"unknown type":             `{"agents":{"a":{"type":"http"}},"roles":{"planner":"a","worker":"a","verifier":"a"}}`,
-		"roles.escalation refers":  `{"agents":{"a":{"type":"cli","command":["x"]}},"roles":{"planner":"a","worker":"a","verifier":"a","escalation":"b"}}`,
-		"invalid character":        `{nope`,
+		"roles.worker is required":       `{"agents":{"a":{"type":"cli","command":["x"]}},"roles":{"planner":"a","verifier":"a"}}`,
+		"unknown agent \"nope\"":         `{"agents":{"a":{"type":"cli","command":["x"]}},"roles":{"planner":"a","worker":"nope","verifier":"a"}}`,
+		"need a command":                 `{"agents":{"a":{"type":"cli"}},"roles":{"planner":"a","worker":"a","verifier":"a"}}`,
+		"need model_id":                  `{"agents":{"a":{"type":"bedrock"}},"roles":{"planner":"a","worker":"a","verifier":"a"}}`,
+		"unknown type":                   `{"agents":{"a":{"type":"http"}},"roles":{"planner":"a","worker":"a","verifier":"a"}}`,
+		"roles.escalation refers":        `{"agents":{"a":{"type":"cli","command":["x"]}},"roles":{"planner":"a","worker":"a","verifier":"a","escalation":"b"}}`,
+		"invalid character":              `{nope`,
+		"a cli agent uses its own hooks": `{"agents":{"a":{"type":"cli","command":["x"],"pre_tool_hook":["./h.sh"]}},"roles":{"planner":"a","worker":"a","verifier":"a"}}`,
+		"pre_tool_hook works with relay's harness, not codex": `{"agents":{"a":{"type":"cli","command":["x"]},"o":{"type":"openai","model_id":"m","base_url":"http://x/v1","harness":"codex","pre_tool_hook":["h"]}},"roles":{"planner":"a","worker":"o","verifier":"a"}}`,
 	}
 	for want, body := range cases {
 		if _, err := Load(write(t, body)); err == nil || !strings.Contains(err.Error(), want) {
@@ -98,6 +100,14 @@ func TestRelativeCommandsResolveAgainstConfigDir(t *testing.T) {
 	}
 	if c.Agents["b"].Command[0] != "claude" {
 		t.Error("commands on PATH must be left alone")
+	}
+	p = write(t, `{"agents":{"a":{"type":"cli","command":["x"]},"o":{"type":"openai","model_id":"m","base_url":"http://x/v1","pre_tool_hook":["./hooks/guard.sh","-v"]}},
+		"roles":{"planner":"a","worker":"o","verifier":"a"}}`)
+	if c, err = Load(p); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := c.Agents["o"].PreToolHook, []string{filepath.Join(filepath.Dir(p), "hooks/guard.sh"), "-v"}; strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("pre_tool_hook = %q, want %q", got, want)
 	}
 }
 

@@ -116,7 +116,7 @@ func (x *StageStats) add(h Step, sent bool) {
 		x.SentBack++
 	}
 	switch base(h.Result) {
-	case "pass", "approved":
+	case "pass", "approved", split: // a split station that made stories did its job
 		x.Passed++
 	case "fail", "rejected":
 		x.Failed++

@@ -34,8 +34,10 @@ type OpenAI struct {
 	PriceInMTok  float64
 	PriceOutMTok float64
 	AllowShell   bool
-	CmdTimeout   time.Duration
-	ShellEnv     []string // extra variables run_command may see
+	// PreToolHook runs before each tool call and can block it; see hooks.go.
+	PreToolHook []string
+	CmdTimeout  time.Duration
+	ShellEnv    []string // extra variables run_command may see
 	// ContextTokens is the model's context window; the harness compacts the
 	// conversation before it fills. 0 means 32768.
 	ContextTokens int
@@ -106,7 +108,7 @@ func text(s string) *string { return &s }
 
 func (o *OpenAI) harness() harness {
 	return harness{name: o.ID, maxTurns: o.MaxTurns, contextTokens: o.ContextTokens, maxChecks: o.MaxChecks,
-		toolsCfg: toolConfig{allowShell: o.AllowShell, timeout: o.CmdTimeout, shellEnv: o.ShellEnv}, price: o.price}
+		toolsCfg: toolConfig{allowShell: o.AllowShell, timeout: o.CmdTimeout, shellEnv: o.ShellEnv, preTool: o.PreToolHook}, price: o.price}
 }
 
 // Run hands the request to relay's harness; turn is this adapter's part.

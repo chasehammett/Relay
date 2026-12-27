@@ -57,7 +57,7 @@ func build(ctx context.Context, name string, s AgentSpec) (agent.Agent, error) {
 		}
 		return &agent.Bedrock{ID: name, ModelID: s.ModelID, Client: client, MaxTurns: s.MaxTurns,
 			MaxTokens: s.MaxTokens, PriceInMTok: s.PriceInPerMTok, PriceOutMT: s.PriceOutPerMTok,
-			AllowShell: s.AllowShell, ShellEnv: s.ShellEnv, ContextTokens: s.ContextTokens, MaxChecks: s.MaxChecks}, nil
+			AllowShell: s.AllowShell, ShellEnv: s.ShellEnv, PreToolHook: s.PreToolHook, ContextTokens: s.ContextTokens, MaxChecks: s.MaxChecks}, nil
 	}
 	return nil, fmt.Errorf("agent %s: unknown type %q", name, s.Type)
 }
@@ -93,7 +93,7 @@ func buildOpenAI(name string, s AgentSpec) (agent.Agent, error) {
 	}
 	return &agent.OpenAI{ID: name, BaseURL: base, ModelID: s.ModelID, APIKey: key, ProviderID: s.Provider,
 		Headers: s.Headers, MaxTurns: s.MaxTurns, MaxTokens: int(s.MaxTokens),
-		PriceInMTok: s.PriceInPerMTok, PriceOutMTok: s.PriceOutPerMTok, AllowShell: s.AllowShell, ShellEnv: s.ShellEnv,
+		PriceInMTok: s.PriceInPerMTok, PriceOutMTok: s.PriceOutPerMTok, AllowShell: s.AllowShell, ShellEnv: s.ShellEnv, PreToolHook: s.PreToolHook,
 		ContextTokens: s.ContextTokens, MaxChecks: s.MaxChecks}, nil
 }
 
@@ -108,7 +108,7 @@ func buildAnthropic(name string, s AgentSpec) (agent.Agent, error) {
 	}
 	return &agent.Anthropic{ID: name, BaseURL: s.BaseURL, ModelID: s.ModelID, APIKey: key, Headers: s.Headers,
 		MaxTurns: s.MaxTurns, MaxTokens: int(s.MaxTokens), PriceInMTok: s.PriceInPerMTok, PriceOutMTok: s.PriceOutPerMTok,
-		AllowShell: s.AllowShell, ShellEnv: s.ShellEnv, ContextTokens: s.ContextTokens, MaxChecks: s.MaxChecks}, nil
+		AllowShell: s.AllowShell, ShellEnv: s.ShellEnv, PreToolHook: s.PreToolHook, ContextTokens: s.ContextTokens, MaxChecks: s.MaxChecks}, nil
 }
 
 // RoleAgents holds the live agent for each role. Escalation may be nil.

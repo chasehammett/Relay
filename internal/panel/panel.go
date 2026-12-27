@@ -76,6 +76,9 @@ func Serve(ctx context.Context, f *factory.Foreman, ln net.Listener, token strin
 		defer cancel()
 		_ = srv.Shutdown(sctx)
 	}()
+	if err := f.Store.Advertise("http://" + ln.Addr().String()); err != nil {
+		_, _ = f.Log.Write([]byte("could not record the panel address: " + err.Error() + "\n")) // only advice for other commands
+	}
 	if ready != nil {
 		ready()
 	}

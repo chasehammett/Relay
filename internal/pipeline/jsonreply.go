@@ -34,3 +34,7 @@ func decodeJSON(s string, v any) error {
 	}
 	return lastErr
 }
+
+// DecodeJSON is decodeJSON for other packages that read structured answers
+// from agents (the factory's split station).
+func DecodeJSON(s string, v any) error { return decodeJSON(s, v) }

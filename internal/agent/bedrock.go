@@ -28,6 +28,8 @@ type Bedrock struct {
 	CmdTimeout  time.Duration
 	ShellEnv    []string // extra variables run_command may see
 	AllowShell  bool     // run_command is only offered when true
+	// PreToolHook runs before each tool call and can block it; see hooks.go.
+	PreToolHook []string
 	// ContextTokens is the model's window (0 means 128000); MaxChecks as
 	// for OpenAI.
 	ContextTokens int
@@ -69,7 +71,7 @@ func (b *Bedrock) harness() harness {
 		ctxTok = 128000 // Bedrock's coding models have large windows
 	}
 	return harness{name: b.ID, maxTurns: b.MaxTurns, contextTokens: ctxTok, maxChecks: b.MaxChecks,
-		toolsCfg: toolConfig{allowShell: b.AllowShell, timeout: b.CmdTimeout, shellEnv: b.ShellEnv}, price: b.price}
+		toolsCfg: toolConfig{allowShell: b.AllowShell, timeout: b.CmdTimeout, shellEnv: b.ShellEnv, preTool: b.PreToolHook}, price: b.price}
 }
 
 // Run hands the request to relay's harness; turn (bedrock_tools.go) is this

@@ -170,7 +170,7 @@ func (f *Foreman) Run(ctx context.Context) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		f.schedule(ctx)
+		f.tick(ctx)
 		select {
 		case <-ctx.Done():
 			f.wg.Wait()
@@ -190,10 +190,13 @@ func (f *Foreman) RunUntilIdle(ctx context.Context) error {
 		every = 200 * time.Millisecond
 	}
 	for {
-		f.schedule(ctx)
+		f.tick(ctx)
 		busy := false
+		bp := f.config().Factory
 		for _, it := range f.Store.List() {
-			if it.Status == Queued || it.Status == Running {
+			// A human stage that decides on its own after a timeout is
+			// still work in progress; one that waits for a person is not.
+			if _, _, timed := timedHuman(it, bp); timed || it.Status == Queued || it.Status == Running {
 				busy = true
 				break
 			}
@@ -219,6 +222,15 @@ func (f *Foreman) RunUntilIdle(ctx context.Context) error {
 	}
 }
 
+// tick is one scheduling pass: decide timed-out human stages, add items
+// whose schedule is due, then start what has room.
+func (f *Foreman) tick(ctx context.Context) {
+	now := time.Now()
+	f.expireHumans(now)
+	f.runSchedules(now)
+	f.schedule(ctx)
+}
+
 // schedule starts every queued item that has a free slot in its stage.
 func (f *Foreman) schedule(ctx context.Context) {
 	f.flow.Lock()
@@ -236,10 +248,21 @@ func (f *Foreman) schedule(ctx context.Context) {
 			busy[it.Stage]++
 		}
 	}
+	byID := make(map[string]*Item, len(items))
+	for _, it := range items {
+		byID[it.ID] = it
+	}
 	for _, it := range items {
 		if it.Status != Queued || time.Now().Before(it.NotBefore) {
 			continue
 		}
+		if wait, dead := blocked(it, byID); dead != "" {
+			f.failBlocked(it.ID, dead)
+			continue
+		} else if wait {
+			continue
+		}
+		f.release(it, byID)
 		i := bp.Index(it.Stage)
 		if i < 0 {
 			f.fail(it.ID, fmt.Sprintf("stage %q is no longer in the blueprint", it.Stage))
@@ -343,6 +366,8 @@ func (f *Foreman) runStage(ctx context.Context, it *Item, st config.Stage, visit
 		return f.runPublishStage(ctx, it, st)
 	case config.StageRelay:
 		return f.runRelayStage(ctx, it, st, visit, ag)
+	case config.StageSplit:
+		return f.runSplitStage(ctx, it, st, visit, ag)
 	}
 	return outcome{result: "error", summary: "unknown stage kind " + st.Kind}
 }
@@ -361,12 +386,14 @@ func (f *Foreman) finish(id string, st config.Stage, visit int, o outcome) {
 	var final string
 	var lesson *Lesson
 	f.flow.Lock()
+	children := f.splitOff(id, st, &o)
 	it, err := f.Store.Update(id, func(x *Item) error {
 		// Canceled, or canceled and queued again: this visit no longer counts.
 		if x.Status != Running || x.Stage != st.Name || x.Visits[st.Name] != visit {
 			return errSkip
 		}
 		record(x, st, o, art)
+		x.Children = append(x.Children, children...)
 		final = advance(x, bp, st, o.result, o.summary)
 		if (o.result == "fail" || o.result == "rejected") && x.Status == Queued && x.Stage == st.OnFail {
 			lesson = &Lesson{Time: time.Now(), From: st.Name, To: st.OnFail, Item: x.ID, Points: lessonPoints(o.summary)}
@@ -380,6 +407,8 @@ func (f *Foreman) finish(id string, st config.Stage, visit int, o outcome) {
 			f.Store.AddLesson(*lesson)
 		}
 		f.count(final)
+	} else {
+		f.dropChildren(children, "the item they were split from was stopped")
 	}
 	f.flow.Unlock()
 	if err != nil {
@@ -420,6 +449,9 @@ func advance(x *Item, bp *config.Factory, st config.Stage, result, summary strin
 	switch result {
 	case "pass", "approved":
 		return passOn(x, bp, st)
+	case split: // the stories go on; this item's own work ends here
+		x.Status, x.Feedback = Done, ""
+		return Done
 	case "fail", "rejected":
 		return sendBack(x, st, summary)
 	case interrupted:

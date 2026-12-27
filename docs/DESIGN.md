@@ -23,7 +23,7 @@ Goals:
 - **Standard.** Traces, workflow description and benchmark formats follow existing standards so other tools can read them.
 
 Non-goals (for now):
-- A hosted service, UI, or multi-machine scheduling.
+- A hosted service or multi-machine scheduling. The control panel and the desktop app are local front ends to one machine's line, not a service.
 - Sandboxing CLI agents. That is the agent's job (Claude Code permission modes, Codex sandboxing). relay sandboxes only the tools it provides itself.
 - Model-driven merge-conflict resolution.
 
@@ -60,6 +60,17 @@ every agent call ─► retries with backoff ─► fallback agent ─► circui
 | `telemetry` | OpenTelemetry setup and attribute names |
 | `agentspec` | export to Oracle's Open Agent Specification |
 | `ledger` | append-only JSONL record of every agent call |
+| `factory` | the software factory: items, stations, the foreman, splits, schedules, lessons, the vault |
+| `server` | the control panel's JSON API and embedded web UI |
+| `panel` | opening a repository's line and serving the panel, shared by `relay serve` and the desktop app |
+| `forge` | GitHub and GitLab: issues in, pull and merge requests out, CI status |
+| `workflows` | ready-made test, coverage, lint and security stations, and CI files |
+| `skills` | the bundled skill packs and the skill library |
+| `notes` | reading Markdown the way Obsidian does, for the vault and the Files page |
+| `models` | hardware detection, the open-weight model catalog, vLLM and Ollama setup |
+| `doctor`, `view`, `tune`, `redact` | preflight checks, the HTML run timeline, routing advice, secret masking |
+
+`desktop/` is its own Go module: the native window (Wails) around `panel`.
 
 ## Decisions
 
@@ -124,8 +135,9 @@ type Agent interface {
 - **CLI adapter.** Runs any headless agent. `{prompt}` is substituted only as a whole argv element, so prompt text can never reach a shell.
 - **Bedrock adapter.** Runs any Converse model.
 - **OpenAI-compatible adapter.** Runs any Chat Completions server. It uses plain HTTP, with no SDK, so OpenAI, OpenRouter, Groq and local Ollama or vLLM all work. API keys come from environment variables, never from the config file.
+- **Anthropic adapter.** Runs the Messages API, or any server that speaks it.
 
-Both API adapters drive the same provider-neutral tool loop (`list_files`, `read_file`, `write_file`, and opt-in `run_command`), confined to the worktree. Absolute paths, `..` escapes and `.git` are rejected. HTTP errors such as 429 or 5xx are returned as errors, so the resilience layer retries them or falls back.
+Every API adapter drives the same provider-neutral tool loop (`list_files`, `find_files`, `grep`, `read_file`, `edit_file`, `write_file`, and opt-in `run_command`), confined to the worktree. Absolute paths, `..` escapes, `.git` and symlinks that leave the checkout are rejected. HTTP errors such as 429 or 5xx are returned as errors, so the resilience layer retries them or falls back. See decision 21 and [HARNESS.md](HARNESS.md).
 
 ### 11. Structured output with tolerant parsing and one retry
 
@@ -161,7 +173,7 @@ A gate with `scope: "changed"` sees only the task's own changes: `{packages}` ex
 
 - **`relay doctor`** fails fast on what would otherwise fail ten minutes into a run: not a repository, no git identity, a missing CLI, a placeholder Bedrock model ID, missing credentials, an OpenAI-compatible endpoint that rejects the key. Every check takes injected lookups, so it is tested without a network.
 - **`relay view`** reads only what a run already wrote (trace, ledger, report) and renders one static HTML file with no scripts or external assets, so it opens anywhere and can be attached to a PR. Goal text is escaped by `html/template`.
-- **`relay pr`** pushes the integration branch as `relay/<run-id>` and opens a pull request through the REST API. A run that did not pass is opened as a draft. The body is built from the report and carries no tool footer.
+- **`relay pr`** pushes the integration branch as `relay/<run-id>` and opens a pull request on GitHub or a merge request on GitLab through their REST APIs. A run that did not pass is opened as a draft. The body is built from the report and carries no tool footer.
 - **`relay mcp`** exposes relay to other agents through the official MCP Go SDK. The repository and config are fixed when the server starts, so a client cannot point relay elsewhere. Runs take minutes, longer than a tool call should block, so `relay_run` starts the run in the background and `relay_status` reads its checkpoint. One run at a time, because a run owns the repository's worktrees.
 - **`relay tune`** turns solo baselines into routing advice (see the README). It never changes a config in place: it writes a new file, and only after that file loads and validates.
 
@@ -188,6 +200,7 @@ None of these were caught by the original unit tests. The first two were caught 
 | `harness`, `context_tokens`, `max_checks` | `relay`, 32768 (128000 Bedrock), 2 | the agent loop for an `openai` agent, the model's window, in-loop check runs; see [HARNESS.md](HARNESS.md) |
 | `model_id`, `base_url`, `api_key_env`, `headers`, `max_tokens`, plus the tool and price fields | `base_url` defaults to Anthropic; `api_key_env` defaults to `ANTHROPIC_API_KEY` there; `max_tokens` 8192 | Anthropic Messages API agent |
 | `max_concurrency` | none | calls to this agent in flight at once, across every role and station |
+| `pre_tool_hook` | none | a command that sees every tool call relay's harness is about to run and blocks it with a non-zero exit; `openai`, `anthropic` and `bedrock` agents on relay's harness only; see [HARNESS.md](HARNESS.md#tool-hooks) |
 | `routing.pool` | `[roles.worker]` | workers to spread tasks across |
 | `routing.rotate_on_retry` | false | each retry goes to the next pool member |
 | `routing.by_difficulty` | none | `{"hard": "agent"}`; levels are easy, medium, hard |
@@ -248,9 +261,42 @@ Graph engineering, as the term was used through 2026, means designing an agent s
 - **Memory across items.** Lessons are the line's own durable state. Feedback used to reach only the item it was about; now the reasons reach the station for the next item too. They are kept as data and shown in the prompt after the playbook, never written into the playbook, so a bad lesson is visible and drops off the end of the list.
 - **The vault is a projection.** The ICM vault is derived from the store, never read back. It can be wrong only until the next write, and deleting it loses nothing.
 
+### 23. Judges cannot write
+
+Planner and verifier calls are read-only (`Request.ReadOnly`): relay's harness offers them only the tools that read. The verifier runs in the integration worktree, so before this a verifier on an API model held write tools over the very code it was judging, and could have edited it into passing. Workers keep every tool. `relay agent -plan` uses the same switch. CLI agents ignore it, because their own permission modes govern what they may touch; for them the prompt asks, and the gates on the merged result still decide. (`TestPlannerAndVerifierCallsAreReadOnly`)
+
+### 24. Policy at the tool call, not in the prompt
+
+A prompt can ask a model not to touch migrations; it cannot make it. `pre_tool_hook` runs before every tool call in relay's harness and can refuse it, and its reason goes back to the model so it can choose another way. Three choices:
+- **It fails closed.** A hook that cannot start, or that runs past 30 seconds, blocks the call. A policy that silently stopped applying is worse than a stuck call.
+- **It sees what the model sent**, after relay's repairs and renames, so a hook written for `edit_file` also catches the model that said `str_replace`.
+- **It runs with the scrubbed environment of `run_command`**, because the arguments it parses were written by a model.
+
+This is Attractor's `tool_hooks.pre` and Claude Code's PreToolUse hook, for every model relay drives itself. (`TestPreToolHookBlocksACallAndTellsTheModelWhy`, `TestPreToolHookFailsClosed`)
+
+### 25. Big work splits into items, not into a bigger run
+
+A relay run already decomposes a goal into tasks, but every task lands in one change and one review. An epic needs more: several changes, each reviewed and shipped on its own. A `split` station asks an agent whether the item fits one build; if not, the stories become ordinary items at the next station, so every later station, the cascade, panels, lessons and the andon apply to each one. This is BMAD's story sharding and Gas Town's convoys on relay's line. Four choices:
+- **Stories are items.** No new scheduler: the foreman holds a story until everything in its `after` list is done.
+- **A story builds on what it waited for.** Before its first station, its base moves to the branch of its latest finished dependency, so the API story starts from the core story's code. A story that waits on several builds starts from the last to finish; the split playbook tells the agent to chain stories that touch the same code.
+- **A dead dependency ends the story, quietly.** A story whose dependency failed or was canceled can never start. It fails with that reason, and it does not count toward the andon, so one broken story does not stop the line twice.
+- **The parent is never half split.** The stories are created before the parent's visit is recorded. If they cannot all be made, the visit becomes a station error and is retried; if the parent was stopped meanwhile, the stories are canceled.
+
+(`TestSplitMakesItemsThatShipInOrder`, `TestStoryFailsWhenWhatItWaitsOnFails`, simulation scenario `epic-split`)
+
+### 26. The line moves on its own
+
+Two things kept an unattended line from running unattended:
+- **Recurring work needed a person to queue it.** `schedules` add items on a timetable (Gas City's orders, OpenHands' scheduled workflows). A schedule's clock starts when the line first sees it, never firing on startup by surprise; its last turn is kept on disk so a restart keeps the timetable; after downtime it fires once, not once per missed turn; and it skips a turn while its last item is still on the line, so a slow line is not buried.
+- **A human gate stalled overnight.** A human station with `on_timeout` decides for a person who has not answered in `timeout_minutes` (Attractor's interviewer default). The decision says it was the default, in the item's history and the vault. `relay factory run -until-idle` waits for such a gate instead of exiting, because it will move on its own.
+
+(`TestScheduleAddsItemsOnItsTimetable`, `TestHumanStageDecidesAfterItsTimeout`)
+
 ## Known limitations
 
 - The factory has one operator token and one process per line; see [FACTORY.md](FACTORY.md#known-limitations).
+- A story that waits on several others starts from the branch of the last one to finish, not from a merge of all of them.
+- `pre_tool_hook` and read-only calls apply to relay's own harness. CLI agents, and `openai` agents on the `claude-code` or `codex` harness, use their own hooks and permission modes.
 - `{packages}` scoping understands Go. Other languages can use `{files}`, or keep gates at full scope.
 - relay has not been benchmarked against a single agent with real models. `scripts/benchmark.sh` does that.
 - CLI agents other than Claude Code report no cost, so they count as $0 against `budget_usd`. The budget can overshoot by one model turn per call in flight.

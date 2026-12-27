@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type obj = map[string]any
@@ -65,7 +66,7 @@ func repaired(r *Run, name string) Check {
 
 func scenarios() []Scenario {
 	var out []Scenario
-	for _, group := range []func() []Scenario{testScenarios, providerScenarios, toolScenarios, flakyScenarios, fallbackScenarios, quorumScenarios, noVerdictScenarios, lateVerdictScenarios, andonScenarios, loadScenarios, compactionScenarios} {
+	for _, group := range []func() []Scenario{testScenarios, providerScenarios, toolScenarios, flakyScenarios, fallbackScenarios, quorumScenarios, noVerdictScenarios, lateVerdictScenarios, andonScenarios, loadScenarios, compactionScenarios, splitScenarios} {
 		out = append(out, group()...)
 	}
 	return out
@@ -505,6 +506,75 @@ func neverStarted(r *Run) int {
 	for _, it := range r.Items {
 		if len(it.History) == 0 {
 			n++
+		}
+	}
+	return n
+}
+
+// splitScenarios: an epic split into ordered stories, each built and tested.
+func splitScenarios() []Scenario {
+	var out []Scenario
+	out = append(out, Scenario{
+		Name:     "epic-split",
+		Why:      "a split station breaks each of two epics into three stories; the API story waits for its core story and builds on its code; every story goes through a real build and the Go tests",
+		Personas: []*Persona{{Name: "pm", ToolStyle: "native", Review: "pass"}, {Name: "dev", ToolStyle: "native"}},
+		Config: func(u string) map[string]any {
+			return obj{
+				"agents":     obj{"pm": oa(u, "pm"), "dev": oa(u, "dev")},
+				"roles":      obj{"planner": "pm", "worker": "dev", "verifier": "pm"},
+				"gates":      goGates,
+				"resilience": fast,
+				"factory": obj{"wip": 3, "stages": []obj{
+					{"name": "split", "kind": "split", "agent": "pm"},
+					{"name": "build", "kind": "relay", "agent": "dev"},
+					{"name": "qa", "kind": "gate", "run": gate, "on_fail": "build"},
+				}},
+			}
+		},
+		Items: 2,
+		Checks: func(r *Run) []Check {
+			byID := map[string]Item{}
+			var epics, stories int
+			for _, it := range r.Items {
+				byID[it.ID] = it
+				if len(it.Children) > 0 {
+					epics++
+				}
+				if it.Parent != "" {
+					stories++
+				}
+			}
+			var order, built []string
+			for _, it := range r.Items {
+				for _, dep := range it.After {
+					d := byID[dep]
+					core := "app/" + slug(d.Title) + ".go"
+					if _, err := sh(r.Repo, time.Minute, "git", "cat-file", "-e", it.Branch+":"+core); err != nil {
+						built = append(built, it.Title+" lacks "+core)
+					}
+					if !d.History[len(d.History)-1].Ended.Before(it.History[0].Started) {
+						order = append(order, it.Title+" started before "+d.Title+" shipped")
+					}
+				}
+			}
+			return []Check{
+				allDone(r, 8),
+				expect("each epic was split into three stories", epics == 2 && stories == 6, "%d epics, %d stories", epics, stories),
+				expect("no story started before what it waits on shipped", len(order) == 0, "%v", order),
+				expect("each API story's branch holds its core story's code", len(built) == 0, "%v", built),
+				expect("the epics themselves were never built", r.Personas["pm"].Verdicts["split"] == 2 && perEpicBuilds(r) == 0, "splits %d, epic builds %d", r.Personas["pm"].Verdicts["split"], perEpicBuilds(r)),
+			}
+		},
+	})
+	return out
+}
+
+// perEpicBuilds counts build visits on items that were split.
+func perEpicBuilds(r *Run) int {
+	n := 0
+	for _, it := range r.Items {
+		if len(it.Children) > 0 {
+			n += it.Visits["build"]
 		}
 	}
 	return n

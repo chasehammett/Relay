@@ -164,8 +164,13 @@ func cmdFactory(ctx context.Context, args []string) error {
 	}
 	f, err := openFactory(ctx, *cfgPath, *dir)
 	if err != nil {
-		if strings.Contains(err.Error(), "already open") {
-			return fmt.Errorf("%w\nsend the command to it instead: relay factory %s -server http://127.0.0.1:7070 <args>", err, a.sub)
+		var locked *factory.LockedError
+		if errors.As(err, &locked) {
+			url := locked.URL
+			if url == "" {
+				url = "http://127.0.0.1:7070"
+			}
+			return fmt.Errorf("%w\nsend the command to it instead: relay factory %s -server %s <args>", err, a.sub, url)
 		}
 		return err
 	}
@@ -233,7 +238,17 @@ func printItems(w io.Writer, items []*factory.Item) error {
 	tw := tabwriter.NewWriter(w, 2, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "ID\tSTATUS\tSTAGE\tCOST\tTITLE")
 	for _, it := range items {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t$%.3f\t%s\n", it.ID, it.Status, it.Stage, it.CostUSD, it.Title)
+		title := it.Title
+		switch {
+		case len(it.Children) > 0:
+			title += fmt.Sprintf("  (split into %d)", len(it.Children))
+		case len(it.After) > 0 && it.Status == factory.Queued:
+			title += "  (waits on " + strings.Join(it.After, ", ") + ")"
+		}
+		if it.Schedule != "" {
+			title += "  [schedule " + it.Schedule + "]"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t$%.3f\t%s\n", it.ID, it.Status, it.Stage, it.CostUSD, title)
 	}
 	return tw.Flush()
 }
@@ -245,6 +260,18 @@ func printItem(w io.Writer, it *factory.Item) {
 	}
 	if it.Branch != "" {
 		fmt.Fprintln(w, "code on:", it.Branch)
+	}
+	if it.Parent != "" {
+		fmt.Fprintln(w, "part of:", it.Parent)
+	}
+	if len(it.Children) > 0 {
+		fmt.Fprintln(w, "split into:", strings.Join(it.Children, ", "))
+	}
+	if len(it.After) > 0 {
+		fmt.Fprintln(w, "starts after:", strings.Join(it.After, ", "))
+	}
+	if it.Schedule != "" {
+		fmt.Fprintln(w, "added by schedule:", it.Schedule)
 	}
 	for _, h := range it.History {
 		end := "running"
