@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Per-window evidence for Line items. Worker runs also have a local ledger ID.
 "use strict";
 

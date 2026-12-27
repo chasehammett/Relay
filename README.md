@@ -319,4 +319,4 @@ The [Milestone A prototype](examples/offline-verification/README.md) documents a
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Copyright © 2026 Chase Hammett. Relay’s original code is licensed under Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for the license and third-party attribution.
