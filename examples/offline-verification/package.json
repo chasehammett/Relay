@@ -1,0 +1,16 @@
+{
+  "name": "relay-milestone-a",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Relay Milestone A local sandbox and review app",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "verify": "node --test tests/*.test.mjs",
+    "package:mac": "electron-packager . Relay --platform=darwin --arch=arm64 --out=dist --ignore='^/(dist|evidence|examples|tests|scripts|README.md)(/|$)' --overwrite && codesign --force --deep --sign - \"dist/Relay-darwin-arm64/Relay.app\" && codesign --verify --deep --strict \"dist/Relay-darwin-arm64/Relay.app\""
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2"
+  }
+}

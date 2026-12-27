@@ -2,6 +2,8 @@ module github.com/chasehammett/relay/desktop
 
 go 1.26.0
 
+toolchain go1.26.12
+
 require (
 	github.com/chasehammett/relay v0.0.0
 	github.com/wailsapp/wails/v2 v2.17.4
