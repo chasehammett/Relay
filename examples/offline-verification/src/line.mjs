@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { reviewHostEvidence } from "./hosts/evidence.mjs";
 import { manageWorker } from "./local-worker.mjs";
+import { proveLineRegression } from "./proof.mjs";
 import { command } from "./process.mjs";
 import { startRun } from "./runs.mjs";
 import { openState } from "./state.mjs";
@@ -47,7 +48,8 @@ function run(input) {
 
 try {
   const input = JSON.parse(readFileSync(0, "utf8"));
-  const result = input.kind === "host" ? review(input) : run(input);
+  const result = input.kind === "proof" ? proveLineRegression(input) :
+    input.kind === "host" ? review(input) : run(input);
   process.stdout.write(JSON.stringify(result));
 } catch (error) {
   process.stdout.write(JSON.stringify({ error: error.message }));

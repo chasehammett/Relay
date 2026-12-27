@@ -225,7 +225,7 @@ function who(stage) {
   if ((stage.panel || []).length) return "panel: " + stage.panel.join(", ") + " (" + (stage.quorum || "all") + ")";
   const list = [stage.agent, ...(stage.cascade || [])].filter(Boolean);
   if (stage.kind === "relay" && !list.length) return "roles.worker";
-  if (stage.kind === "gate") return "$ " + stage.run;
+  if (stage.kind === "gate") return stage.test_proof ? "offline proof · " + stage.test_proof.test : "$ " + stage.run;
   if (stage.kind === "human") return "you";
   if (stage.kind === "publish") return stage.merge ? "CI, then merge" : "CI, then you merge";
   return list.join(" → ");
@@ -744,10 +744,11 @@ function viewBlueprint() {
       S.draft = null; toast("Blueprint saved"); refresh();
     } catch (e) { errBox.textContent = e.message; }
   };
+  const saveButton = h("button", { class: "primary", onclick: save, disabled: !dirty }, dirty ? "Save blueprint" : "Saved");
   bar("Blueprint", "The stations every work item walks through, in order.",
     h("button", { class: "ghost", title: "Copy the saved blueprint as a Mermaid flowchart", onclick: () => navigator.clipboard.writeText(st.mermaid).then(() => toast("Mermaid copied")) }, "Copy Mermaid"),
     dirty ? h("button", { class: "ghost", onclick: () => { S.draft = null; rerender(); } }, "Discard") : null,
-    h("button", { class: "primary", onclick: save, disabled: !dirty }, dirty ? "Save blueprint" : "Saved"));
+    saveButton);
   const field = (label, input, hint) => h("div", {}, h("label", {}, label), input, hint ? h("div", { class: "hint" }, hint) : null);
   const text = (obj, key, ph, num) => h("input", { value: obj[key] ?? "", placeholder: ph || "", type: num ? "number" : "text",
     oninput: (e) => { obj[key] = num ? (e.target.value === "" ? undefined : Number(e.target.value)) : e.target.value || undefined; }, onchange: rerender });
@@ -771,7 +772,31 @@ function viewBlueprint() {
     }
     if (x.kind === "agent" || x.kind === "relay") f.push(field("Skills", h("input", { value: (x.skills || []).join(", "), placeholder: "pstack:tdd, pstack:unslop",
       onchange: (e) => { const v = e.target.value.split(",").map((y) => y.trim()).filter(Boolean); x.skills = v.length ? v : undefined; rerender(); } }), "added to its instructions; browse them on Skills"));
-    if (x.kind === "gate") f.push(field("Command", text(x, "run", "go test ./..."), "{branch} {base} {item} are filled in"), field("Minimum coverage %", text(x, "min_coverage", "off", true), "reads the total the command prints"));
+    if (x.kind === "gate") {
+      f.push(h("label", { class: "check" }, h("input", {
+        type: "checkbox", checked: Boolean(x.test_proof),
+        onchange: (e) => {
+          x.test_proof = e.target.checked ? { expected_tests: 1 } : undefined;
+          if (x.test_proof) { delete x.run; delete x.env; delete x.min_coverage; }
+          rerender();
+        },
+      }), "Required offline test proof"));
+      const p = x.test_proof;
+      const proofInput = (key, label, placeholder, type, parse = (value) => value.trim()) => field(label, h("input", {
+        value: key === "files" ? (p.files || []).join(", ") : p[key] ?? "", placeholder, type, "aria-label": label,
+        oninput: (e) => {
+          p[key] = parse(e.target.value);
+          saveButton.disabled = false;
+          saveButton.textContent = "Save blueprint";
+        },
+      }));
+      if (p) f.push(proofInput("test", "Trusted base test", "proof.test.mjs", "text"),
+        proofInput("expected_failure", "Expected assertion marker", "RELAY_EXPECTED_FAILURE", "text"),
+        proofInput("expected_tests", "Expected test count", "1", "number", Number),
+        proofInput("files", "Dependency files", "cents.mjs", "text", (value) => value.split(",").map((file) => file.trim()).filter(Boolean)));
+      else f.push(field("Command", text(x, "run", "go test ./..."), "{branch} {base} {item} are filled in"),
+        field("Minimum coverage %", text(x, "min_coverage", "off", true), "reads the total the command prints"));
+    }
     if (x.kind === "publish") f.push(field("Merge", h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!x.merge, onchange: (e) => { x.merge = e.target.checked || undefined; rerender(); } }), "merge when CI passes"), "off: you merge it"));
     f.push(field("On fail, send back to", select(x, "on_fail", earlier, "fail the item")));
     if (x.on_fail) f.push(field("Max reworks", text(x, "max_rework", "2", true)));

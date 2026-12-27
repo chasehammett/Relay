@@ -173,6 +173,8 @@ func stageBody(bp *config.Factory, i int, s config.Stage) string {
 	fmt.Fprintf(&b, "pass: %s\n---\n# %s\n\n", s.PassRule(), s.Name)
 	fmt.Fprintf(&b, "Station %d of %d on the [[line]]. Kind: **%s**.\n\n", i+1, len(bp.Stages), s.Kind)
 	switch {
+	case s.Proof != nil:
+		fmt.Fprintf(&b, "Required offline proof: `%s` fails with `%s` on base and passes on the fix.\n\n", s.Proof.Test, s.Proof.ExpectedFailure)
 	case s.Kind == config.StageGate:
 		fmt.Fprintf(&b, "Runs `%s` on the item's branch; exit 0 passes.\n\n", s.Run)
 	case len(s.Panel) > 0:

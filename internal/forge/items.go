@@ -58,12 +58,16 @@ func OpenItem(ctx context.Context, c *Client, f *factory.Foreman, id string) (st
 	case c.Token == "":
 		return "", fmt.Errorf("not signed in to %s. %s", c.Host, c.Login())
 	}
+	ref, err := f.HandoffRef(ctx, it)
+	if err != nil {
+		return "", err
+	}
 	base, err := c.DefaultBranch(ctx)
 	if err != nil {
 		return "", err
 	}
 	head := "relay/" + it.ID
-	if err := Push(ctx, f.Repo, "origin", it.Branch, head); err != nil {
+	if err := Push(ctx, f.Repo, "origin", ref, head); err != nil {
 		return "", err
 	}
 	link, err := c.OpenChange(ctx, Change{Title: it.Title, Body: Body(it), Head: head, Base: base, Draft: it.Status != factory.Done})

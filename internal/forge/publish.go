@@ -66,7 +66,7 @@ func (p *Publisher) Run(ctx context.Context, it *factory.Item, st config.Stage, 
 	if c.Token == "" {
 		return r, fmt.Errorf("not signed in to %s. %s", c.Host, c.Login())
 	}
-	sha, err := workspace.Resolve(ctx, p.Repo, it.Branch)
+	sha, err := p.publishRevision(ctx, it)
 	if err != nil {
 		return r, err
 	}
@@ -106,6 +106,17 @@ func (p *Publisher) Run(ctx context.Context, it *factory.Item, st config.Stage, 
 	}
 	r.Summary = p.merge(ctx, c, it.Base, sha, r.URL)
 	return r, nil
+}
+
+func (p *Publisher) publishRevision(ctx context.Context, it *factory.Item) (string, error) {
+	sha, err := workspace.Resolve(ctx, p.Repo, it.Branch)
+	if err != nil {
+		return "", err
+	}
+	if it.PublishRevision != "" && sha != it.PublishRevision {
+		return "", errors.New("required test proof is stale: the item branch moved before push")
+	}
+	return sha, nil
 }
 
 // merge merges a change that passed CI and says how it went. A change it

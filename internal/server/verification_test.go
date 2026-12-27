@@ -9,11 +9,12 @@ import (
 	"testing"
 	"time"
 
+	offline "github.com/chasehammett/relay/examples/offline-verification"
 	"github.com/chasehammett/relay/internal/factory"
 )
 
 func TestLineVerification(t *testing.T) {
-	if !isExecutable("/opt/homebrew/bin/node") && !isExecutable("/usr/local/bin/node") && !isExecutable("/usr/bin/node") {
+	if !offline.Available() {
 		t.Skip("bundled verifier requires Node")
 	}
 	ts, f, _ := setup(t, "")

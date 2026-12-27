@@ -84,6 +84,10 @@ func (f *Foreman) SetConfig(cfg *config.Config) error {
 		return err
 	}
 	f.mu.Lock()
+	if f.cfg.Factory.TestProofIndex() >= 0 && cfg.Factory.TestProofIndex() < 0 {
+		f.mu.Unlock()
+		return errors.New("the active Line's required test-proof gate cannot be removed")
+	}
 	f.cfg, f.agents = cfg, f.newB(cfg)
 	f.mu.Unlock()
 	if err := f.WriteVault(); err != nil {
@@ -246,6 +250,10 @@ func (f *Foreman) schedule(ctx context.Context) {
 			continue
 		}
 		st := bp.Stages[i]
+		if err := f.requireProof(ctx, it, bp, i); err != nil {
+			f.fail(it.ID, err.Error())
+			continue
+		}
 		if st.Kind == config.StageHuman {
 			f.enterHuman(it.ID, st)
 			continue
@@ -338,8 +346,18 @@ func (f *Foreman) runStage(ctx context.Context, it *Item, st config.Stage, visit
 	case config.StageAgent:
 		return f.runAgentStage(ctx, it, st, visit, ag)
 	case config.StageGate:
+		if st.Proof != nil {
+			return f.runTestProof(ctx, it, st)
+		}
 		return f.runGateStage(ctx, it, st, visit)
 	case config.StagePublish:
+		revision, err := f.HandoffRef(ctx, it)
+		if err != nil {
+			return outcome{result: "fail", summary: err.Error()}
+		}
+		if revision != it.Branch {
+			it.PublishRevision = revision
+		}
 		return f.runPublishStage(ctx, it, st)
 	case config.StageRelay:
 		return f.runRelayStage(ctx, it, st, visit, ag)
@@ -366,6 +384,7 @@ func (f *Foreman) finish(id string, st config.Stage, visit int, o outcome) {
 		if x.Status != Running || x.Stage != st.Name || x.Visits[st.Name] != visit {
 			return errSkip
 		}
+		f.checkFinishProof(x, bp, st, &o)
 		record(x, st, o, art)
 		final = advance(x, bp, st, o.result, o.summary)
 		if (o.result == "fail" || o.result == "rejected") && x.Status == Queued && x.Stage == st.OnFail {
@@ -397,6 +416,7 @@ func record(x *Item, st config.Stage, o outcome, art string) {
 		h := &x.History[n]
 		h.Ended, h.Result, h.Summary, h.Artifact = time.Now(), o.result, truncate(o.summary, 4000), art
 		h.RunID, h.CostUSD, h.Tokens = o.runID, o.cost, o.tokens
+		h.Proof = o.proof
 		if o.agent != "" {
 			h.Agent = o.agent
 		}
@@ -545,6 +565,9 @@ func (f *Foreman) Decide(id string, approve bool, note string) (*Item, error) {
 			return fmt.Errorf("stage %q is no longer in the blueprint", x.Stage)
 		}
 		st := bp.Stages[i]
+		if err := f.authorizeDecision(x, bp, i, approve); err != nil {
+			return err
+		}
 		result := "approved"
 		if !approve {
 			result = "rejected"

@@ -1,17 +1,13 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -123,52 +119,14 @@ func verifyLineAction(kind string, item *factory.Item, source verificationSource
 }
 
 func runLineVerification(ctx context.Context, input verificationRequest) (json.RawMessage, error) {
-	path := "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-	var node string
-	for _, dir := range filepath.SplitList(path) {
-		if candidate := filepath.Join(dir, "node"); isExecutable(candidate) {
-			node = candidate
-			break
-		}
-	}
-	if node == "" {
-		return nil, errors.New("verification requires Node.js 24.4 or newer in the standard macOS or system PATH")
-	}
-	dir, err := os.MkdirTemp("", "relay-line-")
+	result, err := offline.Run(ctx, input)
 	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	if err := os.CopyFS(dir, offline.Files); err != nil {
-		return nil, err
-	}
-	body, err := json.Marshal(input)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, 6*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, node, filepath.Join(dir, "src", "line.mjs"))
-	cmd.Dir = dir
-	cmd.Env = []string{"HOME=" + os.Getenv("HOME"), "PATH=" + path, "TMPDIR=" + os.TempDir()}
-	cmd.Stdin = bytes.NewReader(body)
-	out, err := cmd.Output()
-	if err != nil {
-		var message struct{ Error string }
-		if json.Unmarshal(out, &message) == nil && message.Error != "" {
-			return nil, errors.New(capText(redact.String(message.Error), 600))
-		}
-		return nil, fmt.Errorf("verification controller could not complete: %w", err)
+		return nil, errors.New(capText(redact.String(err.Error()), 600))
 	}
 	if input.Kind == "offline" {
-		return redactWorkerResult(out)
+		return redactWorkerResult(result)
 	}
-	return json.RawMessage(out), nil
-}
-
-func isExecutable(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
+	return result, nil
 }
 
 func redactWorkerResult(out []byte) (json.RawMessage, error) {

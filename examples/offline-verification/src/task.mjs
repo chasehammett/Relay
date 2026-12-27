@@ -34,6 +34,17 @@ export function verifyTask(task) {
   return verifyAccess(task.access);
 }
 
+export function committedFiles(git, revision, paths) {
+  return Object.fromEntries(paths.map((file) => {
+    const entry = git(["ls-tree", revision, "--", file]);
+    assert.match(entry, /^100(?:644|755) blob /, `Expected tracked regular file: ${file}`);
+    const source = git(["show", `${revision}:${file}`]);
+    assert.ok(Buffer.byteLength(source) <= 64 * 1024 && !source.includes("\u0000") &&
+      !source.includes("\uFFFD"), `Only bounded UTF-8 files are supported: ${file}`);
+    return [file, source];
+  }));
+}
+
 function runTask(task, canary, steps, access) {
   const repo = realpathSync(task.repository);
   const git = (args) => command("git", ["-c", "core.fsmonitor=false", ...args], { cwd: repo });
@@ -41,14 +52,7 @@ function runTask(task, canary, steps, access) {
   const ref = task.sourceRef ?? "HEAD";
   const worktreeBefore = task.sourceRef ? null : git(["status", "--porcelain=v1"]);
   assert.equal(git(["rev-parse", "--verify", ref]).trim(), task.revision, "Source revision moved");
-  const files = Object.fromEntries(task.files.map((file) => {
-    const entry = git(["ls-tree", task.revision, "--", file]);
-    assert.match(entry, /^100(?:644|755) blob /, `Expected tracked regular file: ${file}`);
-    const source = git(["show", `${task.revision}:${file}`]);
-    assert.ok(Buffer.byteLength(source) <= 64 * 1024 && !source.includes("\u0000") &&
-      !source.includes("\uFFFD"), `Only bounded UTF-8 files are supported: ${file}`);
-    return [file, source];
-  }));
+  const files = committedFiles(git, task.revision, task.files);
   const engine = steps.runtime(verifyRuntime);
   const resources = access.sites ? steps.resources(access.sites) : { files: {}, receipts: [] };
   const workspace = { ...files, ...resources.files };
@@ -95,11 +99,15 @@ export function executeTask(task, steps = {
     assert.ok(steps.authorize, "Use a stateful run with an approved task-access grant");
     steps.authorize();
   }
+  return withCanary((canary) => runTask(task, canary, steps, access));
+}
+
+export function withCanary(action) {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), "relay-canary-"));
   try {
     const canary = join(scratch, "host-only");
     writeFileSync(canary, "relay-host-only\n", { flag: "wx", mode: 0o600 });
-    return runTask(task, canary, steps, access);
+    return action(canary);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

@@ -55,6 +55,8 @@ type Item struct {
 	Base   string   `json:"base,omitempty"`
 	Branch string   `json:"branch,omitempty"`
 	RunIDs []string `json:"run_ids,omitempty"`
+	// PublishRevision binds a protected dispatch to the verified commit.
+	PublishRevision string `json:"-"`
 
 	History []Step  `json:"history,omitempty"`
 	CostUSD float64 `json:"cost_usd"`
@@ -68,18 +70,19 @@ type IssueRef struct {
 
 // Step is one stage visit.
 type Step struct {
-	Stage    string    `json:"stage"`
-	Visit    int       `json:"visit"` // 1-based
-	Agent    string    `json:"agent,omitempty"`
-	Harness  string    `json:"harness,omitempty"` // the agent loop: relay, claude-code, codex, cli
-	Started  time.Time `json:"started"`
-	Ended    time.Time `json:"ended,omitempty"`
-	Result   string    `json:"result,omitempty"` // pass, fail, error, approved, rejected
-	Summary  string    `json:"summary,omitempty"`
-	Artifact string    `json:"artifact,omitempty"` // file name under the item's directory
-	RunID    string    `json:"run_id,omitempty"`
-	CostUSD  float64   `json:"cost_usd,omitempty"`
-	Tokens   int64     `json:"tokens,omitempty"`
+	Stage    string        `json:"stage"`
+	Visit    int           `json:"visit"` // 1-based
+	Agent    string        `json:"agent,omitempty"`
+	Harness  string        `json:"harness,omitempty"` // the agent loop: relay, claude-code, codex, cli
+	Started  time.Time     `json:"started"`
+	Ended    time.Time     `json:"ended,omitempty"`
+	Result   string        `json:"result,omitempty"` // pass, fail, error, approved, rejected
+	Summary  string        `json:"summary,omitempty"`
+	Artifact string        `json:"artifact,omitempty"` // file name under the item's directory
+	RunID    string        `json:"run_id,omitempty"`
+	CostUSD  float64       `json:"cost_usd,omitempty"`
+	Tokens   int64         `json:"tokens,omitempty"`
+	Proof    *ProofReceipt `json:"proof,omitempty"`
 }
 
 // Active reports whether the item still moves.

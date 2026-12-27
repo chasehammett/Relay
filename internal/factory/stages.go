@@ -27,6 +27,7 @@ type outcome struct {
 	branch   string // a relay stage's new integration branch
 	cost     float64
 	tokens   int64
+	proof    *ProofReceipt
 }
 
 // RelayJob is one relay stage visit: the full pipeline on the item's code.

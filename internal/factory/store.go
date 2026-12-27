@@ -352,6 +352,13 @@ func clone(it *Item) *Item {
 		c.Visits[k] = v
 	}
 	c.History = append([]Step(nil), it.History...)
+	for i := range c.History {
+		if saved := c.History[i].Proof; saved != nil {
+			proof := *saved
+			proof.Plan.Files = append([]string(nil), saved.Plan.Files...)
+			c.History[i].Proof = &proof
+		}
+	}
 	c.RunIDs = append([]string(nil), it.RunIDs...)
 	return &c
 }

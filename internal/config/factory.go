@@ -54,6 +54,14 @@ type Factory struct {
 	Stages []Stage `json:"stages"`
 }
 
+// TestProof defines the committed, offline regression check for a gate.
+type TestProof struct {
+	Test            string   `json:"test"`
+	Files           []string `json:"files,omitempty"`
+	ExpectedTests   int      `json:"expected_tests"`
+	ExpectedFailure string   `json:"expected_failure"`
+}
+
 // Intake watches the repository's issues on GitHub or GitLab. Adding the
 // label to an issue is the decision to build it, and only people the
 // repository trusts can add labels.
@@ -82,9 +90,10 @@ type Stage struct {
 	Playbook string   `json:"playbook,omitempty"` // "zstack:spec", a file path, or empty for the built-in one
 	// Skills are added to the station's instructions beside its playbook, on
 	// agent and relay stages: "pstack:tdd", "zstack:my-skill".
-	Skills []string `json:"skills,omitempty"`
-	Run    string   `json:"run,omitempty"`  // gate command; {branch}, {base} and {item} are filled in
-	Pass   string   `json:"pass,omitempty"` // agent stages: output (default) or verdict
+	Skills []string   `json:"skills,omitempty"`
+	Run    string     `json:"run,omitempty"` // gate command; {branch}, {base} and {item} are filled in
+	Proof  *TestProof `json:"test_proof,omitempty"`
+	Pass   string     `json:"pass,omitempty"` // agent stages: output (default) or verdict
 	// Env names extra environment variables a gate's command may see. It runs
 	// code an agent wrote, so by default it gets no keys or tokens.
 	Env []string `json:"env,omitempty"`
@@ -180,11 +189,16 @@ func (c *Config) validateFactory() error {
 			return fmt.Errorf("%s: %w", where, err)
 		}
 	}
-	return nil
+	return f.validateTestProofOrder()
 }
 
 // validateWorkflow checks the fields that belong to one kind of station.
 func (s Stage) validateWorkflow() error {
+	if s.Proof != nil {
+		if err := s.validateTestProof(); err != nil {
+			return err
+		}
+	}
 	if s.MinCoverage != 0 && (s.Kind != StageGate || s.MinCoverage < 0 || s.MinCoverage > 100) {
 		return fmt.Errorf("min_coverage is a percentage for gate stages")
 	}
@@ -228,7 +242,7 @@ func validateKind(s Stage) error {
 		}
 	case StageRelay, StageHuman, StagePublish:
 	case StageGate:
-		if strings.TrimSpace(s.Run) == "" {
+		if s.Proof == nil && strings.TrimSpace(s.Run) == "" {
 			return fmt.Errorf("gate stages need run")
 		}
 	default:
