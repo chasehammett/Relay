@@ -310,6 +310,12 @@ The panel is laid out like Obsidian, with a left ribbon, tabs and a graph view. 
 
 While `relay serve` runs, it owns the line (`.relay/factory/lock`). `relay factory ... -server URL` sends commands to it, and `RELAY_TOKEN` supplies the token when one is set.
 
+## Verification on the Line
+
+Open an item’s **Verification** tab in the local panel. An item needs a local Relay branch. A paused or completed item can run a committed Node test in the dedicated Apple Silicon offline worker. The panel pins the item’s branch tip and passes only the named committed files plus an expected test count. Starting the check starts or reuses the existing worker. See the [verification prototype](../examples/offline-verification/README.md) for Node, Colima and pinned image setup.
+
+For an item with a linked GitHub pull request or GitLab merge request, the same tab accepts a local snapshot in the prototype’s fixture format. It checks the linked change and local source revision, then shows passed, failed, missing, or stale checks. The target revision comes from the snapshot. Results in the drawer are held for the current panel session, and offline runs also have a local ledger receipt. This manual verification step does not change the station outcome or provider status.
+
 ## Desktop app
 
 relay ships as an app for macOS, Windows and Linux, built with [Wails](https://wails.io) in `desktop/`. Like the Claude and Slack desktop apps, it shows a web interface in a native window. It uses the system's own webview instead of bundling Chromium, so the app is about 20 MB: WebKit on macOS and Linux, WebView2 on Windows.

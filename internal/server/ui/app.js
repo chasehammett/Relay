@@ -402,11 +402,16 @@ function drawItem() {
   if (active(it)) acts.push(h("button", { class: "danger", onclick: () => act(() => api("POST", `/api/items/${it.id}/cancel`), "Canceled") }, "Cancel"));
   if (it.change) acts.push(h("a", { class: "btn", href: it.change, target: "_blank", rel: "noreferrer" }, "Open the change ↗"));
   else if (it.branch && !active(it)) acts.push(h("button", { onclick: () => openChange(it) }, "Send to GitHub or GitLab"));
-  const tab = (id, label, n) => h("button", { class: S.tab === id ? "on" : "", onclick: () => { S.tab = id; loadItem(it.id); } }, label, n ? h("span", { class: "n" }, n) : null);
+  const tab = (id, label, n) => h("button", { class: S.tab === id ? "on" : "", onclick: () => {
+    S.tab = id;
+    loadItem(it.id);
+    if (id === "verification") refreshVerification(it);
+  } }, label, n ? h("span", { class: "n" }, n) : null);
   let body;
   if (S.tab === "timeline") body = timeline(it);
   else if (S.tab === "docs") body = docsView(it);
   else if (S.tab === "diff") body = it.diff ? diffView(it.diff) : h("div", { class: "empty" }, it.branch ? "No changes on " + it.branch : "No code yet: the build station has not run.");
+  else if (S.tab === "verification") body = itemVerificationView(it);
   else body = liveView(it.activity || []);
   d.replaceChildren(
     h("div", { class: "dhead" },
@@ -422,7 +427,7 @@ function drawItem() {
         it.issue ? [h("span", {}, "Issue"), h("a", { class: "wl", href: it.issue.url, target: "_blank", rel: "noreferrer" }, "#" + it.issue.number + " ↗")] : null,
         it.description ? [h("span", {}, "Brief"), h("span", { style: "white-space: pre-wrap" }, it.description)] : null),
       h("div", { class: "chips", style: "margin-top: 10px" }, acts, h("button", { class: "ghost", title: "This item's notes in .relay/vault", onclick: () => { closeDrawer(); openFile("vault", `items/${it.id}/${it.id}.md`); } }, "Open in vault")),
-      h("div", { class: "tabs" }, tab("timeline", "Timeline", (it.history || []).length), tab("docs", "Documents", (it.files || []).length), tab("diff", "Diff"), tab("live", "Live"))),
+      h("div", { class: "tabs" }, tab("timeline", "Timeline", (it.history || []).length), tab("docs", "Documents", (it.files || []).length), tab("diff", "Diff"), tab("verification", "Verification"), tab("live", "Live"))),
     h("div", { class: "dbody" }, body));
   d.hidden = false;
   if (S.tab === "live") { const t = d.querySelector(".term"); if (t) t.scrollTop = t.scrollHeight; }

@@ -43,7 +43,8 @@ type Server struct {
 	// Forge opens the repository's host; tests replace it.
 	Forge func(context.Context) (*forge.Client, error)
 
-	cfgMu sync.Mutex // serialises config edits
+	cfgMu    sync.Mutex // serialises config edits
+	verifyMu sync.Mutex
 
 	conOnce sync.Once
 	con     *consoles
@@ -69,6 +70,8 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PUT /api/config/roles", s.putRoles)
 	api.HandleFunc("GET /api/items/{id}/diff", s.itemDiff)
 	api.HandleFunc("GET /api/items/{id}/activity", s.itemActivity)
+	api.HandleFunc("GET /api/items/{id}/verification", s.itemVerification)
+	api.HandleFunc("POST /api/items/{id}/verification/{kind}", s.itemVerification)
 	api.HandleFunc("GET /api/activity", func(w http.ResponseWriter, _ *http.Request) { reply(w, s.F.Store.Recent(120)) })
 	api.HandleFunc("GET /api/console", s.listConsoles)
 	api.HandleFunc("POST /api/console", s.startConsole)
