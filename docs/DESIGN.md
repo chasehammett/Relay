@@ -171,7 +171,7 @@ A gate with `scope: "changed"` sees only the task's own changes: `{packages}` ex
 
 ### 18. Tools around the pipeline
 
-- **`relay doctor`** fails fast on what would otherwise fail ten minutes into a run: not a repository, no git identity, a missing CLI, a placeholder Bedrock model ID, missing credentials, an OpenAI-compatible endpoint that rejects the key. Every check takes injected lookups, so it is tested without a network.
+- **`relay doctor`** fails fast on what would otherwise fail ten minutes into a run: not a repository, no git identity, a missing CLI, a placeholder Bedrock model ID, missing credentials, an OpenAI-compatible endpoint that rejects the key, a `pre_tool_hook` that cannot run. It checks every agent a role, a route, a fallback or a factory station uses. Every check takes injected lookups, so it is tested without a network.
 - **`relay view`** reads only what a run already wrote (trace, ledger, report) and renders one static HTML file with no scripts or external assets, so it opens anywhere and can be attached to a PR. Goal text is escaped by `html/template`.
 - **`relay pr`** pushes the integration branch as `relay/<run-id>` and opens a pull request on GitHub or a merge request on GitLab through their REST APIs. A run that did not pass is opened as a draft. The body is built from the report and carries no tool footer.
 - **`relay mcp`** exposes relay to other agents through the official MCP Go SDK. The repository and config are fixed when the server starts, so a client cannot point relay elsewhere. Runs take minutes, longer than a tool call should block, so `relay_run` starts the run in the background and `relay_status` reads its checkpoint. One run at a time, because a run owns the repository's worktrees.

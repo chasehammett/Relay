@@ -365,3 +365,50 @@ func TestPanelSavesSplitsTimeoutsAndSchedules(t *testing.T) {
 		t.Error("a split as the last station should be refused")
 	}
 }
+
+// The line graph links an epic to its stories and a story to what it waits
+// on, so the split shows on the Graph page.
+func TestLineGraphLinksSplitsAndDependencies(t *testing.T) {
+	ts, f, _ := setup(t, "")
+	epic, _ := f.Store.Add("CSV export", "", "approve")
+	core, _ := f.Store.Add("Core", "", "approve")
+	api, _ := f.Store.Add("API", "", "approve")
+	f.Store.Update(epic.ID, func(x *factory.Item) error {
+		x.Status, x.Children = factory.Done, []string{core.ID, api.ID}
+		return nil
+	})
+	f.Store.Update(api.ID, func(x *factory.Item) error { x.Parent, x.After = epic.ID, []string{core.ID}; return nil })
+	var g graphReply
+	getJSON(t, ts.URL, "/api/graph?kind=line", &g)
+	has := func(from, to, kind string) bool {
+		for _, e := range g.Edges {
+			if e.From == "item:"+from && e.To == "item:"+to && e.Kind == kind {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(epic.ID, core.ID, "split") || !has(epic.ID, api.ID, "split") || !has(core.ID, api.ID, "after") {
+		t.Errorf("edges: %+v", g.Edges)
+	}
+}
+
+// The Console's plan mode sends the task as a request for a plan, read-only,
+// and the session says it was a plan.
+func TestConsolePlanMode(t *testing.T) {
+	ts, _, _ := setup(t, "")
+	if code, out := do(t, ts, "", "PUT", "/api/config/agents/echo", `{"type":"cli","command":["sh","-c","printf '%s' \"$0\"","{prompt}"]}`); code != 200 {
+		t.Fatalf("add agent: %d %v", code, out)
+	}
+	code, out := do(t, ts, "", "POST", "/api/console", `{"agent":"echo","task":"move the cache","check":"gates","plan":true}`)
+	if code != 200 {
+		t.Fatalf("start: %d %v", code, out)
+	}
+	id := out["id"].(string)
+	var got map[string]any
+	waitFor(t, func() bool { _, got = do(t, ts, "", "GET", "/api/console/"+id, ""); return got["status"] != "running" })
+	text, _ := got["output"].(string)
+	if got["plan"] != true || !strings.HasPrefix(text, "Plan this task; do not change any files.") || !strings.HasSuffix(strings.TrimSpace(text), "Task: move the cache") {
+		t.Fatalf("session: plan %v output %q", got["plan"], text)
+	}
+}

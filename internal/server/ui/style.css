@@ -269,6 +269,7 @@ main:has(.linepage) { padding-bottom: 20px; }
 .timeline li::before { content: ""; position: absolute; left: -7px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--panel); border: 2px solid var(--muted); }
 .timeline li.pass::before, .timeline li.approved::before { border-color: var(--ok); background: var(--ok); }
 .timeline li.fail::before, .timeline li.rejected::before, .timeline li.error::before { border-color: var(--bad); background: var(--bad); }
+.timeline li.split::before { border-color: var(--accent2); background: var(--accent2); }
 .timeline li.open::before { border-color: var(--run); box-shadow: 0 0 10px var(--run); }
 .timeline .s { font-weight: 650; display: flex; gap: 8px; align-items: center; } .timeline .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .timeline .sum { white-space: pre-wrap; font-size: 12.5px; margin-top: 6px; color: var(--ink2); max-height: 8em; overflow: hidden; }

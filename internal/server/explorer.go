@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/chasehammett/relay/internal/config"
+	"github.com/chasehammett/relay/internal/factory"
 	"github.com/chasehammett/relay/internal/notes"
 	"github.com/chasehammett/relay/internal/workspace"
 )
@@ -312,6 +313,27 @@ func (s *Server) lineGraph(ctx context.Context, g *graphBuilder) {
 		g.edge("item:"+it.ID, at, "at")
 		if n < 60 {
 			s.changedFiles(ctx, g, it.ID, it.Base, it.Branch)
+		}
+	}
+	itemLinks(g, items)
+}
+
+// itemLinks links epics to their stories, and a story to what it waits on,
+// when both ends are drawn.
+func itemLinks(g *graphBuilder, items []*factory.Item) {
+	for _, it := range items {
+		if _, ok := g.nodes["item:"+it.ID]; !ok {
+			continue
+		}
+		for _, c := range it.Children {
+			if _, ok := g.nodes["item:"+c]; ok {
+				g.edge("item:"+it.ID, "item:"+c, "split")
+			}
+		}
+		for _, d := range it.After {
+			if _, ok := g.nodes["item:"+d]; ok {
+				g.edge("item:"+d, "item:"+it.ID, "after")
+			}
 		}
 	}
 }

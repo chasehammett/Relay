@@ -101,7 +101,7 @@ That output is from `TestAgentCommand`, which drives the built binary against a 
 relay agent -plan "move the cache behind an interface"
 ```
 
-`-plan` makes every call read-only and asks for a plan: what the change is and why, each file and what changes in it, how to test it, and the risks. Nothing in the checkout changes, and no checks run. In the interactive prompt, `/plan` and `/build` switch modes between tasks, and the next task is told what was planned (the plan's first lines), so "now build it" has something to go on. This is OpenCode's plan and build modes. With relay's harness the read-only part is enforced; a CLI agent gets the instruction only (`TestAgentPlanModeChangesNothing`, `TestAgentSessionSwitchesModes`).
+`-plan` makes every call read-only and asks for a plan: what the change is and why, each file and what changes in it, how to test it, and the risks. Nothing in the checkout changes, and no checks run. In the interactive prompt, `/plan` and `/build` switch modes between tasks, and the next task is told what was planned (the plan's first lines), so "now build it" has something to go on. The panel's Console has the same switch ("plan only"). This is OpenCode's plan and build modes. With relay's harness the read-only part is enforced; a CLI agent gets the instruction only (`TestAgentPlanModeChangesNothing`, `TestAgentSessionSwitchesModes`).
 
 ## Tool hooks
 
@@ -126,6 +126,8 @@ esac
 - A hook that cannot start, or runs past 30 seconds, blocks the call. A policy that silently stopped applying would be worse.
 - It runs in the checkout with `run_command`'s scrubbed environment (plus `shell_env`), because the arguments it reads were written by a model.
 - `./` paths resolve against the config file. CLI agents and the `claude-code` and `codex` harnesses have their own hooks, so relay refuses the setting there.
+
+A working version is [`examples/configs/hooks/guard.sh`](../examples/configs/hooks/guard.sh), used by `unattended-factory.json` and checked against the JSON relay really sends (`TestExampleHookMatchesWhatRelaySends`). `relay doctor` fails a hook that is missing or not executable, since it would block every call.
 
 `TestPreToolHookBlocksACallAndTellsTheModelWhy` runs a model that tries a frozen path, is refused, and writes somewhere else; `TestPreToolHookFailsClosed` and `TestPreToolHookSeesNoSecrets` cover the rest.
 

@@ -633,10 +633,11 @@ function viewConsole() {
   task.oninput = () => { S.conTask = task.value; };
   const gatesBox = h("input", { type: "checkbox", checked: true });
   const shellBox = h("input", { type: "checkbox" });
+  const planBox = h("input", { type: "checkbox", checked: !!S.conPlan, onchange: (e) => { S.conPlan = e.target.checked; } });
   const run = async () => {
     if (!task.value.trim()) { toast("Describe the task first", true); return; }
     try {
-      const sess = await api("POST", "/api/console", { agent: agentSel.value, task: task.value, check: gatesBox.checked ? "gates" : "none", shell: shellBox.checked });
+      const sess = await api("POST", "/api/console", { agent: agentSel.value, task: task.value, check: gatesBox.checked ? "gates" : "none", shell: shellBox.checked, plan: planBox.checked });
       S.con = sess.id; S.conData = sess; S.conTask = ""; task.value = "";
       await loadConsoles(); paintConsoleRight();
     } catch (e) { toast(e.message, true); }
@@ -647,7 +648,7 @@ function viewConsole() {
       h("div", { class: "row", style: "margin-top:0" }, h("label", {}, "Agent"), agentSel),
       h("div", { class: "row" }, h("label", {}, "Task"), task),
       h("div", { class: "chips", style: "justify-content: space-between" },
-        h("div", { class: "chips" }, h("label", { class: "check" }, gatesBox, "run the gates before it finishes"), h("label", { class: "check" }, shellBox, "allow shell")),
+        h("div", { class: "chips" }, h("label", { class: "check" }, gatesBox, "run the gates before it finishes"), h("label", { class: "check" }, shellBox, "allow shell"), h("label", { class: "check", title: "Read-only: the agent reads the code and answers with a plan" }, planBox, "plan only")),
         h("button", { class: "primary", onclick: run }, "Run")),
       h("p", { class: "hint" }, "Runs on a new branch from HEAD in its own worktree: your checkout and the line are untouched. ⌘/Ctrl+Enter runs it.")),
     h("div", { class: "panel section", id: "con-list" }));
@@ -692,7 +693,7 @@ function paintConsoleRight() {
     running ? h("span", { class: "cursor" }) : null);
   el.replaceChildren(h("div", { class: "panel section" },
     h("div", { class: "lead" },
-      h("div", {}, h("h2", {}, trunc(c.task, 90)), h("div", { class: "status", style: "margin-top: 4px" }, h("span", { class: "dot " + (running ? "running" : c.status === "done" ? "done" : "failed") }), `${c.status} · ${c.agent}`, h("span", { class: "tag k-agent" }, c.harness))),
+      h("div", {}, h("h2", {}, trunc(c.task, 90)), h("div", { class: "status", style: "margin-top: 4px" }, h("span", { class: "dot " + (running ? "running" : c.status === "done" ? "done" : "failed") }), `${c.status} · ${c.agent}`, h("span", { class: "tag k-agent" }, c.harness), c.plan ? h("span", { class: "tag k-split", title: "read-only: a plan, no changes" }, "plan") : null)),
       running ? h("button", { class: "danger", onclick: () => act(() => api("POST", `/api/console/${c.id}/stop`), "Stopping") }, "Stop") : null),
     term,
     h("div", { class: "statchips" },
@@ -705,7 +706,7 @@ function paintConsoleRight() {
       !zero(c.ended) ? h("span", {}, h("b", {}, dur((new Date(c.ended) - new Date(c.started)) * 1e6))) : null),
     c.error ? h("p", { class: "err" }, c.error) : null,
     c.output ? [h("h3", {}, "Answer"), markdown(c.output)] : null,
-    !running ? [h("h3", {}, c.committed ? "Changes committed to " + c.branch : "No changes"), c.diff ? diffView(c.diff) : null,
+    !running ? [h("h3", {}, c.committed ? "Changes committed to " + c.branch : c.plan ? "Plan only: nothing was changed" : "No changes"), c.diff ? diffView(c.diff) : null,
       c.committed ? h("pre", { class: "cmd" }, `git diff ${c.base.slice(0, 10)}..${c.branch}\ngit merge ${c.branch}`) : null] : null));
   term.scrollTop = term.scrollHeight;
 }

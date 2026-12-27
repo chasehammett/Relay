@@ -113,7 +113,7 @@ relay factory add "Add rate limiting to /login"
 - **Panel.** The main pages:
   - **Line**: the board, with live tool calls on every card and a floor activity feed.
   - **Item**: the history, rendered documents, the diff, and a live log.
-  - **Console**: run one agent on one task and watch the harness work, on its own branch.
+  - **Console**: run one agent on one task and watch the harness work, on its own branch, or ask it for a read-only plan first.
   - **Files**: the vault and the repository in an Obsidian-style explorer, with tabs, a reading view (properties, callouts, tasks, wikilinks, `![[embeds]]`), hover previews, full-text search with matching lines, a tags pane, bookmarks, an outline, backlinks and a local graph. Only files git shows are served, so an ignored `.env` never leaves the machine.
   - **Graph**: a force-directed graph of the line (stations, agents, items and the files they changed), of the notes and their links, or of the folder structure. Whatever is being worked on glows, with light running along the links that carry it. Hover a node to open it; zoom out for a summary of each region, zoom in for a card on every node.
   - **Blueprint**: a diagram, the lint, and an editor.
@@ -200,7 +200,7 @@ relay spec -c relay.json > relay.agentspec.json        # Oracle Open Agent Speci
 }
 ```
 
-Ready-made setups are in [`examples/configs/`](examples/configs): mixed CLI and Bedrock (`multi-model.json`), hosted OpenAI-compatible APIs (`openai-compatible.json`), fully local through Ollama (`local-only.json`), and a factory that mixes a local model, Claude through the Anthropic API and GPT in one line (`mixed-factory.json`). To compare models head to head on your own tasks, run one config per model:
+Ready-made setups are in [`examples/configs/`](examples/configs): mixed CLI and Bedrock (`multi-model.json`), hosted OpenAI-compatible APIs (`openai-compatible.json`), fully local through Ollama (`local-only.json`), a factory that mixes a local model, Claude through the Anthropic API and GPT in one line (`mixed-factory.json`), and a line built to run unattended, with a split station, schedules, a timed approval and a tool hook (`unattended-factory.json`, with its hook in `hooks/guard.sh`). To compare models head to head on your own tasks, run one config per model:
 
 ```sh
 relay eval -tasks tasks.jsonl -solver relay:ergo.json -solver relay:kimi.json -solver relay:gpt.json

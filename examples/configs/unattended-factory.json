@@ -1,0 +1,28 @@
+{
+  "agents": {
+    "local": { "type": "openai", "model_id": "<a coding model you serve>", "base_url": "http://localhost:8000/v1",
+               "provider": "vllm", "allow_shell": true, "context_tokens": 65536, "max_concurrency": 4,
+               "pre_tool_hook": ["./hooks/guard.sh"] },
+    "claude": { "type": "anthropic", "model_id": "claude-sonnet-5-5", "price_in_per_mtok": 3, "price_out_per_mtok": 15 }
+  },
+  "roles": { "planner": "claude", "worker": "local", "escalation": "claude", "verifier": "claude" },
+  "gates": [ { "name": "test", "run": "go test ./..." } ],
+  "budget_usd": 20,
+  "resilience": { "fallbacks": { "local": "claude" } },
+  "factory": {
+    "wip": 2,
+    "lessons": true,
+    "schedules": [
+      { "name": "nightly-deps", "title": "Update dependencies", "description": "Bump what is safe and keep the tests green.", "at": "03:00" },
+      { "name": "flaky-tests", "title": "Fix the flakiest test", "description": "Find the test that fails most often and make it deterministic.", "every_hours": 168 }
+    ],
+    "stages": [
+      { "name": "spec", "kind": "agent", "agent": "local", "playbook": "zstack:spec" },
+      { "name": "split", "kind": "split", "agent": "claude", "max_items": 6 },
+      { "name": "approve-plan", "kind": "human", "timeout_minutes": 240, "on_timeout": "approve", "on_fail": "spec" },
+      { "name": "build", "kind": "relay", "cascade": ["local", "claude"] },
+      { "name": "review", "kind": "agent", "agent": "claude", "playbook": "zstack:review", "pass": "verdict", "on_fail": "build" },
+      { "name": "qa", "kind": "gate", "run": "go vet ./... && go test ./...", "on_fail": "build" }
+    ]
+  }
+}

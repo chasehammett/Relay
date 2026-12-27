@@ -171,3 +171,19 @@ func TestPreToolHookSeesNoSecrets(t *testing.T) {
 func readAll(r *http.Request) ([]byte, error) { return io.ReadAll(r.Body) }
 
 func nopBody(b []byte) io.ReadCloser { return io.NopCloser(bytes.NewReader(b)) }
+
+// The example hook in examples/configs matches the JSON relay really sends.
+func TestExampleHookMatchesWhatRelaySends(t *testing.T) {
+	hook, _ := filepath.Abs("../../examples/configs/hooks/guard.sh")
+	cfg := toolConfig{preTool: []string{hook}}
+	dir := t.TempDir()
+	if why := preToolHook(context.Background(), cfg, dir, "edit_file", map[string]any{"path": "migrations/001.sql", "old": "a", "new": "b"}); !strings.Contains(why, "frozen") {
+		t.Errorf("migration edit: %q", why)
+	}
+	if why := preToolHook(context.Background(), cfg, dir, "write_file", map[string]any{"path": ".github/workflows/ci.yml", "content": "x"}); !strings.Contains(why, "reviewed by people") {
+		t.Errorf("CI edit: %q", why)
+	}
+	if why := preToolHook(context.Background(), cfg, dir, "edit_file", map[string]any{"path": "app/main.go", "old": "a", "new": "b"}); why != "" {
+		t.Errorf("ordinary edit blocked: %q", why)
+	}
+}

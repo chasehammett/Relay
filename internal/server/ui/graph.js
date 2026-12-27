@@ -166,6 +166,9 @@ function nodeFacts(n, view) {
     if (active(it)) row("Station", it.stage);
     if (it.status === "running" && step) row("Agent", `${step.agent || "working"}, ${stepDur(step)}`);
     if (it.reason) row("Reason", trunc(it.reason, 80));
+    if ((it.children || []).length) row("Split into", plural(it.children.length, "story", "stories"));
+    if ((it.after || []).length) row("Waits on", it.after.map((id) => (st.items.find((x) => x.id === id) || { title: id }).title).join(", "));
+    if (it.schedule) row("Schedule", it.schedule);
     if (back) row("Sent back", plural(back, "time"));
     if (n.group === "item" && near("file").length) row("Files", plural(near("file").length, "file") + " changed");
     if (it.cost_usd) row("Cost", money(it.cost_usd));
@@ -559,12 +562,12 @@ class GraphView {
         ctx.globalAlpha = (hv ? (on ? 0.95 : 0.08) : 0.45) * ek;
         ctx.strokeStyle = e.kind === "rework" ? this.bad : on ? this.accent : this.line;
         ctx.lineWidth = (e.kind === "rework" ? 1.6 : on ? 1.4 : 1) / Math.sqrt(k);
-        ctx.setLineDash(e.kind === "rework" ? [5 / k, 4 / k] : []);
+        ctx.setLineDash(e.kind === "rework" ? [5 / k, 4 / k] : e.kind === "after" ? [2 / k, 3 / k] : []);
         ctx.beginPath();
         if (e.s === e.t) { ctx.arc(e.s.px, e.s.py - 14, 10, 0, Math.PI * 2); }
         else { ctx.moveTo(e.s.px, e.s.py); ctx.lineTo(e.t.px, e.t.py); }
         ctx.stroke();
-        if (!this.o.small && (e.kind === "pass" || e.kind === "rework") && e.s !== e.t) arrow(ctx, { x: e.s.px, y: e.s.py }, { x: e.t.px, y: e.t.py }, this.radius(e.t), k);
+        if (!this.o.small && (e.kind === "pass" || e.kind === "rework" || e.kind === "after") && e.s !== e.t) arrow(ctx, { x: e.s.px, y: e.s.py }, { x: e.t.px, y: e.t.py }, this.radius(e.t), k);
       }
       ctx.setLineDash([]);
       this.edges.forEach((e, i) => { if (e.busy) this.beam(e.s, e.t, this.run, i, (hv && e.s !== hv && e.t !== hv ? 0.35 : 1) * ek, now); });

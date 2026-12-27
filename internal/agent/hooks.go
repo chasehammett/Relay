@@ -63,3 +63,16 @@ func preToolHook(ctx context.Context, cfg toolConfig, dir, tool string, args map
 	}
 	return why
 }
+
+// PlanTask turns a task into a request for a plan, for a read-only call
+// (relay agent -plan, the panel's Console in plan mode). With relay's harness
+// the call cannot change files; a CLI agent gets only the instruction.
+func PlanTask(task string) string {
+	return `Plan this task; do not change any files. Read the code you need, then answer with:
+1. what the change is and why, in two or three sentences;
+2. each file to change and what changes in it;
+3. how to test it, naming the tests to add or run;
+4. risks or open questions.
+
+Task: ` + task
+}

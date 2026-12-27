@@ -77,6 +77,9 @@ func Run(ctx context.Context, cfg *config.Config, repoDir string, env Env) []Che
 			continue
 		}
 		out = append(out, checkAgent(ctx, n, cfg.Agents[n], env))
+		if h := checkHook(n, cfg.Agents[n], env); h != nil {
+			out = append(out, *h)
+		}
 	}
 	out = append(out, checkGates(cfg, env)...)
 	if cfg.BudgetUSD == 0 && usesAPI(cfg) {
@@ -110,12 +113,19 @@ func usedAgents(c *config.Config) map[string]bool {
 	for from, to := range c.Resilience.Fallbacks {
 		used[from], used[to] = true, true
 	}
+	if c.Factory != nil { // agents that only work a station are used too
+		for _, st := range c.Factory.Stages {
+			for _, n := range append(append([]string{st.Agent}, st.Cascade...), st.Panel...) {
+				used[n] = true
+			}
+		}
+	}
 	return used
 }
 
 func usesAPI(c *config.Config) bool {
 	for _, a := range c.Agents {
-		if a.Type == "bedrock" || a.Type == "openai" {
+		if a.Type == "bedrock" || a.Type == "openai" || a.Type == "anthropic" {
 			return true
 		}
 	}
@@ -235,6 +245,20 @@ func checkOpenAI(ctx context.Context, c Check, a config.AgentSpec, env Env) Chec
 
 // shellBuiltins are fine as a gate's first word even though they are not files.
 var shellBuiltins = map[string]bool{"test": true, "[": true, "true": true, "false": true, "cd": true, "echo": true, "!": true}
+
+// checkHook finds an agent's pre_tool_hook. A hook that cannot run blocks
+// every tool call, so a missing one fails here instead of an hour into a run.
+func checkHook(name string, a config.AgentSpec, env Env) *Check {
+	if len(a.PreToolHook) == 0 {
+		return nil
+	}
+	c := Check{Name: "hook " + name, Status: OK, Detail: strings.Join(a.PreToolHook, " ")}
+	if _, err := env.LookPath(a.PreToolHook[0]); err != nil {
+		c.Status, c.Detail = Fail, fmt.Sprintf("pre_tool_hook %q is missing or not executable", a.PreToolHook[0])
+		c.Fix = "create it and chmod +x it; until then every tool call this agent makes is blocked"
+	}
+	return &c
+}
 
 func checkGates(c *config.Config, env Env) []Check {
 	if len(c.Gates) == 0 {

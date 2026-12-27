@@ -117,7 +117,7 @@ func (s *agentSession) do(ctx context.Context, task string) error {
 	switch {
 	case s.plan:
 		req.ReadOnly = true
-		req.Prompt = planPrompt + prompt
+		req.Prompt = agent.PlanTask(prompt)
 	case s.check != nil:
 		req.Check = s.check(s.dir)
 	}
@@ -207,17 +207,6 @@ func (s *agentSession) repl(ctx context.Context, in io.Reader) error {
 	}
 	return sc.Err()
 }
-
-// planPrompt turns a task into a request for a plan. Plan mode is
-// read-only: CLI agents get only the instruction, so for them it is a
-// request, not a guarantee.
-const planPrompt = `Plan this task; do not change any files. Read the code you need, then answer with:
-1. what the change is and why, in two or three sentences;
-2. each file to change and what changes in it;
-3. how to test it, naming the tests to add or run;
-4. risks or open questions.
-
-Task: `
 
 func modeLine(plan bool) string {
 	if plan {

@@ -141,3 +141,28 @@ func TestDoctorRepoProblems(t *testing.T) {
 		t.Errorf("a clean setup should not fail: %s", Format(cs))
 	}
 }
+
+// Agents that only work factory stations are checked like role agents, a
+// missing tool hook fails, and an Anthropic-only config still gets the
+// budget warning.
+func TestDoctorChecksStationAgentsHooksAndAnthropicBudget(t *testing.T) {
+	cfg := &config.Config{
+		Agents: map[string]config.AgentSpec{
+			"claude":   {Type: "cli", Command: []string{"claude", "{prompt}"}},
+			"reviewer": {Type: "cli", Command: []string{"codex", "{prompt}"}},
+			"api":      {Type: "anthropic", ModelID: "m", PreToolHook: []string{"/nowhere/guard.sh"}},
+		},
+		Roles:   config.Roles{Planner: "claude", Worker: "api", Verifier: "claude"},
+		Factory: &config.Factory{Stages: []config.Stage{{Name: "review", Kind: config.StageAgent, Agent: "reviewer"}}},
+	}
+	cs := Run(context.Background(), cfg, repo(t, true), fakeEnv(map[string]string{"ANTHROPIC_API_KEY": "k"}, nil))
+	if c := find(t, cs, "agent reviewer"); c.Status != Fail || !strings.Contains(c.Detail, "codex") {
+		t.Errorf("a station's agent should be checked, got %+v", c)
+	}
+	if c := find(t, cs, "hook api"); c.Status != Fail || !strings.Contains(c.Fix, "chmod +x") {
+		t.Errorf("hook: %+v", c)
+	}
+	if c := find(t, cs, "budget"); c.Status != Warn {
+		t.Errorf("budget: %+v", c)
+	}
+}

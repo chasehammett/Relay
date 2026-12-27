@@ -55,6 +55,7 @@ type ConsoleSession struct {
 	Stats   *agent.HarnessStats `json:"stats,omitempty"`
 	CostUSD float64             `json:"cost_usd"`
 	Tokens  int64               `json:"tokens"`
+	Plan    bool                `json:"plan,omitempty"`
 	Commit  bool                `json:"committed"`
 	Diff    string              `json:"diff,omitempty"`
 	cancel  context.CancelFunc
@@ -99,6 +100,7 @@ func (s *Server) startConsole(w http.ResponseWriter, r *http.Request) {
 		Task  string `json:"task"`
 		Check string `json:"check"` // "gates" (default) or "none"
 		Shell bool   `json:"shell"`
+		Plan  bool   `json:"plan"` // read-only: a plan, no changes
 	}
 	if err := decode(r, &in); err != nil {
 		fail(w, http.StatusBadRequest, err)
@@ -138,7 +140,7 @@ func (s *Server) startConsole(w http.ResponseWriter, r *http.Request) {
 	_, _ = rand.Read(b)
 	id := time.Now().Format("0102-150405") + "-" + hex.EncodeToString(b)
 	sess := &ConsoleSession{ID: id, Agent: in.Agent, Harness: harnessName(a), Task: in.Task, Branch: "relay/console/" + id,
-		Base: base, Status: "running", Started: time.Now(), Events: []ConsoleEvent{}, cancel: cancel}
+		Base: base, Status: "running", Started: time.Now(), Events: []ConsoleEvent{}, cancel: cancel, Plan: in.Plan}
 	c := s.consolesInit()
 	c.mu.Lock()
 	c.all[id] = sess
@@ -210,6 +212,9 @@ func (s *Server) runConsole(ctx context.Context, cancel context.CancelFunc, id s
 				s.consoleEvent(id, ConsoleEvent{Kind: e.Kind, Tool: e.Tool, Detail: e.Detail, Err: e.Err})
 			}
 		}}
+	if sess.Plan {
+		req.ReadOnly, req.Prompt, gs = true, agent.PlanTask(sess.Task), nil
+	}
 	if len(gs) > 0 {
 		req.Check = func(ctx context.Context) (string, bool) {
 			changed, _ := workspace.Changed(ctx, dir)

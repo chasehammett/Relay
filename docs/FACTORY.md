@@ -276,7 +276,7 @@ The panel has ten pages in three groups: do the work, look at it, set it up. Num
   - Each card shows its station progress. A running card also shows its latest step as it happens: the tool call, the gate, or the pipeline's state change.
   - The **floor activity** feed streams every station's steps across the line.
 - **Item** (click any card): the history of every visit, with its harness, agent, time, cost and tokens. The **Documents** tab renders each station's write-up, the **Diff** tab shows the code change so far, and the **Live** tab shows that item's steps as a terminal log. You can approve, send back, retry or cancel the item here too.
-- **Console**: one agent on one task, through the same harness as `relay agent`. Each run gets a new branch from HEAD (`relay/console/<id>`) in its own worktree, so your checkout and the line are never touched. Each run streams:
+- **Console**: one agent on one task, through the same harness as `relay agent`. Each run gets a new branch from HEAD (`relay/console/<id>`) in its own worktree, so your checkout and the line are never touched. "Plan only" makes the run read-only and asks for a plan, like `relay agent -plan` (`TestConsolePlanMode`). Each run streams:
   - every tool call, repair, compaction and gate check, live
   - the answer
   - the harness stats
@@ -295,7 +295,7 @@ The panel has ten pages in three groups: do the work, look at it, set it up. Num
   - A status bar with backlinks, words and characters (lines and bytes for other files), and buttons to hide either sidebar. Hidden sidebars stay hidden.
   - The drawer's **Open in vault** jumps from an item to its note.
 - **Graph**: a force-directed graph with three views:
-  - **Line**: stations with their pass and rework edges, the agents that work them, the items and where they are, and the files each recent item changed, so items that touch the same code meet.
+  - **Line**: stations with their pass and rework edges, the agents that work them, the items and where they are, and the files each recent item changed, so items that touch the same code meet. An epic links to its stories, and a dotted arrow runs from each story to the ones waiting on it (`TestLineGraphLinksSplitsAndDependencies`).
   - **Notes**: the vault's or the repository's Markdown notes and the links between them, with unresolved links as ghost nodes, coloured by what each note is (station, agent, item, visit, catalog).
   - **Folders**: the file structure, folders linked to what they hold.
 
