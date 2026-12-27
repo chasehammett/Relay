@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relay</title>
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="host-evidence.css">
+  <script src="host-evidence-ui.js" defer></script>
+  <script src="ui.js" defer></script>
+  <script src="task-ui.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <h1>Relay</h1>
+    <nav aria-label="Relay actions">
+      <button id="worker-start">Start worker</button>
+      <button id="host-open">Host evidence</button>
+      <button id="open">Open report</button>
+      <button id="preview">Preview cleanup</button>
+      <button id="resume">Resume last run</button>
+      <button id="run">Import task</button>
+      <button id="last-task">Last task</button>
+      <button id="new-task" class="primary">New task</button>
+    </nav>
+  </header>
+  <main>
+    <p id="status" role="status">Create an offline check or open a saved report.</p>
+    <section id="task-intake" aria-labelledby="task-heading" hidden>
+      <h2 id="task-heading">New offline task</h2>
+      <p>Relay runs one local worker against committed files. Your description is saved for handoff.</p>
+      <form id="task-form">
+        <label for="objective">What should this check prove?</label>
+        <textarea id="objective" rows="3" maxlength="2000" required></textarea>
+        <label for="test-path">Test file in the repository</label>
+        <input id="test-path" placeholder="tests/example.test.mjs" maxlength="200" required>
+        <label for="input-paths">Additional files the test imports, one per line</label>
+        <textarea id="input-paths" rows="2" maxlength="2400"></textarea>
+        <label for="test-count">Expected number of tests</label>
+        <input id="test-count" type="number" min="1" step="1" value="1" required>
+        <button class="primary" type="submit">Choose repository and save</button>
+      </form>
+    </section>
+    <section id="task-handoff" aria-labelledby="handoff-title" hidden>
+      <h2 id="handoff-title">Task handoff</h2>
+      <pre id="task-context"></pre>
+      <div class="task-actions">
+        <button id="show-handoff">Show in Finder</button>
+        <button id="run-saved-task" class="primary">Run saved task</button>
+        <button id="resume-saved-task" class="primary" hidden>Resume saved task</button>
+      </div>
+    </section>
+    <section id="host-evidence" class="host-card" aria-labelledby="host-title" hidden>
+      <div class="host-head">
+        <div>
+          <p id="host-context" class="host-context"></p>
+          <h2 id="host-title"></h2>
+        </div>
+        <div id="host-assessment" class="host-assessment"></div>
+      </div>
+      <p id="host-freshness" class="host-note"></p>
+      <dl class="host-refs">
+        <dt>Source</dt><dd id="host-source" class="mono"></dd>
+        <dt>Target</dt><dd id="host-target" class="mono"></dd>
+      </dl>
+      <h3>Required checks</h3>
+      <ul id="host-checks" class="host-checks"></ul>
+      <details>
+        <summary>Review and merge observations</summary>
+        <dl>
+          <dt>Reviewers</dt><dd id="host-reviewers"></dd>
+          <dt>Merge</dt><dd id="host-merge"></dd>
+        </dl>
+      </details>
+    </section>
+    <section id="cleanup-preview" aria-labelledby="preview-heading" hidden>
+      <h2 id="preview-heading">Cleanup preview</h2>
+      <p id="preview-disposition"></p>
+      <p id="preview-target" class="mono"></p>
+    </section>
+    <div id="review" hidden>
+      <section aria-labelledby="result-heading">
+        <h2 id="result-heading">Run evidence</h2>
+        <dl>
+          <dt>Repository</dt><dd id="repository"></dd>
+          <dt>Revision</dt><dd id="revision" class="mono"></dd>
+          <dt>Test command</dt><dd id="command" class="mono"></dd>
+          <dt>Worker</dt><dd id="worker"></dd>
+        </dl>
+      </section>
+      <section aria-labelledby="scope-heading">
+        <h2 id="scope-heading">Review scope</h2>
+        <p id="access-scope"></p>
+        <details><summary>Files and fingerprints</summary><ul id="review-inputs" class="mono"></ul></details>
+      </section>
+      <section id="proposal" aria-labelledby="proposal-heading" hidden>
+        <h2 id="proposal-heading">Change for review</h2>
+        <p id="file" class="mono"></p>
+        <pre id="diff"></pre>
+        <p id="disposition"></p>
+      </section>
+      <section aria-labelledby="checks-heading">
+        <h2 id="checks-heading">Checks</h2>
+        <details><summary id="base-summary">Base test output</summary><pre id="baseline"></pre></details>
+        <details id="candidate-details" hidden><summary>Candidate test output</summary><pre id="candidate"></pre></details>
+      </section>
+      <section aria-labelledby="cleanup-heading">
+        <h2 id="cleanup-heading">Cleanup receipt</h2>
+        <p id="cleanup"></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,15 @@
+.host-card { padding: 22px; }
+.host-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.host-head h2 { font-size: 23px; overflow-wrap: anywhere; }
+.host-context { color: #345d56; font-size: 13px; font-weight: 650; margin: 0 0 4px; }
+.host-note { color: #405c57; overflow-wrap: anywhere; font-size: 13px; margin: 14px 0; }
+.host-refs { margin-bottom: 18px; }
+.host-card h3 { font-size: 16px; margin: 0; }
+.host-checks { padding: 0; margin: 7px 0 14px; list-style: none; }
+.host-checks li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid #e3ebe9; }
+.host-checks strong { overflow-wrap: anywhere; }
+.host-checks small { display: block; color: #42605b; }
+.host-badge { display: inline-block; white-space: nowrap; border-radius: 6px; padding: 3px 9px; font-size: 13px; font-weight: 650; color: #314a47; background: #eaf0ef; }
+.host-badge[data-state="passed"] { color: #164f3e; background: #dcefe4; }
+.host-badge[data-state="failed"] { color: #8c2625; background: #fbe6e5; }
+.host-badge[data-state="pending"], .host-badge[data-state="incomplete"] { color: #684812; background: #f7ecd3; }

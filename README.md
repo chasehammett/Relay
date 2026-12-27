@@ -313,6 +313,10 @@ Bugs found and fixed:
 - [RESILIENCE.md](docs/RESILIENCE.md): failure handling, chaos scenarios and the safety invariant
 - [FINDINGS.md](docs/FINDINGS.md): the independent review, every finding, its fix and its test
 
+## Offline verification prototype
+
+The [Milestone A prototype](examples/offline-verification/README.md) documents and tests a local, isolated verification worker, task grants, and review evidence contracts.
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
