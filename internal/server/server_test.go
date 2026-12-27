@@ -61,12 +61,20 @@ func setup(t *testing.T, token string) (*httptest.Server, *factory.Foreman, stri
 	}
 	f.Every = 10 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
-	go f.Run(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.Run(ctx)
+	}()
 	s := &Server{F: f, Token: token, Detect: func(context.Context) models.Hardware {
 		return models.Hardware{OS: "linux", RAMGiB: 64, CPUs: 8}
 	}}
 	ts := httptest.NewServer(s.Handler())
-	t.Cleanup(func() { ts.Close(); cancel() })
+	t.Cleanup(func() {
+		ts.Close()
+		cancel()
+		<-done
+	})
 	return ts, f, cfgPath
 }
 
