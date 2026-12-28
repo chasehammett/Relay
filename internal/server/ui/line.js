@@ -10,7 +10,7 @@ function who(stage) {
   if ((stage.panel || []).length) return "panel: " + stage.panel.join(", ") + " (" + (stage.quorum || "all") + ")";
   const list = [stage.agent, ...(stage.cascade || [])].filter(Boolean);
   if (stage.kind === "relay" && !list.length) return "roles.worker";
-  if (stage.kind === "gate") return "$ " + stage.run;
+  if (stage.kind === "gate") return stage.test_proof ? "offline proof · " + stage.test_proof.test : "$ " + stage.run;
   if (stage.kind === "human") return stage.on_timeout ? `you, else ${stage.on_timeout} after ${stage.timeout_minutes} min` : "you";
   if (stage.kind === "publish") return stage.merge ? "CI, then merge" : "CI, then you merge";
   return list.join(" → ");
@@ -22,6 +22,8 @@ function viewLine() {
   const running = st.items.filter((i) => i.status === "running");
   const today = st.items.filter((i) => i.status === "done" && new Date(i.updated).toDateString() === new Date().toDateString());
   bar("Line", `${bp.stages.length} stations · ${st.config_path}`,
+    h("button", { class: "ghost", onclick: showStartGuide }, "Start here"),
+    h("button", { onclick: openOrchestrator }, "Orchestrator"),
     h("span", { class: "muted", style: "font-size:12px" }, h("kbd", {}, "N"), " new item"),
     h("button", { class: "primary", onclick: newItem }, "New work item"));
   const kpi = (v, l, c, alert) => h("div", { class: "panel kpi" + (alert ? " alert" : ""), style: `--c: var(${c})` }, h("div", { class: "v" }, v), h("div", { class: "l" }, l));
@@ -42,8 +44,9 @@ function viewLine() {
     waiting.map((i) => h("span", { class: "chip", onclick: () => openItem(i.id) }, h("span", { class: "dot waiting" }), `${trunc(i.title, 40)} · ${i.stage}`))));
   if (!st.items.length) {
     add(wrap, h("div", { class: "panel section" }, h("h2", {}, "The line is ready"),
-      h("p", { class: "muted" }, `Add a work item and it walks through ${bp.stages.length} stations: ${bp.stages.map((x) => x.name).join(" → ")}. Shape the stations on Blueprint, pick models on Models, or try one agent on the Console.`),
-      h("button", { class: "primary", onclick: newItem }, "New work item")));
+      h("p", { class: "muted" }, "Give Relay a brief and watch it move through your stations. Try Console if you want to work with just one agent."),
+      h("div", { class: "chips" }, h("button", { class: "primary", onclick: newItem }, "New work item"),
+        h("button", { onclick: () => go("console") }, "Try one agent"))));
   }
   const board = h("div", { class: "board" });
   const byStage = Object.fromEntries(stats.stages.map((x) => [x.stage, x]));

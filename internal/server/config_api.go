@@ -24,7 +24,7 @@ import (
 func (s *Server) editConfig(f func(raw map[string]json.RawMessage) error) (*config.Config, error) {
 	s.cfgMu.Lock()
 	defer s.cfgMu.Unlock()
-	_, path := s.F.Config()
+	current, path := s.F.Config()
 	if path == "" {
 		return nil, errors.New("this factory was started without a config file, so it cannot be edited here")
 	}
@@ -49,6 +49,9 @@ func (s *Server) editConfig(f func(raw map[string]json.RawMessage) error) (*conf
 	}
 	if cfg.Factory == nil {
 		return nil, errors.New("the factory blueprint cannot be removed while the panel runs")
+	}
+	if current.Factory.TestProofIndex() >= 0 && cfg.Factory.TestProofIndex() < 0 {
+		return nil, errors.New("the active Line's required test-proof gate cannot be removed")
 	}
 	if err := models.WriteFileAtomic(path, out); err != nil {
 		return nil, err

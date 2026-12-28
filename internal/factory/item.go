@@ -23,6 +23,7 @@ type Item struct {
 	ID          string    `json:"id"`
 	Title       string    `json:"title"`
 	Description string    `json:"description,omitempty"`
+	PlanID      string    `json:"plan_id,omitempty"`
 	Created     time.Time `json:"created"`
 	Updated     time.Time `json:"updated"`
 
@@ -60,6 +61,8 @@ type Item struct {
 	Base   string   `json:"base,omitempty"`
 	Branch string   `json:"branch,omitempty"`
 	RunIDs []string `json:"run_ids,omitempty"`
+	// PublishRevision binds a protected dispatch to the verified commit.
+	PublishRevision string `json:"-"`
 
 	History []Step  `json:"history,omitempty"`
 	CostUSD float64 `json:"cost_usd"`
@@ -85,6 +88,8 @@ type Step struct {
 	RunID    string    `json:"run_id,omitempty"`
 	CostUSD  float64   `json:"cost_usd,omitempty"`
 	Tokens   int64     `json:"tokens,omitempty"`
+	// Receipt is a passing test-proof gate's receipt (test_proof.go).
+	Receipt *ProofReceipt `json:"receipt,omitempty"`
 }
 
 // Active reports whether the item still moves.

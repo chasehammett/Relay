@@ -40,7 +40,8 @@ type Server struct {
 	// Forge opens the repository's host; tests replace it.
 	Forge func(context.Context) (*forge.Client, error)
 
-	cfgMu sync.Mutex // serialises config edits
+	cfgMu    sync.Mutex // serialises config edits
+	verifyMu sync.Mutex // one verification at a time (verification.go)
 
 	conOnce sync.Once
 	con     *consoles
@@ -56,6 +57,8 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/state", s.state)
 	api.HandleFunc("GET /api/events", s.events)
 	api.HandleFunc("POST /api/items", s.addItem)
+	api.HandleFunc("POST /api/orchestrator/draft", s.draftDispatch)
+	api.HandleFunc("POST /api/orchestrator/send", s.sendDispatch)
 	api.HandleFunc("GET /api/items/{id}", s.getItem)
 	api.HandleFunc("GET /api/items/{id}/artifacts/{name}", s.artifact)
 	api.HandleFunc("POST /api/items/{id}/{action}", s.itemAction)
@@ -66,6 +69,8 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PUT /api/config/roles", s.putRoles)
 	api.HandleFunc("GET /api/items/{id}/diff", s.itemDiff)
 	api.HandleFunc("GET /api/items/{id}/activity", s.itemActivity)
+	api.HandleFunc("GET /api/items/{id}/verification", s.itemVerification)
+	api.HandleFunc("POST /api/items/{id}/verification/{kind}", s.itemVerification)
 	api.HandleFunc("GET /api/activity", func(w http.ResponseWriter, _ *http.Request) { reply(w, s.F.Store.Recent(120)) })
 	api.HandleFunc("GET /api/console", s.listConsoles)
 	api.HandleFunc("POST /api/console", s.startConsole)
@@ -82,6 +87,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/tags", s.tags)
 	api.HandleFunc("GET /api/hardware", s.hardware)
 	api.HandleFunc("POST /api/setup", s.setup)
+	api.HandleFunc("POST /api/setup/cli/{name}", s.addCLILogin)
 	api.HandleFunc("GET /api/skills", s.listSkills)
 	api.HandleFunc("GET /api/skill", s.getSkill)
 	api.HandleFunc("GET /api/forge", s.forgeStatus)

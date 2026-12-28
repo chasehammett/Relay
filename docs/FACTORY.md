@@ -348,6 +348,26 @@ The panel is laid out like Obsidian, with a left ribbon, tabs and a graph view. 
 
 While `relay serve` runs, it owns the line (`.relay/factory/lock`). `relay factory ... -server URL` sends commands to it, and `RELAY_TOKEN` supplies the token when one is set.
 
+## Start with the Line
+
+Open **Start here** in the panel for a walkthrough. Use **Line → Orchestrator** to write a brief and acceptance criteria. **Review plan** shows the exact base and the saved stations without calling a model. **Send to Line** queues the reviewed item. The app asks for a fresh review if the brief, base, or workflow changes before sending. In **Console**, a single selected agent takes a task in its own worktree.
+
+Use **Blueprint** for station order and failure routes. In **Graph**, switch between Overview, Map, Inspect and Detail. Hover a node for its relationships. Blue arrows show the next station, dashed amber arrows show where failures go back, and dotted teal links show which agents work at which stations.
+
+## Use a signed-in coding CLI
+
+In the local app, open a repository and choose **Models → Codex login** or **Claude login**. Relay checks the installed CLI’s sign-in and adds a named agent to that repository. Sign in through the CLI first with `codex login` or `claude auth login`. Relay leaves existing agents, roles and stations as configured.
+
+Select `codex-login` or `claude-login` in **Console** to try one task in a separate worktree. The Codex preset selects GPT-6 Luna with low reasoning and a workspace-write sandbox. Both presets use the CLI’s login and send prompts to its hosted model. Subscription limits still apply.
+
+## Verification on the Line
+
+To require regression proof, add a **Check** station in Blueprint after the build and select **Required offline test proof**. Configure a trusted `.test.mjs` already committed on base, its dependency paths, the exact test count, and an assertion marker such as `RELAY_CENTS_29`. The same test bytes must fail for that assertion on base and pass on the fix, with no skips. The Line records a receipt and holds later approvals or publishing when proof is missing, the rule changes, or the item branch moves. Configure **On fail** to send the item back to the build. For a stale item already waiting at a later approval, **Send back** to the configured earlier station before asking for approval again.
+
+Open an item’s **Verification** tab in the local panel. An item needs a local Relay branch. A paused or completed item can run a committed Node test in the dedicated Apple Silicon offline worker. The panel pins the item’s branch tip and passes only the named committed files plus an expected test count. Starting the check starts or reuses the existing worker. See the [verification prototype](../examples/offline-verification/README.md) for Node, Colima and pinned image setup.
+
+For an item with a linked GitHub pull request or GitLab merge request, the same tab accepts a local snapshot in the prototype’s fixture format. It checks the linked change and local source revision, then shows passed, failed, missing, or stale checks. The target revision comes from the snapshot. Results in the drawer are held for the current panel session, and offline runs also have a local ledger receipt. This manual verification step does not change the station outcome or provider status.
+
 ## Desktop app
 
 relay ships as an app for macOS, Windows and Linux, built with [Wails](https://wails.io) in `desktop/`. Like the Claude and Slack desktop apps, it shows a web interface in a native window. It uses the system's own webview instead of bundling Chromium, so the app is about 20 MB: WebKit on macOS and Linux, WebView2 on Windows.

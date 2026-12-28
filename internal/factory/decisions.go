@@ -46,6 +46,9 @@ func (f *Foreman) Decide(id string, approve bool, note string) (*Item, error) {
 			return fmt.Errorf("stage %q is no longer in the blueprint", x.Stage)
 		}
 		st := bp.Stages[i]
+		if err := f.authorizeDecision(x, bp, i, approve); err != nil {
+			return err
+		}
 		result := "approved"
 		if !approve {
 			result = "rejected"

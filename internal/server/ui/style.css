@@ -597,3 +597,48 @@ canvas.graph { width: 100%; height: 100%; display: block; cursor: grab; touch-ac
 .proof figcaption { font-size: 11px; color: var(--muted); padding: 4px 8px; }
 .proof ul { list-style: none; padding: 0; margin: 8px 0 0; font-size: 12px; }
 .linkish { background: none; border: 0; padding: 0; color: var(--accent, var(--text)); text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* Guide and graph readability */
+.guide-rail-icon { display: grid; place-items: center; border: 1px solid currentColor; border-radius: 50%; width: 17px; height: 17px; font: 700 12px var(--mono); }
+.start-guide { width: min(520px, 92vw); padding: 24px; color: var(--ink); background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; box-shadow: var(--float); }
+.start-guide::backdrop { background: rgba(4, 6, 9, .68); backdrop-filter: blur(4px); }
+.start-guide h2 { margin: 16px 0 8px; }
+.start-guide p { margin: 0 0 22px; color: var(--ink2); line-height: 1.6; }
+.guide-top, .guide-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.guide-top { color: var(--ink2); }
+.start-guide progress { appearance: none; width: 100%; height: 4px; border: 0; background: var(--raise); border-radius: 99px; overflow: hidden; }
+.start-guide progress::-webkit-progress-bar { background: var(--raise); }
+.start-guide progress::-webkit-progress-value { background: var(--accent); }
+.start-guide progress::-moz-progress-bar { background: var(--accent); }
+.graph-edges { display: grid; gap: 6px; color: var(--ink2); }
+.graph-edges > span, .flow-key { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--ink2); }
+.graph-edge-key { position: relative; display: inline-block; flex: 0 0 22px; border-top: 2px solid var(--edge); width: 22px; }
+.graph-edge-key.dashed { border-top-style: dashed; }
+.graph-edge-key.direction::after { content: ""; position: absolute; top: -4px; right: 0; border-left: 6px solid var(--edge); border-top: 3px solid transparent; border-bottom: 3px solid transparent; }
+.graph-related { margin: 10px 0 0; padding: 8px 0 0; list-style: none; border-top: 1px solid var(--line); color: var(--ink); overflow-wrap: anywhere; }
+.graph-related li + li { margin-top: 4px; }
+.graph-related span { color: var(--ink2); }
+.flowwrap svg { display: block; max-width: none; }
+.flow-next, .flow-return { fill: none; stroke-width: 1.9; }
+.flow-next { stroke: var(--run); }
+.flow-return { stroke: var(--wait); stroke-dasharray: 5 4; }
+.flow-route-label { fill: var(--panel2); stroke: var(--line2); }
+.flow-route-text { fill: var(--wait); font-size: 10.5px; font-weight: 650; }
+.flow-node { fill: var(--panel2); stroke: var(--line2); stroke-width: 1.2; }
+.flow-node-name { fill: var(--ink); font-weight: 700; font-size: 13px; }
+.flow-node-info { fill: var(--ink2); font-size: 11px; }
+@media (max-width: 650px) { .gzoom { gap: 2px; } .gzoom .seg button { padding-inline: 7px; } }
+
+.orchestrator { width: min(600px, 94vw); max-height: min(740px, 90vh); padding: 0; overflow: hidden; color: var(--ink); background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; box-shadow: var(--float); }
+.orchestrator[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.orchestrator::backdrop { background: rgba(4, 6, 9, .65); backdrop-filter: blur(4px); }
+.orchestrator-header, .orchestrator-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.orchestrator-header { padding: 16px 22px 8px; }
+.orchestrator-body { overflow: auto; padding: 0 22px; }
+.orchestrator-header h2, .orchestrator-turns h3 { margin: 0; }
+.orchestrator textarea { margin-bottom: 10px; }
+.orchestrator-actions { justify-content: flex-end; padding: 12px 22px; border-top: 1px solid var(--line); }
+.orchestrator-turns section { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 11px 15px; margin: 8px 0; }
+.orchestrator-turns p { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.orchestrator-plan ol { margin: 8px 0 2px; padding-left: 22px; }
+.orchestrator-plan li { padding: 2px 0; overflow-wrap: anywhere; }

@@ -8,34 +8,6 @@
 // KIND_NAME is what the panel calls each kind of station in relay.json.
 const KIND_NAME = { agent: "agent", split: "split", relay: "build", gate: "check", human: "approval", publish: "publish" };
 const KIND_COLOR = { agent: "--run", split: "--accent2", relay: "--accent", gate: "--gate", human: "--human", publish: "--flare" };
-function flowDiagram(bp) {
-  const W = 150, H = 58, G = 40, top = 64, n = bp.stages.length;
-  const width = n * W + (n - 1) * G + 20, height = top + H + 24;
-  const svg = s("svg", { width: "100%", viewBox: `0 0 ${width} ${height}`, style: `max-width: ${width}px` },
-    s("defs", {}, s("marker", { id: "ah", viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" },
-      s("path", { d: "M0 0L10 5L0 10z", fill: "var(--muted)" })),
-      s("marker", { id: "ahr", viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" },
-        s("path", { d: "M0 0L10 5L0 10z", fill: "var(--accent)" }))));
-  const x = (i) => 10 + i * (W + G);
-  bp.stages.forEach((st, i) => {
-    const j = bp.stages.findIndex((o) => o.name === st.on_fail);
-    if (j >= 0) {
-      const x1 = x(i) + W / 2 - 10, x2 = x(j) + W / 2 + 10, lift = Math.min(54, 22 + (i - j) * 10);
-      svg.append(s("path", { d: `M${x1} ${top} C ${x1} ${top - lift}, ${x2} ${top - lift}, ${x2} ${top - 2}`, fill: "none", stroke: "var(--accent)", "stroke-width": "1.6", "stroke-dasharray": "5 4", "marker-end": "url(#ahr)", opacity: ".85" }));
-      svg.append(s("text", { x: x1 + 6, y: top - 8, "font-size": "10.5", fill: "var(--accent)" }, `fail ↩ ×${st.max_rework || 2}`));
-    }
-    if (i < n - 1) svg.append(s("line", { x1: x(i) + W + 2, y1: top + H / 2, x2: x(i + 1) - 4, y2: top + H / 2, stroke: "var(--muted)", "stroke-width": "1.6", "marker-end": "url(#ah)" }),
-      s("line", { class: "feedline", "data-stage": bp.stages[i + 1].name, x1: x(i) + W + 2, y1: top + H / 2, x2: x(i + 1) - 4, y2: top + H / 2 }));
-    const col = `var(${KIND_COLOR[st.kind] || "--muted"})`;
-    svg.append(s("g", { class: "fstation", "data-stage": st.name, style: `--c: ${col}` },
-      s("rect", { x: x(i), y: top, width: W, height: H, rx: 11, fill: "var(--panel2)", stroke: col, "stroke-width": "1.4" }),
-      s("rect", { x: x(i), y: top, width: 4, height: H, rx: 2, fill: col }),
-      s("text", { x: x(i) + 14, y: top + 23, "font-size": "13", "font-weight": "700", fill: "var(--ink)" }, trunc(st.name || "(unnamed)", 17)),
-      s("text", { x: x(i) + 14, y: top + 41, "font-size": "11", fill: "var(--muted)" }, trunc(KIND_NAME[st.kind] + " · " + who(st), 22))));
-  });
-  requestAnimationFrame(lightFlow);
-  return h("div", { class: "flowwrap" }, svg);
-}
 // lightFlow lights the stations at work and the links that feed them. It only
 // touches classes, so a form being edited below is left alone.
 function lightFlow() {
@@ -60,10 +32,11 @@ function viewBlueprint() {
       S.draft = null; toast("Blueprint saved"); refresh();
     } catch (e) { errBox.textContent = e.message; }
   };
+  const saveButton = h("button", { class: "primary", onclick: save, disabled: !dirty }, dirty ? "Save blueprint" : "Saved");
   bar("Blueprint", "The stations every work item walks through, in order.",
     h("button", { class: "ghost", title: "Copy the saved blueprint as a Mermaid flowchart", onclick: () => navigator.clipboard.writeText(st.mermaid).then(() => toast("Mermaid copied")) }, "Copy Mermaid"),
     dirty ? h("button", { class: "ghost", onclick: () => { S.draft = null; rerender(); } }, "Discard") : null,
-    h("button", { class: "primary", onclick: save, disabled: !dirty }, dirty ? "Save blueprint" : "Saved"));
+    saveButton);
   const field = (label, input, hint) => h("div", {}, h("label", {}, label), input, hint ? h("div", { class: "hint" }, hint) : null);
   const text = (obj, key, ph, num) => h("input", { value: obj[key] ?? "", placeholder: ph || "", type: num ? "number" : "text",
     oninput: (e) => { obj[key] = num ? (e.target.value === "" ? undefined : Number(e.target.value)) : e.target.value || undefined; }, onchange: rerender });
@@ -95,7 +68,31 @@ function viewBlueprint() {
     }
     if (x.kind === "agent" || x.kind === "relay" || x.kind === "split") f.push(field("Skills", h("input", { value: (x.skills || []).join(", "), placeholder: "pstack:tdd, pstack:unslop",
       onchange: (e) => { const v = e.target.value.split(",").map((y) => y.trim()).filter(Boolean); x.skills = v.length ? v : undefined; rerender(); } }), "added to its instructions; browse them on Skills"));
-    if (x.kind === "gate") f.push(field("Command", text(x, "run", "go test ./..."), "{branch} {base} {item} are filled in"), field("Minimum coverage %", text(x, "min_coverage", "off", true), "reads the total the command prints"));
+    if (x.kind === "gate") {
+      f.push(h("label", { class: "check" }, h("input", {
+        type: "checkbox", checked: Boolean(x.test_proof),
+        onchange: (e) => {
+          x.test_proof = e.target.checked ? { expected_tests: 1 } : undefined;
+          if (x.test_proof) { delete x.run; delete x.env; delete x.min_coverage; }
+          rerender();
+        },
+      }), "Required offline test proof"));
+      const p = x.test_proof;
+      const proofInput = (key, label, placeholder, type, parse = (value) => value.trim()) => field(label, h("input", {
+        value: key === "files" ? (p.files || []).join(", ") : p[key] ?? "", placeholder, type, "aria-label": label,
+        oninput: (e) => {
+          p[key] = parse(e.target.value);
+          saveButton.disabled = false;
+          saveButton.textContent = "Save blueprint";
+        },
+      }));
+      if (p) f.push(proofInput("test", "Trusted base test", "proof.test.mjs", "text"),
+        proofInput("expected_failure", "Expected assertion marker", "RELAY_EXPECTED_FAILURE", "text"),
+        proofInput("expected_tests", "Expected test count", "1", "number", Number),
+        proofInput("files", "Dependency files", "cents.mjs", "text", (value) => value.split(",").map((file) => file.trim()).filter(Boolean)));
+      else f.push(field("Command", text(x, "run", "go test ./..."), "{branch} {base} {item} are filled in"),
+        field("Minimum coverage %", text(x, "min_coverage", "off", true), "reads the total the command prints"));
+    }
     if (x.kind === "publish") f.push(field("Merge", h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!x.merge, onchange: (e) => { x.merge = e.target.checked || undefined; rerender(); } }), "merge when CI passes"), "off: you merge it"));
     f.push(field("On fail, send back to", select(x, "on_fail", earlier, "fail the item")));
     if (x.on_fail) f.push(field("Max reworks", text(x, "max_rework", "2", true)));
@@ -115,7 +112,8 @@ function viewBlueprint() {
     (st.lint || []).length && !dirty ? h("div", { class: "callout c-warning lint" }, h("div", { class: "ctitle" }, h("span", { class: "cicon" }, "⚠"), `Blueprint check: ${st.lint.length} warning${st.lint.length > 1 ? "s" : ""}`),
       h("ul", {}, st.lint.map((w) => h("li", {}, w)))) : null,
     h("div", { class: "panel section" }, errBox, flowDiagram(bp),
-      h("div", { class: "chips", style: "margin-top: 8px" }, Object.entries(KIND_COLOR).map(([k]) => h("span", { class: "tag k-" + k }, KIND_NAME[k])), h("span", { class: "hint", style: "margin:0" }, "dashed arcs: where a failure sends the item back"))),
+      h("div", { class: "chips", style: "margin-top: 8px" }, Object.entries(KIND_COLOR).map(([k]) => h("span", { class: "tag k-" + k }, KIND_NAME[k])), h("span", { class: "flow-key" }, h("i", { class: "graph-edge-key direction", style: "--edge:var(--run)" }), "Next station"),
+        h("span", { class: "flow-key" }, h("i", { class: "graph-edge-key dashed direction", style: "--edge:var(--wait)" }), "Send back on failure"))),
     h("div", { class: "panel section" }, h("h2", { style: "margin-bottom: 12px" }, "Line"),
       h("div", { class: "grid" },
         field("Items at once", text(bp, "wip", "2", true), "per station"),

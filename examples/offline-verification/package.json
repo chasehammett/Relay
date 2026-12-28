@@ -2,9 +2,9 @@
   "name": "relay-milestone-a",
   "version": "0.1.0",
   "private": true,
-  "description": "Relay Milestone A local sandbox and review app",
-  "license": "Apache-2.0",
   "author": "Chase Hammett",
+  "license": "Apache-2.0",
+  "description": "Relay Milestone A local sandbox and review app",
   "main": "desktop/main.cjs",
   "scripts": {
     "start": "electron .",

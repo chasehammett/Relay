@@ -228,6 +228,10 @@ func (s *Store) ItemDir(id string) string { return filepath.Join(s.Dir, "items",
 
 // Add creates a queued item at the first stage.
 func (s *Store) Add(title, description, firstStage string) (*Item, error) {
+	return s.add(title, description, firstStage, "", "", nil)
+}
+
+func (s *Store) add(title, description, firstStage, base, planID string, issue *IssueRef) (*Item, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return nil, errors.New("an item needs a title")
@@ -237,7 +241,7 @@ func (s *Store) Add(title, description, firstStage string) (*Item, error) {
 	now := time.Now()
 	it := &Item{ID: now.Format("0102-1504") + "-" + hex.EncodeToString(b), Title: title,
 		Description: strings.TrimSpace(description), Created: now, Updated: now,
-		Stage: firstStage, Status: Queued, Visits: map[string]int{}}
+		Stage: firstStage, Status: Queued, Visits: map[string]int{}, Base: base, PlanID: planID, Issue: issue}
 	if sl := slug(title); sl != "" {
 		it.ID += "-" + sl
 	}
@@ -386,6 +390,13 @@ func clone(it *Item) *Item {
 		c.Visits[k] = v
 	}
 	c.History = append([]Step(nil), it.History...)
+	for i := range c.History {
+		if saved := c.History[i].Receipt; saved != nil {
+			receipt := *saved
+			receipt.Plan.Files = append([]string(nil), saved.Plan.Files...)
+			c.History[i].Receipt = &receipt
+		}
+	}
 	c.RunIDs = append([]string(nil), it.RunIDs...)
 	c.Children = append([]string(nil), it.Children...)
 	c.After = append([]string(nil), it.After...)

@@ -48,6 +48,10 @@ func (f *Foreman) schedule(ctx context.Context) {
 			continue
 		}
 		st := bp.Stages[i]
+		if err := f.requireProof(ctx, it, bp, i); err != nil {
+			f.fail(it.ID, err.Error())
+			continue
+		}
 		if st.Kind == config.StageHuman {
 			f.enterHuman(it.ID, st)
 			continue
@@ -156,8 +160,18 @@ func (f *Foreman) runStage(ctx context.Context, it *Item, st config.Stage, visit
 	case config.StageAgent:
 		return f.runAgentStage(ctx, it, st, visit, ag)
 	case config.StageGate:
+		if st.TestProof != nil {
+			return f.runTestProof(ctx, it, st)
+		}
 		return f.runGateStage(ctx, it, st, visit)
 	case config.StagePublish:
+		revision, err := f.HandoffRef(ctx, it)
+		if err != nil {
+			return outcome{result: "fail", summary: err.Error()}
+		}
+		if revision != it.Branch {
+			it.PublishRevision = revision
+		}
 		return f.runPublishStage(ctx, it, st)
 	case config.StageRelay:
 		return f.runRelayStage(ctx, it, st, visit, ag)

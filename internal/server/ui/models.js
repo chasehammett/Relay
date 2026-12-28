@@ -7,7 +7,12 @@
 // ---------- models ----------
 function viewModels() {
   const st = S.state;
-  bar("Models", "Agents, harnesses, roles, and open-weight models for this machine.", h("button", { onclick: () => editAgent() }, "+ Add agent"));
+  const login = (id, label) => h("button", {
+    disabled: st.agents.some((agent) => agent.name === id + "-login"),
+    onclick: () => act(() => api("POST", "/api/setup/cli/" + id, {}), label + " added. Try it in Console."),
+  }, "+ " + label);
+  bar("Models", "Agents, harnesses, roles, and open-weight models for this machine.",
+    login("codex", "Codex login"), login("claude", "Claude login"), h("button", { onclick: () => editAgent() }, "+ Add agent"));
   const roleSel = (key) => h("select", { onchange: (e) => { const r = { ...st.roles, [key]: e.target.value || undefined }; act(() => api("PUT", "/api/config/roles", r), "Roles saved"); } },
     key === "escalation" ? h("option", { value: "" }, "none") : null, st.agents.map((a) => h("option", { value: a.name, selected: st.roles[key] === a.name }, a.name)));
   const used = {};

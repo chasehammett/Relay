@@ -179,6 +179,8 @@ function renderShell() {
     icon(id), label, id === "line" && waiting ? h("span", { class: "badge" }, waiting) : null))));
   add($("#nav"), h("button", { class: "navbtn cmdk", onclick: () => palette("commands"), title: "Command palette (⌘K)" }, icon("search"), "⌘K"));
   add($("#nav"), h("button", { class: "navbtn", onclick: () => palette("themes"), title: "Change the theme" }, icon("theme"), "Theme"));
+  add($("#nav"), h("button", { class: "navbtn", onclick: showStartGuide, title: "Relay walkthrough" },
+    h("span", { class: "guide-rail-icon", "aria-hidden": "true" }, "?"), "Start here"));
   const lamp = $("#lamp");
   if (!st) { lamp.replaceChildren(h("div", { class: "bulb" }), S.err ? "offline" : "…"); return; }
   const running = st.items.filter((i) => i.status === "running").length;
@@ -216,6 +218,7 @@ function moreBelow() {
   $(".main").classList.toggle("more", v.scrollHeight - v.clientHeight - v.scrollTop > 24);
 }
 function paint() {
+  if (!S.state) return; // render() shows "Loading…" until the first state arrives
   const v = $("#view");
   v.dataset.view = S.view;
   const views = { line: viewLine, console: viewConsole, files: viewFiles, graph: viewGraph, blueprint: viewBlueprint, models: viewModels, skills: viewSkills, repo: viewRepo, workflows: viewWorkflows, stats: viewStats };

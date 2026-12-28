@@ -36,6 +36,7 @@ func (f *Foreman) finish(id string, st config.Stage, visit int, o outcome) {
 		if x.Status != Running || x.Stage != st.Name || x.Visits[st.Name] != visit {
 			return errSkip
 		}
+		f.checkFinishProof(x, bp, st, &o)
 		record(x, st, o, art)
 		x.Children = append(x.Children, children...)
 		final = advance(x, bp, st, o.result, o.summary)
@@ -71,6 +72,7 @@ func record(x *Item, st config.Stage, o outcome, art string) {
 		h := &x.History[n]
 		h.Ended, h.Result, h.Summary, h.Artifact = time.Now(), o.result, clip.Marked(o.summary, 4000), art
 		h.RunID, h.CostUSD, h.Tokens = o.runID, o.cost, o.tokens
+		h.Receipt = o.receipt
 		if o.agent != "" {
 			h.Agent = o.agent
 		}

@@ -33,9 +33,10 @@ type outcome struct {
 	branch   string // a relay stage's new integration branch
 	cost     float64
 	tokens   int64
-	answer   string  // an agent station's answer, as the model gave it
-	stories  []story // a split station's new items, in the order to create them
-	proof    *Proof  // a proof station's evidence
+	answer   string        // an agent station's answer, as the model gave it
+	stories  []story       // a split station's new items, in the order to create them
+	proof    *Proof        // a proof station's evidence
+	receipt  *ProofReceipt // a test-proof gate's receipt (test_proof.go)
 }
 
 // RelayJob is one relay stage visit: the full pipeline on the item's code.

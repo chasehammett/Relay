@@ -2,6 +2,27 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.7.0 (December 28, 2026)
+
+Proof a fix really fixed the bug, a plan you review before anything runs, signed-in CLIs in one click, and a codebase a person can find their way around.
+
+### Added
+- **Required offline test proof.** A check station can require that a trusted test already committed on base fails for a named assertion on base and passes on the fix, with the exact test count and no skips. The line keeps a receipt and holds approvals and publishing when proof is missing, the rule changed, or the branch moved. The panel will not let you remove that check from a running line.
+- **The Orchestrator.** Write a brief and acceptance criteria on the Line page. **Review plan** shows the exact base and stations without calling a model; **Send to Line** queues it, and asks for a fresh review if anything changed.
+- **Codex login and Claude login** on the Models page add an agent that uses your signed-in `codex` or `claude` CLI.
+- **A Verification tab** on each item: run a committed Node test in an offline worker against the item's exact revision, or check a linked pull or merge request's results from a local snapshot.
+- **Start here**, a four-step walkthrough of the panel.
+- A clearer graph: arrows for the next station, dashed lines for where failures go, a key, and the related nodes listed when you hover.
+- A first paired benchmark (relay against a solo agent on one Go bug, same local model), and `scripts/benchmark.sh` to run more.
+- **Licensing.** Every source file carries its copyright and Apache-2.0 notice, checked in CI. THIRD_PARTY_NOTICES.md lists the license of every Go module compiled in, and every release and desktop package ships it with LICENSE and NOTICE.
+
+### Changed
+- **The code is organized by job.** Large files are split into one file per responsibility: the foreman into dispatch, routing and decisions; the server into one file per API area; the CLI's factory commands into setup, serve and output; the panel's script into one file per page. Shared helpers live in one place (`internal/clip`, `team.Roster`, `team.View`). The README's project layout and each package's `doc.go` map every file.
+
+### Fixed
+- The panel could throw an error on first load when the team channel arrived before the line's state.
+- The offline verification example's path check now names the rule it broke on every Node version.
+
 ## v0.6.0 (December 28, 2026)
 
 Names, the lead's reading of the goal, and the controls an unattended line needs.
