@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Team tools: how an agent working at the same time as others coordinates
 // with them through the run's shared channel (package team).
 

@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package config
 
 // Validation: one function per config section, run in a fixed order and over

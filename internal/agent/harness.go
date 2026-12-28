@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // The harness: relay's own agent loop for models reached through an API
 // (OpenAI-compatible servers, including vLLM and Ollama, and Bedrock).
 //

@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package ledger records every agent call so you can see, from your own runs,
 // which agent actually costs less per passing task.
 package ledger

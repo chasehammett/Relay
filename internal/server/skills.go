@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package server
 
 // The Skills page: the bundled packs, and skills found on disk.

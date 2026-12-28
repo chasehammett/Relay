@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package forge talks to where a repository is hosted, GitHub or GitLab:
 // it reads issues to queue as work items and opens pull or merge requests
 // for finished ones. Which one, and which project, comes from the git

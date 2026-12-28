@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package skills is relay's library of agent skills: the packs bundled in
 // the binary (zstack's gstack, pstack, astack and mstack, plus
 // icm-architect), and the SKILL.md folders found in the repository and the

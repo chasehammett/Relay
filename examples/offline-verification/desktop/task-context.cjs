@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 const { randomUUID } = require("node:crypto");
 const { mkdir, rename, unlink, writeFile } = require("node:fs/promises");
 const { join } = require("node:path");

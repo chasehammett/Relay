@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // relay control panel. No framework and no build step: the Go binary embeds
 // this file. Item, document and diff text is only ever inserted as text.
 "use strict";

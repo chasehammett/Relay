@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package factory
 
 // Prompt budgets: a station's prompt sized to the model that reads it.

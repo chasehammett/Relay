@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package redact removes secret values from text before relay writes it to
 // its ledger, trace, logs, report, or a retry prompt. Review finding: a token
 // a worker printed to stderr landed in ledger.jsonl and trace.jsonl and was

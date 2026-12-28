@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package agent
 
 // Anthropic runs a model through the Anthropic Messages API (/v1/messages)

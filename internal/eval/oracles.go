@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Oracle solvers. They validate the harness, not agents: gold must score 100%,
 // empty and delete-tests must score 0%.
 

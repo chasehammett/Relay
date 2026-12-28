@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 """Validate relay's Agent Spec export with Oracle's own SDK (pyagentspec).
 
 Usage: relay spec -c relay.json | python3 scripts/validate_agentspec.py

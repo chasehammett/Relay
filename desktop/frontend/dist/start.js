@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // The desktop app's start page. Its Go side is bound as window.go.main.App
 // (desktop/app.go); opening a folder replaces this page with the panel.
 "use strict";

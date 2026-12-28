@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 // relay agent: one agent, in your checkout, from the terminal. With an open

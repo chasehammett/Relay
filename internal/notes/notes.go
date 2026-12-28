@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package notes reads Markdown the way Obsidian does: YAML frontmatter
 // properties, #tags, [[wikilinks]] and relative Markdown links. The panel
 // uses it to draw the notes graph and to list a file's backlinks.

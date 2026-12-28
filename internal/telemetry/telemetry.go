@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package telemetry wires relay into OpenTelemetry.
 //
 // Spans follow the OpenTelemetry GenAI agent semantic conventions

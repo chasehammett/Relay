@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Throwaway clones: full ones for mining and grading, history-truncated ones for solvers.
 
 package eval

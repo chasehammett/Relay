@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 // relay resume: continue an interrupted run from its last checkpoint.

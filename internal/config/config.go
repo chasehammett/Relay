@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package config loads relay.json and builds agents from it.
 //
 //	config.go    the schema, defaults, and loading

@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package server
 
 // The Workflows page: ready-made stations for this repository, and its CI.

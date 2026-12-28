@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 // relay spec: export the pipeline as an Oracle Open Agent Specification flow.

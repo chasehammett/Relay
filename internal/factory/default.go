@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package factory
 
 import "github.com/chasehammett/relay/internal/config"

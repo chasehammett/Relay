@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # Does orchestration beat a single agent? Real models, real cost.
 #
 #   scripts/benchmark.sh relay.json repo1 [repo2 ...]

@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package workflows turns "check my code and get it merged" into stations.
 // It reads what a repository is written in, and offers ready-made gates for
 // tests, coverage, lint and security, a CI file for GitHub or GitLab, and a

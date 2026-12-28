@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Planner stage: ask for a plan and validate it, with one retry on bad output.
 
 package pipeline

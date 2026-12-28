@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package panel opens a repository's line and serves its control panel. The
 // relay command (serve, desktop, factory) and the desktop app share it.
 package panel

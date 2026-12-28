@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # Stand-in planner: always proposes the same two-task plan.
 cat <<'JSON'
 {"summary":"greeting script with a test","tasks":[

@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // relay desktop app: the control panel as a native app, built with Wails on
 // the system webview (WebKit on macOS and Linux, WebView2 on Windows).
 //

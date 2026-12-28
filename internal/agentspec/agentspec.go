@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package agentspec exports a relay configuration as an Oracle Open Agent
 // Specification (Agent Spec) Flow: a declarative, framework-agnostic
 // description of the pipeline that other Agent Spec tools can load, inspect

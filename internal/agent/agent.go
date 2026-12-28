@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package agent defines the one contract every coding agent implements.
 // Anything that can take a prompt and work inside a directory is an agent.
 //

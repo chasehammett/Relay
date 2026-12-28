@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package eval
 
 // Chaos experiments: the full pipeline with one agent deliberately broken,

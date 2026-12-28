@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # validate.sh: proves the pack is fair. The starting code must fail every
 # project's tests, and the reference solutions must pass all of them,
 # hidden ones included.

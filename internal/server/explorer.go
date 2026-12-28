@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package server
 
 // The explorer pages: the repository's and the vault's files as a tree, one

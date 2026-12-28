@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // fakemodel is a scripted stand-in for an open-weight model behind an
 // OpenAI-compatible server, for demos with no GPU and no keys. It answers
 // /v1/chat/completions the way a small coding model might: it plans, finds

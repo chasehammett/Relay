@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 const a = "a".repeat(40);
 const b = "b".repeat(40);
 const actor = { id: 7, login: "fixture-operator", username: "fixture-operator" };

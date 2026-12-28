@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # run.sh CONFIG [-headless]: puts the five-language pack in front of a line.
 #
 #   sh examples/realworld/run.sh claude-line        # Claude Code CLI, live panel

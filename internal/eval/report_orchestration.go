@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Report section: what relay did inside its attempts, and whether its own verdict held up.
 
 package eval

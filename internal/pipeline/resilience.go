@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package pipeline
 
 // Resilience: every agent call goes through call(), which retries failures

@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package agent
 
 // Regression tests for the review's tool-containment findings, each the same

@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // No proof, no merge: the run's proof command (usually the full test suite)
 // shows the merged change working, and its report reaches the verifier.
 

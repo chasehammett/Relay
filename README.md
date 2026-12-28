@@ -362,4 +362,4 @@ The [Milestone A prototype](examples/offline-verification/README.md) documents a
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Copyright 2026 Chase Hammett. relay is licensed under the Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). Every source file carries the same notice. The skill packs and fonts relay bundles keep their own licenses (MIT and the SIL Open Font License, listed in NOTICE), and the Go modules compiled into the binaries are listed with their licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

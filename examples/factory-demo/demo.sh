@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # The software factory end to end with a scripted open model (no GPU, no
 # keys): every station runs through relay's own harness, so the panel shows
 # live tool calls, repaired calls, gate checks and a rework.

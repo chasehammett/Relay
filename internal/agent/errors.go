@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package agent
 
 // Error classification. relay's retry policy and circuit breaker need to know

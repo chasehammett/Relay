@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Tests for the recovery paths: escalation, verifier rounds, merge conflicts,
 // failed dependencies, the budget, and malformed planner output.
 

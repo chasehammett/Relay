@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // The relay pipeline as a solver, its orchestration telemetry, and ablations.
 
 package eval

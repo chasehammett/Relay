@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package team is the channel agents working at the same time use to
 // coordinate, the way a dev team uses a chat room and a board.
 //

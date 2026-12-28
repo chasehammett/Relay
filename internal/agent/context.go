@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Keeping the conversation inside the model's context window. Every tool
 // result stays in the conversation, so a long task outgrows a 32K or 64K
 // open model well before it is done. Near the limit the loop first elides

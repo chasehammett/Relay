@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # Runs relay end to end with shell-script agents. No API keys needed.
 # Usage: ./examples/script-agents/demo.sh   (from the repo root)
 set -e

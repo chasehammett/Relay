@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package factory
 
 // The vault is the line written out as an ICM workspace (Interpretable

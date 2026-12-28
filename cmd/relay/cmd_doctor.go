@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 // relay doctor: check everything a run needs, without spending tokens.

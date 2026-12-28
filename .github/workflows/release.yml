@@ -87,16 +87,20 @@ jobs:
         working-directory: desktop/build/bin
         run: |
           mkdir -p "$RUNNER_TEMP/out"
+          # The license, notice and third-party licenses travel with every app.
+          legal=(../../../LICENSE ../../../NOTICE ../../../THIRD_PARTY_NOTICES.md)
           case "$RUNNER_OS" in
             macOS)
+              cp "${legal[@]}" relay.app/Contents/Resources/
               hdiutil create -volname relay -srcfolder relay.app -ov -format UDZO "$RUNNER_TEMP/out/relay-$VERSION-macos-universal.dmg" ;;
             Windows)
               cp relay-amd64-installer.exe "$RUNNER_TEMP/out/relay-$VERSION-windows-amd64-setup.exe"
-              7z a "$RUNNER_TEMP/out/relay-$VERSION-windows-amd64-portable.zip" relay.exe ;;
+              7z a "$RUNNER_TEMP/out/relay-$VERSION-windows-amd64-portable.zip" relay.exe "${legal[@]}" ;;
             Linux)
               mkdir -p pkg/relay
               cp relay pkg/relay/relay-desktop
               cp ../appicon.png pkg/relay/relay.png
+              cp "${legal[@]}" pkg/relay/
               printf '[Desktop Entry]\nName=relay\nComment=The software factory for coding agents\nExec=relay-desktop %%F\nIcon=relay\nType=Application\nCategories=Development;\n' > pkg/relay/relay.desktop
               tar -C pkg -czf "$RUNNER_TEMP/out/relay-$VERSION-linux-amd64-desktop.tar.gz" relay ;;
           esac

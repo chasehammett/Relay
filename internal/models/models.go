@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package models sets relay up to run on open-weight models on your own
 // hardware or a rented GPU box: it looks at the machine, picks models that
 // fit, and writes the serving files and the relay agents that use them.

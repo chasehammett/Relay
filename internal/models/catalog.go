@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package models
 
 // Model is an open-weight coding model relay knows how to serve. Memory

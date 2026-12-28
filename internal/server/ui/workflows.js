@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // The Workflows page. Loaded before app.js; shares its helpers.
 "use strict";
 

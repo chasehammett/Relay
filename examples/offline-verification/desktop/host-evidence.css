@@ -1,3 +1,4 @@
+/* Copyright 2026 Chase Hammett. SPDX-License-Identifier: Apache-2.0 */
 .host-card { padding: 22px; }
 .host-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .host-head h2 { font-size: 23px; overflow-wrap: anywhere; }

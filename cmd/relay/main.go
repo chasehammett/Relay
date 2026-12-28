@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Command relay runs a planner -> workers -> verifier pipeline over any mix of
 // coding agents, and measures it against hidden tests mined from git history.
 //

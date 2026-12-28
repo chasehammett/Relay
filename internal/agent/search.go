@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // edit_file, grep and find_files: the tools that let a model change one
 // part of a file and find code without reading everything.
 

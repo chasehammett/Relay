@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Worker stage: run tasks wave by wave, each in its own worktree, through
 // the retry and escalation ladder, then merge into the integration branch.
 

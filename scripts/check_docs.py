@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 """Check that the docs only reference code that exists.
 
 Usage: python3 scripts/check_docs.py   (from the repository root)

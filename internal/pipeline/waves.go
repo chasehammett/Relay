@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Dependency scheduling: group tasks into layers that can run in parallel.
 
 package pipeline

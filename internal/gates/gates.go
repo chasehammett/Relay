@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package gates runs the deterministic checks (build, test, lint) that decide
 // whether work passes. Models propose; gates decide.
 package gates

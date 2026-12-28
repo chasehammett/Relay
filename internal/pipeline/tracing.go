@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package pipeline
 
 // OpenTelemetry spans for agent calls, following the GenAI agent conventions.

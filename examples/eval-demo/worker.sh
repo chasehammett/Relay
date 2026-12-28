@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # Stand-in worker that knows how to fix this demo repo's three tasks.
 # A real run puts Ergo, Claude Code or Codex here. The prompt arrives as $1.
 case "$1" in

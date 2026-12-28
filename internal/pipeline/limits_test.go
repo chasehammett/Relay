@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package pipeline
 
 // Tests for the limits the independent review found leaking: the budget

@@ -6,7 +6,7 @@ GOCYCLO     := github.com/fzipp/gocyclo/cmd/gocyclo@v0.6.0
 # Non-test functions above this cyclomatic complexity fail the lint.
 MAX_COMPLEXITY := 15
 
-.PHONY: build check lint test demo sim eval-demo spec-check pentest
+.PHONY: build check lint test demo sim eval-demo spec-check pentest notices
 
 build:            ## build bin/relay
 	go build -o bin/relay ./cmd/relay
@@ -22,6 +22,12 @@ lint:             ## static analysis, unchecked errors, vulnerabilities, complex
 	go run $(GOVULNCHECK) ./...
 	go run $(GOCYCLO) -over $(MAX_COMPLEXITY) -ignore _test .
 	python3 scripts/check_docs.py
+	python3 scripts/license_headers.py -check
+	python3 scripts/notices.py -check
+
+notices:          ## regenerate THIRD_PARTY_NOTICES.md and add missing license headers
+	python3 scripts/notices.py
+	python3 scripts/license_headers.py
 
 test:
 	go test ./...
@@ -29,7 +35,7 @@ test:
 demo:             ## one relay run with script agents
 	./examples/script-agents/demo.sh
 
-sim: build        ## 23 multi-agent factory scenarios against scripted model personas (docs/SIMULATION.md)
+sim: build        ## 26 multi-agent factory scenarios against scripted model personas (docs/SIMULATION.md)
 	go run ./examples/sim -relay $(CURDIR)/bin/relay
 
 eval-demo:        ## mine tasks, grade relay and chaos scenarios

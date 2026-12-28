@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { command } from "./process.mjs";

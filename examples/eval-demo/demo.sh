@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # relay's measurement side, end to end, with no API keys:
 #   1. build a small Go repository with real history
 #   2. relay mine:  turn its commits into tasks with hidden tests

@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Deciding which tests grade a task: FAIL_TO_PASS, PASS_TO_PASS, or dropped as flaky.
 
 package eval

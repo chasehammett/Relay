@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package server is relay's control panel: a JSON API over the factory and
 // an embedded web UI. relay serve and relay desktop both use it.
 //

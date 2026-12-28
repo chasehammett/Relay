@@ -14,5 +14,8 @@ commits are in pins.json.
   zstack          Copyright (c) 2026 Chase Hammett
   icm-architect   Copyright (c) 2026 Jake Van Clief
 
-The panel bundles Mona Sans and Geist Mono under the SIL Open Font License 1.1;
-see internal/server/ui/fonts/.
+The panel and the desktop app bundle Mona Sans and Geist Mono under the SIL
+Open Font License 1.1; see internal/server/ui/fonts/ and desktop/frontend/dist/.
+
+The binaries also contain third-party Go modules under the Apache 2.0, BSD and
+MIT licenses. Their license texts and NOTICE files are in THIRD_PARTY_NOTICES.md.

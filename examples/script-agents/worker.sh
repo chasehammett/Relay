@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # Stand-in worker: the prompt arrives as $1. The first attempt at "hello"
 # is deliberately wrong so you can watch the gate reject it and the retry land.
 case "$1" in

@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # grade.sh REPO REF: grades one branch (or commit) of a real-world run on the
 # hidden tests. The project's original tests are restored first, so an agent
 # that edited or deleted them gains nothing. Prints one line per project.

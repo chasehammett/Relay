@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # One real-model run that shows failure handling, kept as evidence.
 #
 #   scripts/recorded-run.sh /path/to/repo "goal" [relay.json]

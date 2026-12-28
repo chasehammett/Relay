@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // The file and shell tools offered to API-driven models, confined to the checkout.
 // Shared by every adapter that runs its own tool loop (Bedrock, OpenAI-compatible).
 

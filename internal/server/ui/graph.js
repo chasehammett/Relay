@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // The graph page: the line, the notes or the folders as a map you can fly
 // through. Zoomed out it sums each region up, zoomed in every node opens
 // into a small card, and whatever is being worked on right now glows, with

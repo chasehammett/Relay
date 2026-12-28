@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package view renders a run as one self-contained HTML page: a timeline of
 // every task, attempt and gate, the outcome of each task, what the
 // resilience layer did, and what each agent cost. It reads the files every

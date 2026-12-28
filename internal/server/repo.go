@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package server
 
 // The Repo page: the repository's host, where issues come from and changes go.

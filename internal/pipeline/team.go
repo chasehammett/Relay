@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Team mode: the agents of a run share a channel (package team) and work
 // like a dev team. The lead posts the plan, each worker is a teammate named
 // after its task, files are claimed as they are edited, advisors answer

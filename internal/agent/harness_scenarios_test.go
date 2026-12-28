@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package agent
 
 // Harness scenarios: the ways open-weight models served by vLLM or Ollama

@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // The factory floor's team channel: every agent station and every relay
 // station's agents, on every item in flight, share one board, so a builder
 // on one item sees that a builder on another is changing the same file, and

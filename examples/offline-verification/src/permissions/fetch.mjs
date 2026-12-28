@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 import assert from "node:assert/strict";
 import { resolve4 } from "node:dns/promises";
 import { request } from "node:https";

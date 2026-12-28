@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Verifier stage: judge the merged result and turn findings into the next round's tasks.
 
 package pipeline

@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package factory
 
 // Lessons are the line's memory of why work was sent back. Each rework

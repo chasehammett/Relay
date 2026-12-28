@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Tool-call repair. Open-weight models served through vLLM or Ollama often
 // get the tool-call format slightly wrong: the call arrives as text in the
 // reply instead of a structured call (when the server's parser does not

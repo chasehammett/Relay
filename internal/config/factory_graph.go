@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package config
 
 // The blueprint is a graph: stations are nodes, the line's order gives the

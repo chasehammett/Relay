@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");

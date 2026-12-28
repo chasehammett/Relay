@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package workspace isolates each task in its own git worktree and merges
 // finished work into one integration branch. Your checked-out branch is never touched.
 package workspace

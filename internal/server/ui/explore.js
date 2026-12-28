@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // relay control panel: the Obsidian-style pages. Files (an explorer, tabs,
 // reading view with properties, outline, backlinks and a local graph),
 // Graph (a force-directed graph of the line, the vault or the repo's notes,

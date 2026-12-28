@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // sim runs relay's software factory through scripted multi-agent scenarios
 // and checks what happened. Every scenario starts a fresh git repository,
 // writes a relay.json whose agents point at the persona server, queues work

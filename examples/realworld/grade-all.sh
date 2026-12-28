@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # grade-all.sh REPO: grades every shipped item of a real-world run on the
 # hidden tests, one project per item.
 here=$(cd "$(dirname "$0")" && pwd)

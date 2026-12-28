@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package factory
 
 // The split station: an epic becomes a set of smaller items, each small

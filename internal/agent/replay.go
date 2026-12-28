@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 package agent
 
 // Record and replay. Recorder wraps any agent and saves every call's result

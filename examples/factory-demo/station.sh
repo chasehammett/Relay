@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # Stand-in for every model in the factory demo, so the whole line runs with
 # no GPU and no API key. The prompt arrives as $1; the agent name as $2.
 # The reviewer fails each item's first build once, so you can watch a rework

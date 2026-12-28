@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package tune turns eval results into routing advice. It reads how each
 // agent did on its own (the solo-<agent> baselines from `relay eval`) and
 // suggests who should be the worker, who should escalate, and which agents

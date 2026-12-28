@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 """Builds internal/skills/bundle.zip: the skill packs relay ships with.
 
     python3 scripts/bundle_skills.py <zstack checkout> <gstack checkout> <icm-architect checkout>

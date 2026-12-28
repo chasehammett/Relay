@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # The factory demo without the panel, for CI: two items through all eight
 # stations, approving at each human station, then checks that both shipped
 # and that the review's rejection sent each one back to build once.

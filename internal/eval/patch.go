@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Unified-diff plumbing: applying, extracting, and splitting patches by file.
 
 package eval

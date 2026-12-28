@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Translating the harness conversation and tools to and from the Bedrock Converse API.
 
 package agent

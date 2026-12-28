@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package proof runs the command that shows a change works, usually the
 // full test suite, and keeps what it produced: a test report, coverage,
 // logs. No proof, no merge: a run or a factory station that requires proof

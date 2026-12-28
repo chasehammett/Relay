@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Report section: chaos scenarios against the unbroken pipeline.
 
 package eval

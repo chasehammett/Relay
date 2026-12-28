@@ -1,3 +1,4 @@
+/* Copyright 2026 Chase Hammett. SPDX-License-Identifier: Apache-2.0 */
 /* The desktop start page, in the panel's Void theme (internal/server/ui/style.css). */
 @font-face { font-family: "Mona Sans"; src: url(mona-sans.woff2) format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; }
 * { box-sizing: border-box; }

@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package pipeline runs relay: planner -> parallel workers -> verifier,
 // looping on verifier findings until the change passes or rounds run out.
 //

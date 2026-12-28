@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # oracle.sh PROMPT: a stand-in agent for checking the pipeline, not a model.
 # It answers the planner and verifier, approves reviews, and as a worker
 # copies the reference solution for the project its task names.

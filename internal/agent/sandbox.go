@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // The sandbox: commands that run code an agent wrote (gates, proof, check
 // stations, run_command) can run inside bubblewrap on Linux. The machine is
 // read-only except the checkout, a private /tmp and the build caches; the

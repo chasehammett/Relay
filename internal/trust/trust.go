@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package trust asks before relay runs the commands a relay.json names.
 //
 // A relay.json is code: its CLI agents, gates, hooks, proof command and

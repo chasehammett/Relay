@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 import { spawnSync } from "node:child_process";
 
 export function command(executable, args, options = {}) {

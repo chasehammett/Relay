@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Chase Hammett
+# SPDX-License-Identifier: Apache-2.0
 # Stand-in verifier: passes when the merged result's gates passed.
 case "$1" in
   *"gate check: FAIL"*) echo '{"pass":false,"summary":"checks fail","issues":[{"title":"fix hello","instructions":"make sh hello.sh print hello"}]}' ;;

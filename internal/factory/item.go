@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package factory runs work items through a blueprint of stages: the
 // software factory on top of relay's pipeline.
 //

@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package doctor checks, before a run, that everything relay depends on is
 // in place: the repository, every configured agent, and the gates. It never
 // sends a prompt, so it costs nothing to run. Each problem comes with the

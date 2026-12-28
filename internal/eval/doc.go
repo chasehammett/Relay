@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // Package eval is relay's evaluation harness. It answers one question with
 // evidence: does the orchestration resolve real tasks, at what cost, and
 // what happens when an agent fails?

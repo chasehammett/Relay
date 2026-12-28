@@ -1,3 +1,6 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
 // The gardener: a mistake the line keeps sending work back for becomes a
 // check, so nobody has to say it a third time. It groups the lessons
 // (review feedback that sent items back) into patterns, and when a pattern
