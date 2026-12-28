@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/chasehammett/relay/internal/clip"
 )
 
 // Lesson is one rework's reasons.
@@ -49,10 +51,10 @@ func lessonPoints(summary string) []string {
 		if m := bulletRE.FindStringSubmatch(t); m != nil {
 			p := strings.Trim(strings.TrimSpace(m[1]), "*_` ")
 			if p != "" {
-				out = append(out, clip(p, 200))
+				out = append(out, clip.Text(p, 200))
 			}
 		} else if first == "" {
-			first = clip(t, 200)
+			first = clip.Text(t, 200)
 		}
 		if len(out) == 5 {
 			break
@@ -62,17 +64,6 @@ func lessonPoints(summary string) []string {
 		out = []string{first}
 	}
 	return out
-}
-
-func clip(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	cut := n
-	for cut > 0 && s[cut]&0xC0 == 0x80 {
-		cut--
-	}
-	return s[:cut] + "…"
 }
 
 func (s *Store) lessonsPath() string { return filepath.Join(s.Dir, "lessons.jsonl") }

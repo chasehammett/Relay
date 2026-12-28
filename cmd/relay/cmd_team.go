@@ -25,7 +25,6 @@ import (
 
 	"github.com/chasehammett/relay/internal/agent"
 	"github.com/chasehammett/relay/internal/config"
-	"github.com/chasehammett/relay/internal/pipeline"
 	"github.com/chasehammett/relay/internal/redact"
 	"github.com/chasehammett/relay/internal/team"
 	"github.com/chasehammett/relay/internal/workspace"
@@ -242,7 +241,7 @@ func teamAsk(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	dir, _ := os.Getwd()
-	res, err := a.Run(ctx, agent.Request{Role: "advisor", Prompt: pipeline.AdvisorPrompt("", who, question, ""), Dir: dir, ReadOnly: true})
+	res, err := a.Run(ctx, agent.Request{Role: "advisor", Prompt: team.AdvisorPrompt("(asked from the shell; read the checkout)", who, question, ""), Dir: dir, ReadOnly: true})
 	if err != nil {
 		return fmt.Errorf("%s could not answer: %w", *to, err)
 	}

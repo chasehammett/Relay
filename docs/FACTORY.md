@@ -29,9 +29,9 @@ The `build` station is the real relay pipeline. The reviewer fails every item's 
 | Work item | One feature, bug or chore, with its history, documents and branch | `Item` in `item.go` |
 | Blueprint | The ordered stations in `relay.json` under `factory` | `Factory` in `internal/config/factory.go` |
 | Station | One step: `agent`, `split`, `relay`, `gate`, `human` or `publish` | `Stage` in `internal/config/factory.go` |
-| Foreman | The scheduler: WIP limits, rework, andon | `Foreman` in `foreman.go` |
+| Foreman | The scheduler: WIP limits, rework, andon | `Foreman` in `foreman.go`, dispatch in `dispatch.go`, rework in `routing.go` |
 | Cascade | Cheap model on the first visit, stronger ones on reworks | `AgentFor` in `internal/config/factory.go` |
-| Andon | Stops the line after N items fail in a row | `count` in `foreman.go` |
+| Andon | Stops the line after N items fail in a row | `count` in `routing.go` |
 | Playbook | A station's standing instructions, from zstack or built in | `ResolvePlaybook` in `playbook.go` |
 | Harness | The agent loop driving a station's model: relay's own, Claude Code or Codex | [HARNESS.md](HARNESS.md) |
 

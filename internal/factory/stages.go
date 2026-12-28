@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/chasehammett/relay/internal/agent"
+	"github.com/chasehammett/relay/internal/clip"
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/pipeline"
 	"github.com/chasehammett/relay/internal/proof"
@@ -89,7 +90,7 @@ func verdict(out string) (string, bool) {
 // (vLLM, SGLang) then reuse the cached start of the prompt across items.
 func stagePrompt(pb Playbook, st config.Stage, it *Item, ref string, docs []doc, diff string, lessons []string, bud budget) string {
 	var b strings.Builder
-	b.WriteString(truncate(pb.Text, bud.playbook))
+	b.WriteString(clip.Marked(pb.Text, bud.playbook))
 	if len(lessons) > 0 {
 		b.WriteString("\n\n## Lessons from earlier rework on this line\n\nReviewers sent items back to this station for these reasons. Do not repeat them.\n\n")
 		for _, l := range lessons {
@@ -113,7 +114,7 @@ func stagePrompt(pb Playbook, st config.Stage, it *Item, ref string, docs []doc,
 	}
 	fmt.Fprintf(&b, "\nCode is at %s.\n", ref)
 	for _, d := range docs {
-		fmt.Fprintf(&b, "\n## From the %s station\n\n%s\n", d.stage, truncate(d.text, bud.perDoc(len(docs))))
+		fmt.Fprintf(&b, "\n## From the %s station\n\n%s\n", d.stage, clip.Marked(d.text, bud.perDoc(len(docs))))
 	}
 	if diff != "" {
 		// Every changed file keeps a share, so a large generated file cannot
@@ -121,7 +122,7 @@ func stagePrompt(pb Playbook, st config.Stage, it *Item, ref string, docs []doc,
 		fmt.Fprintf(&b, "\n## The change so far (diff from where the item started)\n\n```diff\n%s\n```\n", pipeline.DiffForReview(diff, bud.diff))
 	}
 	if it.Feedback != "" {
-		fmt.Fprintf(&b, "\n## Feedback that sent this item back\n\n%s\n", truncate(it.Feedback, bud.feedback))
+		fmt.Fprintf(&b, "\n## Feedback that sent this item back\n\n%s\n", clip.Marked(it.Feedback, bud.feedback))
 	}
 	return b.String()
 }
@@ -490,7 +491,7 @@ func buildGoal(it *Item, docs []doc, lessons []string) string {
 		fmt.Fprintf(&b, "\n%s\n", it.Description)
 	}
 	for _, d := range docs {
-		fmt.Fprintf(&b, "\n## %s\n\n%s\n", d.stage, truncate(d.text, 12000))
+		fmt.Fprintf(&b, "\n## %s\n\n%s\n", d.stage, clip.Marked(d.text, 12000))
 	}
 	if len(lessons) > 0 {
 		b.WriteString("\n## Lessons from earlier rework on this line (do not repeat these)\n\n")
@@ -499,7 +500,7 @@ func buildGoal(it *Item, docs []doc, lessons []string) string {
 		}
 	}
 	if it.Feedback != "" {
-		fmt.Fprintf(&b, "\n## Rework: fix what this feedback reports\n\n%s\n", truncate(it.Feedback, 8000))
+		fmt.Fprintf(&b, "\n## Rework: fix what this feedback reports\n\n%s\n", clip.Marked(it.Feedback, 8000))
 	}
 	return b.String()
 }
@@ -516,17 +517,10 @@ func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''
 func firstLine(s string) string {
 	for _, l := range strings.Split(s, "\n") {
 		if l = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(l), "#*->")); l != "" {
-			return truncate(l, 160)
+			return clip.Marked(l, 160)
 		}
 	}
 	return ""
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "\n[... truncated]"
 }
 
 func truncateTail(s string, n int) string {

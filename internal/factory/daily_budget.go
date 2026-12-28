@@ -6,8 +6,9 @@ package factory
 import (
 	"fmt"
 
-	"github.com/chasehammett/relay/internal/config"
 	"time"
+
+	"github.com/chasehammett/relay/internal/config"
 )
 
 // The line's daily spending cap (factory.budget_usd_per_day). A run has

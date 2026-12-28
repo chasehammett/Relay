@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/chasehammett/relay/internal/agent"
+	"github.com/chasehammett/relay/internal/clip"
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/pipeline"
 	"github.com/chasehammett/relay/internal/workspace"
@@ -201,10 +202,10 @@ func (f *Foreman) makeChildren(parent *Item, st config.Stage, stories []story) (
 func parentContext(parent *Item, docs []doc) string {
 	var b strings.Builder
 	if parent.Description != "" {
-		fmt.Fprintf(&b, "\n\nThe whole item:\n\n%s", truncate(parent.Description, 4000))
+		fmt.Fprintf(&b, "\n\nThe whole item:\n\n%s", clip.Marked(parent.Description, 4000))
 	}
 	for _, d := range docs {
-		fmt.Fprintf(&b, "\n\n## From the %s station, for the whole item\n\n%s", d.stage, truncate(d.text, 4000))
+		fmt.Fprintf(&b, "\n\n## From the %s station, for the whole item\n\n%s", d.stage, clip.Marked(d.text, 4000))
 	}
 	return b.String()
 }

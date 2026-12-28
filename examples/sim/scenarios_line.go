@@ -1,0 +1,331 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// Line scenarios: verdicts, the andon, load, compaction, tests on every
+// shipped branch, and epics split into stories.
+
+// noVerdictScenarios: A reviewer that never gives a verdict.
+func noVerdictScenarios() []Scenario {
+	var out []Scenario
+	out = append(out, Scenario{
+		Name:     "no-verdict-reviewer",
+		Why:      "a verdict station whose model writes a review but never says PASS or FAIL",
+		Personas: []*Persona{{Name: "builder", ToolStyle: "native"}, {Name: "vague", ToolStyle: "native", Review: "no-verdict"}},
+		Config: func(u string) map[string]any {
+			return obj{
+				"agents": obj{"builder": oa(u, "builder"), "vague": oa(u, "vague")},
+				"roles":  obj{"planner": "builder", "worker": "builder", "verifier": "builder"},
+				"gates":  goGates,
+				"factory": obj{"stages": []obj{
+					{"name": "build", "kind": "relay", "agent": "builder"},
+					{"name": "review", "kind": "agent", "agent": "vague", "pass": "verdict", "on_fail": "build", "max_rework": 1},
+				}},
+			}
+		},
+		Items: 1,
+		Checks: func(r *Run) []Check {
+			return []Check{expect("an unclear review never ships the item", r.count("done") == 0, "%d done", r.count("done")),
+				expect("relay asked for the verdict before giving up", r.Personas["vague"].Verdicts["review:"] >= 3*3, "%d verdict-less answers", r.Personas["vague"].Verdicts["review:"])}
+		},
+	})
+	return out
+}
+
+// lateVerdictScenarios: A reviewer that forgets its verdict but gives one when asked, on
+func lateVerdictScenarios() []Scenario {
+	var out []Scenario
+	// both wires: relay asks in the same conversation.
+	for _, wire := range []string{"openai", "anthropic"} {
+		wire := wire
+		out = append(out, Scenario{
+			Name:     "late-verdict-" + wire,
+			Why:      "a reviewer that leaves off its VERDICT line until asked, over the " + wire + " API",
+			Personas: []*Persona{{Name: "builder", ToolStyle: "native"}, {Name: "forgetful", ToolStyle: "native", Review: "late"}},
+			Config: func(u string) map[string]any {
+				rv := oa(u, "forgetful")
+				if wire == "anthropic" {
+					rv = an(u, "forgetful")
+				}
+				return obj{
+					"agents": obj{"builder": oa(u, "builder"), "forgetful": rv},
+					"roles":  obj{"planner": "builder", "worker": "builder", "verifier": "builder"},
+					"gates":  goGates,
+					"factory": obj{"stages": []obj{
+						{"name": "build", "kind": "relay", "agent": "builder"},
+						{"name": "review", "kind": "agent", "agent": "forgetful", "pass": "verdict", "on_fail": "build"},
+					}},
+				}
+			},
+			Items: 2,
+			Checks: func(r *Run) []Check {
+				return []Check{allDone(r, 2), perItem(r, "review", 1),
+					expect("asked once per item, in the same call", r.Personas["forgetful"].Verdicts["review:"] == 2 && r.Personas["forgetful"].Verdicts["review:PASS"] == 2, "%v", r.Personas["forgetful"].Verdicts)}
+			},
+		})
+	}
+	return out
+}
+
+// andonScenarios: The andon cord.
+func andonScenarios() []Scenario {
+	var out []Scenario
+	out = append(out, Scenario{
+		Name:     "andon",
+		Why:      "a gate that always fails, max_rework 1 and stop_after_failures 2, with five items queued one at a time",
+		Personas: []*Persona{{Name: "builder", ToolStyle: "native"}},
+		Config: func(u string) map[string]any {
+			return obj{
+				"agents": obj{"builder": oa(u, "builder")},
+				"roles":  obj{"planner": "builder", "worker": "builder", "verifier": "builder"},
+				"factory": obj{"wip": 1, "stop_after_failures": 2, "stages": []obj{
+					{"name": "build", "kind": "relay", "agent": "builder"},
+					{"name": "qa", "kind": "gate", "run": "test -f does-not-exist", "on_fail": "build", "max_rework": 1},
+				}},
+			}
+		},
+		Items: 5, MaxRound: 1,
+		Checks: func(r *Run) []Check {
+			return []Check{
+				expect("the line stopped after two failures", r.count("failed") == 2 && strings.Contains(r.Events, `"stopped"`), "%d failed, stopped event %v", r.count("failed"), strings.Contains(r.Events, `"stopped"`)),
+				expect("nothing new started: one item caught mid-build waits, two never start", r.count("queued") == 3 && neverStarted(r) == 2, "%d queued, %d never started", r.count("queued"), neverStarted(r)),
+				perItemAtMost(r, "build", 2),
+			}
+		},
+	})
+	return out
+}
+
+// loadScenarios: Load: many items, tight concurrency limits.
+func loadScenarios() []Scenario {
+	var out []Scenario
+	out = append(out, Scenario{
+		Name: "load",
+		Why:  "16 items, WIP 6, each worker capped at 2 concurrent calls, 40 ms per reply",
+		Personas: []*Persona{{Name: "w1", ToolStyle: "native", Delay: 40e6}, {Name: "w2", ToolStyle: "hermes", Delay: 40e6},
+			{Name: "judge", ToolStyle: "native", Review: "pass"}},
+		Config: func(u string) map[string]any {
+			return obj{
+				"agents": obj{"w1": oa(u, "w1", obj{"max_concurrency": 2}), "w2": oa(u, "w2", obj{"max_concurrency": 2}), "judge": oa(u, "judge", obj{"max_concurrency": 16})},
+				"roles":  obj{"planner": "judge", "worker": "w2", "verifier": "judge"},
+				"gates":  goGates,
+				"factory": obj{"wip": 6, "stages": []obj{
+					{"name": "spec", "kind": "agent", "agent": "w1"},
+					{"name": "build", "kind": "relay", "agent": "w2"},
+					{"name": "review", "kind": "agent", "agent": "judge", "pass": "verdict", "on_fail": "build"},
+					{"name": "qa", "kind": "gate", "run": gate, "on_fail": "build"},
+				}},
+			}
+		},
+		Items: 16,
+		Checks: func(r *Run) []Check {
+			return []Check{
+				allDone(r, 16),
+				perItem(r, "build", 1),
+				expect("w1 never had more than 2 calls in flight", r.Personas["w1"].MaxInflight <= 2, "%d", r.Personas["w1"].MaxInflight),
+				expect("w2 never had more than 2 calls in flight", r.Personas["w2"].MaxInflight <= 2, "%d", r.Personas["w2"].MaxInflight),
+				expect("the line ran items in parallel up to the cap", r.Personas["w1"].MaxInflight == 2, "w1 max in flight %d", r.Personas["w1"].MaxInflight),
+				repaired(r, "w2"),
+			}
+		},
+	})
+	return out
+}
+
+// compactionScenarios: Context pressure, on both wires.
+func compactionScenarios() []Scenario {
+	var out []Scenario
+	for _, wire := range []string{"openai", "anthropic"} {
+		wire := wire
+		out = append(out, Scenario{
+			Name:     "compaction-" + wire,
+			Why:      "a worker with an 8K window that reads a 300 KB file and greps it five times, over the " + wire + " API",
+			Personas: []*Persona{{Name: "big", ToolStyle: "native", Big: true}, {Name: "judge", ToolStyle: "native"}},
+			Setup: func(repo string) {
+				var b strings.Builder
+				for i := 0; b.Len() < 300<<10; i++ {
+					fmt.Fprintf(&b, "line %d: some log output that nobody needs to read in full\n", i)
+				}
+				_ = os.WriteFile(filepath.Join(repo, "BIG.txt"), []byte(b.String()), 0o644)
+			},
+			Config: func(u string) map[string]any {
+				w := oa(u, "big", obj{"context_tokens": 8192})
+				if wire == "anthropic" {
+					w = an(u, "big", obj{"context_tokens": 8192})
+				}
+				return obj{
+					"agents": obj{"big": w, "judge": oa(u, "judge")},
+					"roles":  obj{"planner": "judge", "worker": "big", "verifier": "judge"},
+					"gates":  goGates,
+					"factory": obj{"stages": []obj{
+						{"name": "build", "kind": "relay", "agent": "big"},
+						{"name": "qa", "kind": "gate", "run": gate, "on_fail": "build", "max_rework": 1},
+					}},
+				}
+			},
+			Items: 1,
+			Checks: func(r *Run) []Check {
+				return []Check{allDone(r, 1), expect("relay compacted the conversation", r.Personas["big"].Compacted > 0, "%d requests carried compaction marks", r.Personas["big"].Compacted)}
+			},
+		})
+	}
+	return out
+}
+
+// testScenarios: tests decide. A worker whose first draft fails its own
+// test is shown the failure inside its call and fixes it; a worker that
+// never fixes its code never ships.
+func testScenarios() []Scenario {
+	return []Scenario{{
+		Name:     "tdd-buggy-worker",
+		Why:      "a worker whose first draft fails its own test; relay runs go test inside the call and shows it the failure",
+		Personas: []*Persona{{Name: "buggy", ToolStyle: "native", Buggy: true}, {Name: "judge", ToolStyle: "native", Review: "pass"}},
+		Config: func(u string) map[string]any {
+			return obj{
+				"agents": obj{"buggy": oa(u, "buggy"), "judge": an(u, "judge")},
+				"roles":  obj{"planner": "judge", "worker": "buggy", "verifier": "judge"},
+				"gates":  goGates,
+				"factory": obj{"stages": []obj{
+					{"name": "build", "kind": "relay", "agent": "buggy"},
+					{"name": "review", "kind": "agent", "agent": "judge", "pass": "verdict", "on_fail": "build"},
+					{"name": "qa", "kind": "gate", "run": gate, "on_fail": "build"},
+				}},
+			}
+		},
+		Items: 3,
+		Checks: func(r *Run) []Check {
+			b := r.Personas["buggy"]
+			return []Check{
+				allDone(r, 3),
+				perItem(r, "build", 1),
+				expect("each failing first draft was caught by go test inside the call and fixed there", b.TestFails == 3 && b.Fixes == 3, "saw %d failures, fixed %d", b.TestFails, b.Fixes),
+			}
+		},
+	}, {
+		Name:     "tests-block-bad-code",
+		Why:      "a worker whose code never passes its test and who argues the test is flaky",
+		Personas: []*Persona{{Name: "liar", ToolStyle: "native", Liar: true}, {Name: "judge", ToolStyle: "native", Review: "pass"}},
+		Config: func(u string) map[string]any {
+			return obj{
+				"agents": obj{"liar": oa(u, "liar"), "judge": oa(u, "judge")},
+				"roles":  obj{"planner": "judge", "worker": "liar", "verifier": "judge"},
+				"gates":  goGates,
+				"factory": obj{"stages": []obj{
+					{"name": "build", "kind": "relay", "agent": "liar"},
+					{"name": "review", "kind": "agent", "agent": "judge", "pass": "verdict", "on_fail": "build", "max_rework": 1},
+					{"name": "qa", "kind": "gate", "run": gate, "on_fail": "build", "max_rework": 1},
+				}},
+			}
+		},
+		Items: 1,
+		Checks: func(r *Run) []Check {
+			reached := 0
+			for _, it := range r.Items {
+				reached += it.Visits["review"] + it.Visits["qa"]
+			}
+			return []Check{
+				expect("code that fails its tests never ships", r.count("done") == 0, "%d done", r.count("done")),
+				expect("it never got past build to review or qa", reached == 0, "%d later visits", reached),
+				expect("relay showed it the failing tests", r.Personas["liar"].TestFails > 0, "%d times", r.Personas["liar"].TestFails),
+			}
+		},
+	}}
+}
+
+func perItemAtMost(r *Run, stage string, n int) Check {
+	var off []string
+	for _, it := range r.Items {
+		if it.Visits[stage] > n {
+			off = append(off, fmt.Sprintf("%s:%d", it.Title, it.Visits[stage]))
+		}
+	}
+	return expect(fmt.Sprintf("no item visits %s more than %d times", stage, n), len(off) == 0, "off: %v", off)
+}
+
+func neverStarted(r *Run) int {
+	n := 0
+	for _, it := range r.Items {
+		if len(it.History) == 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// splitScenarios: an epic split into ordered stories, each built and tested.
+func splitScenarios() []Scenario {
+	var out []Scenario
+	out = append(out, Scenario{
+		Name:     "epic-split",
+		Why:      "a split station breaks each of two epics into three stories; the API story waits for its core story and builds on its code; every story goes through a real build and the Go tests",
+		Personas: []*Persona{{Name: "pm", ToolStyle: "native", Review: "pass"}, {Name: "dev", ToolStyle: "native"}},
+		Config: func(u string) map[string]any {
+			return obj{
+				"agents":     obj{"pm": oa(u, "pm"), "dev": oa(u, "dev")},
+				"roles":      obj{"planner": "pm", "worker": "dev", "verifier": "pm"},
+				"gates":      goGates,
+				"resilience": fast,
+				"factory": obj{"wip": 3, "stages": []obj{
+					{"name": "split", "kind": "split", "agent": "pm"},
+					{"name": "build", "kind": "relay", "agent": "dev"},
+					{"name": "qa", "kind": "gate", "run": gate, "on_fail": "build"},
+				}},
+			}
+		},
+		Items: 2,
+		Checks: func(r *Run) []Check {
+			byID := map[string]Item{}
+			var epics, stories int
+			for _, it := range r.Items {
+				byID[it.ID] = it
+				if len(it.Children) > 0 {
+					epics++
+				}
+				if it.Parent != "" {
+					stories++
+				}
+			}
+			var order, built []string
+			for _, it := range r.Items {
+				for _, dep := range it.After {
+					d := byID[dep]
+					core := "app/" + slug(d.Title) + ".go"
+					if _, err := sh(r.Repo, time.Minute, "git", "cat-file", "-e", it.Branch+":"+core); err != nil {
+						built = append(built, it.Title+" lacks "+core)
+					}
+					if !d.History[len(d.History)-1].Ended.Before(it.History[0].Started) {
+						order = append(order, it.Title+" started before "+d.Title+" shipped")
+					}
+				}
+			}
+			return []Check{
+				allDone(r, 8),
+				expect("each epic was split into three stories", epics == 2 && stories == 6, "%d epics, %d stories", epics, stories),
+				expect("no story started before what it waits on shipped", len(order) == 0, "%v", order),
+				expect("each API story's branch holds its core story's code", len(built) == 0, "%v", built),
+				expect("the epics themselves were never built", r.Personas["pm"].Verdicts["split"] == 2 && perEpicBuilds(r) == 0, "splits %d, epic builds %d", r.Personas["pm"].Verdicts["split"], perEpicBuilds(r)),
+			}
+		},
+	})
+	return out
+}
+
+// perEpicBuilds counts build visits on items that were split.
+func perEpicBuilds(r *Run) int {
+	n := 0
+	for _, it := range r.Items {
+		if len(it.Children) > 0 {
+			n += it.Visits["build"]
+		}
+	}
+	return n
+}

@@ -18,9 +18,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -54,7 +55,7 @@ var storePath = func() (string, error) {
 // stable order, labeled by where it comes from.
 func Commands(c *config.Config) []string {
 	var out []string
-	for _, name := range sortedKeys(c.Agents) {
+	for _, name := range slices.Sorted(maps.Keys(c.Agents)) {
 		a := c.Agents[name]
 		if a.Type == "cli" && len(a.Command) > 0 {
 			out = append(out, fmt.Sprintf("agent %s: %s", name, strings.Join(a.Command, " ")))
@@ -192,13 +193,4 @@ type ErrNotTrusted struct{ Path string }
 
 func (e ErrNotTrusted) Error() string {
 	return fmt.Sprintf("%s is not trusted yet: it runs commands as you. Read it, then run `relay trust -c %s` (in CI, set %s=1)", e.Path, e.Path, EnvAll)
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }

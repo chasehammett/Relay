@@ -1,15 +1,6 @@
 // Copyright 2026 Chase Hammett
 // SPDX-License-Identifier: Apache-2.0
 
-// Package factory runs work items through a blueprint of stages: the
-// software factory on top of relay's pipeline.
-//
-//	item.go      work items, their statuses and history
-//	store.go     items on disk under .relay/factory, plus the event log
-//	foreman.go   the scheduler: WIP limits, rework loops, the andon stop
-//	stages.go    what each stage kind does (agent, relay, gate, human)
-//	playbook.go  stage instructions, from a skills repo or built in
-//	stats.go     pass rate, time and cost per stage and per agent
 package factory
 
 import (

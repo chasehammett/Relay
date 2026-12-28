@@ -5,9 +5,11 @@ package eval
 
 import (
 	"math"
+	"slices"
 	"sort"
-	"strings"
 	"time"
+
+	"github.com/chasehammett/relay/internal/clip"
 )
 
 // Wilson returns the 95% Wilson score interval for k successes in n trials.
@@ -89,8 +91,8 @@ func Summarize(recs []Record) []SolverSummary {
 				if msg == "" {
 					msg = r.Error
 				}
-				msg = firstLineOf(msg)
-				if len(s.Errors) < 3 && !contains(s.Errors, msg) {
+				msg = clip.Line(msg, 160)
+				if len(s.Errors) < 3 && !slices.Contains(s.Errors, msg) {
 					s.Errors = append(s.Errors, msg)
 				}
 			}
@@ -157,23 +159,4 @@ func Compare(recs []Record, a, b string) Pairwise {
 	}
 	pw.P = McNemarExact(pw.OnlyA, pw.OnlyB)
 	return pw
-}
-
-func firstLineOf(s string) string {
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	if len(s) > 160 {
-		s = s[:160] + "..."
-	}
-	return s
-}
-
-func contains(ss []string, s string) bool {
-	for _, x := range ss {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }

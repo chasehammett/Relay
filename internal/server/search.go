@@ -142,7 +142,7 @@ func (q query) match(rel string, b []byte) (SearchHit, bool) {
 			if strings.Contains(ll, t) {
 				hit.Count++
 				if len(hit.Lines) < maxSearchLines {
-					hit.Lines = append(hit.Lines, SearchLine{Line: i + 1, Text: clip(strings.TrimSpace(l), t, 160)})
+					hit.Lines = append(hit.Lines, SearchLine{Line: i + 1, Text: snippet(strings.TrimSpace(l), t, 160)})
 				}
 				break
 			}
@@ -152,7 +152,7 @@ func (q query) match(rel string, b []byte) (SearchHit, bool) {
 }
 
 // clip shortens a long line around the first match.
-func clip(l, term string, n int) string {
+func snippet(l, term string, n int) string {
 	if len(l) <= n {
 		return l
 	}

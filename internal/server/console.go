@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/chasehammett/relay/internal/agent"
+	"github.com/chasehammett/relay/internal/clip"
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/factory"
 	"github.com/chasehammett/relay/internal/gates"
@@ -226,7 +227,7 @@ func (s *Server) runConsole(ctx context.Context, cancel context.CancelFunc, id s
 		}
 	}
 	res, runErr := a.Run(ctx, req)
-	committed, _ := workspace.CommitAll(context.Background(), dir, "relay console: "+firstLine(sess.Task))
+	committed, _ := workspace.CommitAll(context.Background(), dir, "relay console: "+clip.Line(sess.Task, 72))
 	diff, _ := workspace.DiffRange(context.Background(), s.F.Repo, sess.Base, sess.Branch)
 	finish(func(cs *ConsoleSession) {
 		cs.Output, cs.Stats, cs.CostUSD = res.Output, res.Harness, res.CostUSD
@@ -241,17 +242,6 @@ func (s *Server) runConsole(ctx context.Context, cancel context.CancelFunc, id s
 			cs.Status = "done"
 		}
 	})
-}
-
-func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	if len(s) > 72 {
-		s = s[:72]
-	}
-	return s
 }
 
 func capText(s string, n int) string {

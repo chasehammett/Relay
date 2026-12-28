@@ -17,6 +17,10 @@
 //	tracing.go     OpenTelemetry spans for agent calls
 //	prompts.go     the prompts each role receives
 //	jsonreply.go   extracting JSON from free-form model replies
+//	team.go        the run's team channel: names, the lead's plan, advisors
+//	proof.go       the proof command after the gates (no proof, no merge)
+//	state.go       the run's saved state, for resume
+//	resume.go      continuing an interrupted run
 //
 // Relay reports a run as passed only when the gates pass, the verifier
 // passes, every planned task landed, and the change is not empty.

@@ -8,8 +8,8 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chasehammett/relay/internal/agent"
@@ -26,7 +26,7 @@ func (c *Config) Validate() error {
 }
 
 func (c *Config) validateAgents() error {
-	for _, name := range sortedKeys(c.Agents) {
+	for _, name := range slices.Sorted(maps.Keys(c.Agents)) {
 		a := c.Agents[name]
 		switch a.Type {
 		case "cli":
@@ -130,7 +130,7 @@ func (c *Config) validateRouting() error {
 			return err
 		}
 	}
-	for _, level := range sortedKeys(c.Routing.ByDifficulty) {
+	for _, level := range slices.Sorted(maps.Keys(c.Routing.ByDifficulty)) {
 		if !slices.Contains(Difficulties, level) {
 			return fmt.Errorf("routing.by_difficulty: %q is not one of %v", level, Difficulties)
 		}
@@ -145,7 +145,7 @@ func (c *Config) validateRouting() error {
 // chain of fallbacks loops back on itself.
 func (c *Config) validateFallbacks() error {
 	fb := c.Resilience.Fallbacks
-	for _, from := range sortedKeys(fb) {
+	for _, from := range slices.Sorted(maps.Keys(fb)) {
 		if err := c.known("resilience.fallbacks:", from); err != nil {
 			return err
 		}
@@ -169,15 +169,6 @@ func (c *Config) known(context, name string) error {
 		return fmt.Errorf("%s unknown agent %q", context, name)
 	}
 	return nil
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // validateTimeout checks a human stage's default decision.

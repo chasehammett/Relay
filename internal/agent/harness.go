@@ -20,6 +20,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/chasehammett/relay/internal/clip"
 )
 
 // hMsg is one message of a provider-neutral conversation.
@@ -116,7 +118,7 @@ func (h harness) turnRetrying(ctx context.Context, m chatModel, msgs []hMsg, too
 		}
 		d = min(d, turnMaxWait)
 		st.Retries++
-		emit(HarnessEvent{Kind: "retry", Detail: fmt.Sprintf("turn failed (%v); retrying in %s, attempt %d of %d", firstLineOf(err.Error()), d, attempt+1, turnRetries), Err: true})
+		emit(HarnessEvent{Kind: "retry", Detail: fmt.Sprintf("turn failed (%v); retrying in %s, attempt %d of %d", clip.Line(err.Error(), 120), d, attempt+1, turnRetries), Err: true})
 		select {
 		case <-ctx.Done():
 			return t, err
@@ -247,7 +249,7 @@ func (h harness) runCalls(ctx context.Context, req Request, t hTurn, tools []too
 	// them before its next step without an extra turn.
 	if news := teamUpdate(req.Team); news != "" && len(out) > 0 {
 		out[len(out)-1].Text += news
-		emit(HarnessEvent{Kind: "team", Detail: firstLineOf(strings.TrimSpace(news))})
+		emit(HarnessEvent{Kind: "team", Detail: clip.Line(strings.TrimSpace(news), 120)})
 	}
 	return out
 }
@@ -267,7 +269,7 @@ func (h harness) notDone(ctx context.Context, req Request, t hTurn, st *HarnessS
 	if req.Require != nil && st.Required < maxRequire {
 		if next := req.Require(t.Text); next != "" {
 			st.Required++
-			emit(HarnessEvent{Kind: "require", Detail: firstLineOf(next), Err: true})
+			emit(HarnessEvent{Kind: "require", Detail: clip.Line(next, 120), Err: true})
 			return next, true
 		}
 	}
@@ -326,24 +328,13 @@ func (h harness) check(ctx context.Context, req Request, st *HarnessStats, maxCh
 	}
 	st.Checks++
 	out, ok := req.Check(ctx)
-	emit(HarnessEvent{Kind: "check", Detail: firstLineOf(out), Err: !ok})
+	emit(HarnessEvent{Kind: "check", Detail: clip.Line(out, 120), Err: !ok})
 	if ok {
 		return "", false
 	}
 	st.ChecksFailed++
 	return "Before you finish: the project's checks failed on your change.\n\n" + Tail(out, 6000) +
 		"\n\nFix the cause, then reply again with your summary when the work is done.", true
-}
-
-func firstLineOf(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	if len(s) > 120 {
-		s = s[:120] + "..."
-	}
-	return s
 }
 
 // argSummary is a short, safe description of a call for live display.

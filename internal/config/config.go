@@ -12,10 +12,11 @@ package config
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/chasehammett/relay/internal/agent"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/chasehammett/relay/internal/agent"
 )
 
 type AgentSpec struct {

@@ -5,7 +5,7 @@
 // through. Zoomed out it sums each region up, zoomed in every node opens
 // into a small card, and whatever is being worked on right now glows, with
 // light running along the links that carry the work.
-// Loaded after explore.js and before app.js; shares their helpers.
+// Loaded after explore.js; builds on core.js and explore.js.
 "use strict";
 
 const GROUPS = {

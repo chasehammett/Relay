@@ -73,7 +73,7 @@ func TestSearchAndTags(t *testing.T) {
 
 func TestClipKeepsTheMatchAndWholeRunes(t *testing.T) {
 	l := strings.Repeat("é", 100) + " needle " + strings.Repeat("ü", 100)
-	c := clip(l, "needle", 60)
+	c := snippet(l, "needle", 60)
 	if !strings.Contains(c, "needle") || !strings.HasPrefix(c, "…") || !strings.HasSuffix(c, "…") {
 		t.Errorf("clip: %q", c)
 	}
@@ -82,7 +82,7 @@ func TestClipKeepsTheMatchAndWholeRunes(t *testing.T) {
 			t.Fatalf("clip cut a rune: %q", c)
 		}
 	}
-	if clip("short", "x", 60) != "short" {
+	if snippet("short", "x", 60) != "short" {
 		t.Error("short lines stay whole")
 	}
 }

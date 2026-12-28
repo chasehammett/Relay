@@ -19,6 +19,7 @@ import (
 
 	awscfg "github.com/aws/aws-sdk-go-v2/config"
 
+	"github.com/chasehammett/relay/internal/clip"
 	"github.com/chasehammett/relay/internal/config"
 )
 
@@ -207,7 +208,7 @@ func checkAgent(ctx context.Context, name string, a config.AgentSpec, env Env) C
 			return c
 		}
 		if err := env.AWSCreds(ctx, a.Region, a.Profile); err != nil {
-			c.Status, c.Detail, c.Fix = Fail, "no usable AWS credentials: "+firstLine(err.Error()),
+			c.Status, c.Detail, c.Fix = Fail, "no usable AWS credentials: "+clip.Line(err.Error(), 0),
 				"run `aws sso login` (or `aws configure`), or set AWS_PROFILE"
 			return c
 		}
@@ -282,7 +283,7 @@ func checkOpenAI(ctx context.Context, c Check, a config.AgentSpec, env Env) Chec
 	}
 	resp, err := env.HTTP.Do(req)
 	if err != nil {
-		c.Status, c.Detail, c.Fix = Fail, "cannot reach "+base+": "+firstLine(err.Error()),
+		c.Status, c.Detail, c.Fix = Fail, "cannot reach "+base+": "+clip.Line(err.Error(), 0),
 			"check base_url; for a local server, make sure it is running"
 		return c
 	}
@@ -351,13 +352,6 @@ func awsCredentials(ctx context.Context, region, profile string) error {
 	defer cancel()
 	_, err = cfg.Credentials.Retrieve(ctx)
 	return err
-}
-
-func firstLine(s string) string {
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		return s[:i]
-	}
-	return s
 }
 
 // Format renders the checks as an aligned table with fixes underneath.

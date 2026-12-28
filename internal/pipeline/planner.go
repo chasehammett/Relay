@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/chasehammett/relay/internal/clip"
 	"github.com/chasehammett/relay/internal/telemetry"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -22,7 +23,7 @@ func (p *Pipeline) PlanOnly(ctx context.Context, goal string) (Plan, error) {
 	ctx, span := telemetry.Tracer().Start(ctx, telemetry.OpPlan+" "+p.Planner.Name(), trace.WithAttributes(
 		telemetry.OperationName.String(telemetry.OpPlan), telemetry.AgentName.String(p.Planner.Name())))
 	defer span.End()
-	prompt := plannerPrompt(goal, truncate(files, 20000))
+	prompt := plannerPrompt(goal, clip.Marked(files, 20000))
 	var lastErr error
 	for attempt := 1; attempt <= 2; attempt++ {
 		res, err := p.call(ctx, p.Planner, "planner", "", attempt, prompt, p.Repo.IntegDir)

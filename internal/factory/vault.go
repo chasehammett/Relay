@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chasehammett/relay/internal/clip"
 	"github.com/chasehammett/relay/internal/config"
 )
 
@@ -276,7 +277,7 @@ func (f *Foreman) writeItemNotes(bp *config.Factory, dir string, it *Item) error
 		fmt.Fprintf(&b, "\n%s\n", it.Description)
 	}
 	if it.Feedback != "" && it.Active() {
-		fmt.Fprintf(&b, "\n> [!note] Rework feedback\n> %s\n", strings.ReplaceAll(truncate(it.Feedback, 2000), "\n", "\n> "))
+		fmt.Fprintf(&b, "\n> [!note] Rework feedback\n> %s\n", strings.ReplaceAll(clip.Marked(it.Feedback, 2000), "\n", "\n> "))
 	}
 	b.WriteString("\n## Sequence\n\n")
 	for i, s := range it.History {

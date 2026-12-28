@@ -276,33 +276,56 @@ What relay keeps that most of these leave to the model: deterministic gates deci
 
 ## Project layout
 
+Grouped by what each part does. Every package starts with a comment saying what it is for, and big parts are split one file per job (the factory, for example: `foreman.go` runs the line, `dispatch.go` starts items, `routing.go` decides where a finished visit goes, `decisions.go` holds approvals).
+
 ```
-cmd/relay/              CLI: one file per command (run, resume, doctor, view, pr, mcp, eval, tune, ...)
-internal/pipeline/      the orchestrator: planner, workers, verifier, resilience, tracing
-internal/agent/         Agent interface; relay's harness (loop, tools, repair, context); CLI, Bedrock, OpenAI-compatible and Anthropic adapters
-internal/eval/          evaluation harness: mining, grading, solvers, chaos, statistics, report
+cmd/relay/              the CLI: one cmd_*.go file per command, helpers beside the command that uses them
+
+Running agents
+internal/agent/         the Agent contract; relay's harness (loop, tools, repair, context, sandbox, team tools);
+                        CLI, Bedrock, OpenAI-compatible and Anthropic adapters
+internal/pipeline/      a run: planner, parallel workers, verifier, resilience, tracing, team, proof
 internal/workspace/     git worktrees and the integration branch
-internal/gates/         build/test/lint runner
-internal/config/        relay.json schema, validation, agent construction
-internal/telemetry/     OpenTelemetry setup and attribute names
-internal/agentspec/     Oracle Agent Spec export
-internal/ledger/        per-call cost and outcome ledger
-internal/doctor/        preflight checks behind `relay doctor`
-internal/view/          trace + ledger + report into the HTML run timeline
-internal/workflows/     ready-made stations and CI files for a repository
+internal/gates/         the build, test and lint commands that decide pass or fail
+internal/proof/         the proof command and the evidence it leaves
+internal/team/          the channel agents working at the same time share: messages, claims, names, advisors
+
+The software factory
+internal/factory/       work items through stations: the foreman, dispatch, routing, decisions, splits,
+                        schedules, lessons, the gardener, the daily budget, the vault, playbooks, stats
 internal/forge/         GitHub and GitLab: issues in, pull and merge requests out
+internal/workflows/     ready-made stations and CI files for a repository
 internal/skills/        the bundled skill packs and the skill library
-internal/tune/          routing advice from solo baselines
-internal/redact/        masks secret values before anything is written or sent
-internal/factory/       the software factory: work items, stations, panels, lessons, the vault, foreman, playbooks, stats
-internal/models/        hardware detection, the open-weight model catalog, vLLM and Ollama setup
-internal/server/        the control panel: JSON API, explorer and graphs, and the embedded web UI (ui/)
-internal/panel/         opening a repository's line and serving the panel, for relay serve and the desktop app
+
+The panel and the desktop app
+internal/server/        the panel's JSON API, one file per area, and its web UI in ui/ (core.js plus one file per page)
+internal/panel/         opens a repository's line and serves the panel, for relay serve and the desktop app
 internal/notes/         reads Markdown the way Obsidian does: properties, tags, wikilinks, link resolution
-docs/                   learn/ (start here), DESIGN.md, HARNESS.md, FACTORY.md, SIMULATION.md, MODELS.md, EVALUATION.md, RESILIENCE.md, FINDINGS.md
 desktop/                the native desktop app (Wails): its own Go module around internal/panel
-examples/               keyless demos (script-agents, eval-demo, factory-demo, fakemodel), the multi-agent simulation (sim), configs, a GitHub Actions workflow
-scripts/                benchmark.sh, recorded-run.sh, validate_agentspec.py, check_docs.py
+
+Configuration and safety
+internal/config/        relay.json: the schema, validation and building agents from it
+internal/trust/         asks before running a relay.json you have not trusted
+internal/redact/        masks secret values before anything is written or sent
+internal/doctor/        the checks behind relay doctor
+internal/models/        hardware detection, the open-weight model catalog, vLLM and Ollama setup
+
+Measuring
+internal/eval/          the evaluation harness: mining, grading, solvers, chaos, statistics, report
+internal/ledger/        what each agent call cost and how it ended
+internal/tune/          routing advice from solo baselines
+internal/view/          a run as one HTML timeline
+internal/telemetry/     OpenTelemetry setup and attribute names
+internal/agentspec/     the Oracle Agent Spec export
+
+Shared
+internal/clip/          shortens text for logs and prompts without splitting a character
+
+docs/                   learn/ (start here), DESIGN.md, TEAM.md, HARNESS.md, FACTORY.md, COST.md, SIMULATION.md,
+                        MODELS.md, EVALUATION.md, RESILIENCE.md, FINDINGS.md
+examples/               keyless demos (script-agents, eval-demo, factory-demo, fakemodel), the multi-agent simulation (sim),
+                        the real-world pack, configs, a GitHub Actions workflow, the offline verification prototype
+scripts/                benchmark.sh, recorded-run.sh, the pentest, the docs, license-header and notices checks
 ```
 
 `internal/pipeline/doc.go` and `internal/eval/doc.go` map each file to its stage.

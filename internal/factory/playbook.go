@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/chasehammett/relay/internal/clip"
 	"github.com/chasehammett/relay/internal/skills"
 )
 
@@ -66,7 +67,7 @@ func ResolvePlaybook(ref, stage, dir, repo string) Playbook {
 const maxSkill = 24000
 
 func fromSkill(s skills.Skill) Playbook {
-	text := truncate(s.Text(), maxSkill)
+	text := clip.Marked(s.Text(), maxSkill)
 	if s.NeedsTools {
 		text += "\n\nThis skill mentions its pack's own command-line tools. They are not available here: follow the method and skip those commands."
 	}
@@ -79,7 +80,7 @@ func extraSkills(refs []string, dir, repo string) string {
 	for _, r := range refs {
 		pb := ResolvePlaybook(r, "", dir, repo)
 		if pb.Source != "built-in:generic" {
-			b.WriteString("\n\n## Skill: " + r + "\n\n" + truncate(pb.Text, maxSkill/2))
+			b.WriteString("\n\n## Skill: " + r + "\n\n" + clip.Marked(pb.Text, maxSkill/2))
 		}
 	}
 	return b.String()

@@ -1,0 +1,85 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
+// The Models page: agents, presets and what this machine can run.
+"use strict";
+
+// ---------- models ----------
+function viewModels() {
+  const st = S.state;
+  bar("Models", "Agents, harnesses, roles, and open-weight models for this machine.", h("button", { onclick: () => editAgent() }, "+ Add agent"));
+  const roleSel = (key) => h("select", { onchange: (e) => { const r = { ...st.roles, [key]: e.target.value || undefined }; act(() => api("PUT", "/api/config/roles", r), "Roles saved"); } },
+    key === "escalation" ? h("option", { value: "" }, "none") : null, st.agents.map((a) => h("option", { value: a.name, selected: st.roles[key] === a.name }, a.name)));
+  const used = {};
+  for (const x of st.factory.stages) for (const a of [x.agent, ...(x.cascade || [])].filter(Boolean)) (used[a] = used[a] || []).push(x.name);
+  for (const [k, v] of Object.entries(st.roles)) if (v) (used[v] = used[v] || []).push("role:" + k);
+  const left = h("div", {},
+    h("div", { class: "panel section" }, h("div", { class: "lead" }, h("h2", {}, "Agents")),
+      h("table", { class: "t" }, h("thead", {}, h("tr", {}, h("th", {}, "Agent"), h("th", {}, "Model"), h("th", {}, "Harness"), h("th", {}, "Slots"), h("th", {}))),
+        h("tbody", {}, st.agents.map((a) => h("tr", {},
+          h("td", {}, h("strong", {}, a.name), h("div", { class: "hint" }, (used[a.name] || ["unused"]).join(", "))),
+          h("td", {}, a.type === "cli" ? h("code", {}, trunc((a.command || []).join(" "), 48)) : [h("code", {}, a.model_id), h("div", { class: "hint" }, a.base_url || a.type)]),
+          h("td", {}, h("span", { class: "tag k-" + (a.type === "cli" ? "human" : a.harness && a.harness !== "relay" ? "gate" : "relay") }, a.type === "cli" ? "cli" : a.harness || "relay"),
+            a.context_tokens ? h("div", { class: "hint" }, (a.context_tokens / 1024).toFixed(0) + "K context") : null),
+          h("td", {}, a.max_concurrency || "∞"),
+          h("td", {}, h("button", { class: "small", onclick: () => editAgent(a) }, "Edit"))))))),
+    h("div", { class: "panel section" }, h("h2", { style: "margin-bottom: 12px" }, "Roles inside a relay build"),
+      h("div", { class: "grid" }, ["planner", "worker", "escalation", "verifier"].map((k) => h("div", {}, h("label", {}, k), roleSel(k)))),
+      h("p", { class: "hint" }, "A relay station uses these; its own Worker setting overrides the worker role.")));
+  const right = h("div", { class: "panel section" }, h("h2", {}, "Run on your own hardware"), h("p", { class: "muted" }, "relay picks open-weight models that fit this machine and writes the serving files. It never starts servers for you."));
+  if (!S.hw) add(right, h("button", { class: "primary", onclick: loadHW }, "Check this machine"));
+  else {
+    const hw = S.hw;
+    add(right, h("p", {}, hw.description),
+      (hw.hardware.gpus || []).map((g) => h("div", { class: "gpu" }, h("div", {}, g.name, h("div", { class: "bar warm" }, h("i", { style: `width:${Math.min(100, g.mem_gib / 80 * 100)}%` }))), h("code", {}, g.mem_gib + " GiB"))),
+      hw.plan_error ? h("p", { class: "err" }, hw.plan_error) : null);
+    if (hw.plan) {
+      const p = hw.plan;
+      add(right, h("h3", {}, p.backend === "vllm" ? "vLLM: batched, prefix-cached" : "Ollama"),
+        h("table", { class: "t" }, h("tbody", {}, p.servers.map((x) => h("tr", {}, h("td", {}, h("strong", {}, x.agent)), h("td", {}, x.model.name, h("div", { class: "hint" }, x.model.notes)),
+          h("td", {}, h("code", {}, x.base_url), h("div", { class: "hint" }, `${x.slots} slots · ${(x.context / 1024).toFixed(0)}K context`)))))),
+        (p.notes || []).map((n) => h("p", { class: "hint" }, n)),
+        h("p", {}, h("button", { class: "primary", onclick: () => act(async () => { const r = await api("POST", "/api/setup", {}); S.hw.wrote = r.wrote; }, "Agents added; start the servers with the commands below") }, "Add these agents and write the files")),
+        hw.wrote ? h("p", { class: "hint" }, "Wrote " + hw.wrote.join(", ")) : null,
+        h("h3", {}, "Then start serving"), p.commands.map((c) => h("pre", { class: "cmd" }, c)));
+    }
+    add(right, h("details", { class: "fold" }, h("summary", {}, `All ${hw.catalog.length} models in the catalog`), h("table", { class: "t" }, h("thead", {}, h("tr", {}, h("th", {}, "Model"), h("th", {}, "Ollama"), h("th", {}, "vLLM"))),
+      h("tbody", {}, hw.catalog.map((m) => h("tr", {}, h("td", {}, m.name, h("div", { class: "hint" }, m.license)),
+        h("td", {}, m.ollama_tag ? `${m.ollama_tag} · ${m.ollama_mem_gib} GB` : "–"), h("td", {}, m.vllm_repo ? `${m.vllm_mem_gib} GB VRAM` : "–")))))));
+  }
+  return h("div", { class: "two" }, left, right);
+}
+async function loadHW() { try { S.hw = await api("GET", "/api/hardware"); paint(); } catch (e) { toast(e.message, true); } }
+
+function editAgent(a) {
+  const isNew = !a;
+  a = a ? JSON.parse(JSON.stringify(a)) : { name: "", type: "openai", base_url: "http://localhost:11434/v1", model_id: "", max_concurrency: 4 };
+  const f = {};
+  const inp = (k, ph, num) => (f[k] = h("input", { value: a[k] ?? "", placeholder: ph, type: num ? "number" : "text" }));
+  const type = h("select", {}, ["openai", "cli", "bedrock"].map((t) => h("option", { value: t, selected: a.type === t }, t)));
+  f.harness = h("select", {}, ["relay", "claude-code", "codex"].map((x) => h("option", { value: x, selected: (a.harness || "relay") === x }, x)));
+  f.command = h("input", { value: (a.command || []).join(" "), placeholder: "claude -p" });
+  const body = [
+    h("div", { class: "row grid" }, h("div", {}, h("label", {}, "Name"), inp("name", "local-big")), h("div", {}, h("label", {}, "Type"), type)),
+    h("div", { class: "row grid" }, h("div", {}, h("label", {}, "Model id"), inp("model_id", "qwen3-coder:30b")), h("div", {}, h("label", {}, "Max concurrent calls"), inp("max_concurrency", "4", true))),
+    h("div", { class: "row" }, h("label", {}, "Base URL (openai type)"), inp("base_url", "http://localhost:8000/v1")),
+    h("div", { class: "row grid" }, h("div", {}, h("label", {}, "Harness (openai type)"), f.harness), h("div", {}, h("label", {}, "Context window (tokens)"), inp("context_tokens", "32768", true))),
+    h("div", { class: "row" }, h("label", {}, "API key environment variable (never the key itself)"), inp("api_key_env", "OPENROUTER_API_KEY")),
+    h("div", { class: "row" }, h("label", {}, "Command (cli type, space separated)"), f.command),
+  ];
+  if (!isNew) f.name.setAttribute("disabled", "");
+  const del = isNew ? null : h("button", { class: "danger", onclick: () => { $("#modal").hidden = true; act(() => api("DELETE", "/api/config/agents/" + encodeURIComponent(a.name)), "Agent removed"); } }, "Remove agent");
+  modal(isNew ? "Add agent" : "Edit " + a.name, [...body, del], "Save", async () => {
+    const spec = { ...a }; delete spec.name;
+    spec.type = type.value;
+    for (const k of ["model_id", "base_url", "api_key_env"]) { const v = f[k].value.trim(); if (v) spec[k] = v; else delete spec[k]; }
+    const mc = Number(f.max_concurrency.value); if (mc > 0) spec.max_concurrency = mc; else delete spec.max_concurrency;
+    const ct = Number(f.context_tokens.value); if (ct > 0) spec.context_tokens = ct; else delete spec.context_tokens;
+    if (f.harness.value !== "relay") spec.harness = f.harness.value; else delete spec.harness;
+    const cmd = f.command.value.trim(); if (spec.type === "cli") spec.command = cmd.split(/\s+/); else delete spec.command;
+    if (spec.type !== "openai") { delete spec.base_url; delete spec.api_key_env; delete spec.harness; }
+    const name = isNew ? f.name.value.trim() : a.name;
+    if (!name) throw new Error("A name is required");
+    await api("PUT", "/api/config/agents/" + encodeURIComponent(name), spec); toast("Agent saved"); refresh();
+  });
+}

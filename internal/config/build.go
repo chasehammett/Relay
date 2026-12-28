@@ -8,7 +8,9 @@ package config
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -254,7 +256,7 @@ func (b *roleBuilder) byKey(m map[string]string) map[string]agent.Agent {
 		return nil
 	}
 	out := map[string]agent.Agent{}
-	for _, k := range sortedKeys(m) {
+	for _, k := range slices.Sorted(maps.Keys(m)) {
 		if a := b.get(m[k]); a != nil {
 			out[k] = a
 		}

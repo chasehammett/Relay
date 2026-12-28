@@ -14,10 +14,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
 
+	"github.com/chasehammett/relay/internal/clip"
 	"github.com/chasehammett/relay/internal/team"
 )
 
@@ -67,7 +69,7 @@ func (f *Foreman) Patterns(min int) []Pattern {
 			}
 			c.items[l.Item] = true
 			c.st[l.From+" -> "+l.To] = true
-			if len(c.p.Samples) < 5 && !contains(c.p.Samples, pt) {
+			if len(c.p.Samples) < 5 && !slices.Contains(c.p.Samples, pt) {
 				c.p.Samples = append(c.p.Samples, pt)
 			}
 		}
@@ -101,7 +103,7 @@ func (f *Foreman) Garden(min int) ([]Pattern, error) {
 		if p.Gardened != "" {
 			continue
 		}
-		it, err := f.Add("Make this mistake impossible: "+clip(p.Example, 70), gardenBrief(p))
+		it, err := f.Add("Make this mistake impossible: "+clip.Text(p.Example, 70), gardenBrief(p))
 		if err != nil {
 			return added, err
 		}
@@ -118,7 +120,7 @@ func (f *Foreman) Garden(min int) ([]Pattern, error) {
 			_ = b.Post(team.Message{From: who, Kind: team.KindRule,
 				Text: fmt.Sprintf("%d items were sent back for: %s. Queued %s to turn it into a check.", len(p.Items), p.Example, it.ID)})
 		}
-		f.logf("gardener: %d items were sent back for %q; queued %s", len(p.Items), clip(p.Example, 60), it.ID)
+		f.logf("gardener: %d items were sent back for %q; queued %s", len(p.Items), clip.Text(p.Example, 60), it.ID)
 		added = append(added, p)
 	}
 	return added, nil
@@ -238,13 +240,4 @@ func sortedSet(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func contains(s []string, x string) bool {
-	for _, v := range s {
-		if v == x {
-			return true
-		}
-	}
-	return false
 }

@@ -1,7 +1,7 @@
 // Copyright 2026 Chase Hammett
 // SPDX-License-Identifier: Apache-2.0
 
-// The Repo page. Loaded before app.js; shares its helpers.
+// The Repo page. Builds on core.js.
 "use strict";
 
 Object.assign(X, {

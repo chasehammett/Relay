@@ -4,8 +4,8 @@
 // relay control panel: the Obsidian-style pages. Files (an explorer, tabs,
 // reading view with properties, outline, backlinks and a local graph),
 // Graph (a force-directed graph of the line, the vault or the repo's notes,
-// or its folders), the command palette, and the theme. Loaded before
-// app.js; nothing here runs until app.js calls it.
+// or its folders), the command palette, and the theme. Builds on core.js;
+// nothing here runs until app.js starts the panel.
 "use strict";
 
 const X = {

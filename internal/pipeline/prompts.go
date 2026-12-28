@@ -93,13 +93,6 @@ func firstLine(s string) string {
 	return head
 }
 
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + fmt.Sprintf("\n...[truncated %d bytes]", len(s)-n)
-}
-
 // diffForReview fits a diff into budget bytes without letting any one file
 // crowd out the rest. Review finding: the diff was cut at a fixed length from
 // the start, so a worker could pad it with a large generated file and push its
