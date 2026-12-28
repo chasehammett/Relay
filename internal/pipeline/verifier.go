@@ -10,8 +10,8 @@ import (
 	"github.com/chasehammett/relay/internal/redact"
 )
 
-func (p *Pipeline) verify(ctx context.Context, round int, goal string, plan Plan, outs []Outcome, gateReport, diff string) (Verdict, error) {
-	prompt := verifierPrompt(goal, plan, outs, gateReport, diffForReview(diff, 80000))
+func (p *Pipeline) verify(ctx context.Context, round int, goal string, plan Plan, outs []Outcome, gateReport, diff, evidence string) (Verdict, error) {
+	prompt := verifierPrompt(goal, plan, outs, gateReport, diffForReview(diff, 80000), p.teamLog(6000), evidence)
 	var lastErr error
 	for attempt := 1; attempt <= 2; attempt++ {
 		res, err := p.call(ctx, p.Verifier, "verifier", fmt.Sprintf("round%d", round), attempt, prompt, p.Repo.IntegDir)

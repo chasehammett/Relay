@@ -224,6 +224,12 @@ None of these were caught by the original unit tests. The first two were caught 
 | `max_tasks` | 30 | largest plan accepted; a bigger one goes back to the planner |
 | `max_fix_tasks` | 10 | fix tasks per verifier round; further issues fold into the last |
 | `resilience.fallbacks` | none | `{"agent": "fallback-agent"}`; chains are followed and cycles rejected |
+| `team.enabled` | false | put the agents of a run (and every station on the factory floor) on a shared team channel; see [TEAM.md](TEAM.md) |
+| `team.advisors` | none | agents any teammate can ask and wait for: read-only, on the run's budget |
+| `team.max_asks` | 3 | questions each teammate may put to advisors per task |
+| `proof.run`, `proof.required`, `proof.timeout_minutes`, `proof.env` | none, false, 15, none | the command that shows the merged change works, run after the gates with `RELAY_PROOF_DIR` set; required: no evidence, no pass |
+| `factory.stages[].proof` | false | a gate station that must leave evidence in `RELAY_PROOF_DIR`; the item keeps it and the panel shows it |
+| `factory.garden.min_repeats` | 3 | the gardener queues an item to turn a mistake into a check once it has sent back this many different items; needs `factory.lessons` |
 
 ### 19. Correctness after the independent review
 
@@ -302,11 +308,30 @@ Three costs were invisible before this release. First, a station's prompt had fi
 - **relay asks for caching where it must and reads it where it is automatic.** Anthropic needs `cache_control` markers, so relay sets three: after the tools, and on the two newest user messages, so each turn reads the previous turn from the cache. OpenAI-compatible servers cache on their own; relay reads what they report.
 - **The window is tracked on the whole prompt.** Anthropic's `input_tokens` leaves out the cached part. Counting only that would have made compaction start far too late, so `InTokens` is the whole prompt and the cached parts are kept separately, for pricing only. (`TestAnthropicPromptCache`, `TestOpenAICachedTokensArePriced`)
 
+### 28. Agents that work at once must talk while they work
+
+Every agent in relay already worked at the same time, but each alone: a task's worker saw its own prompt and nothing else until the merge, where two workers that touched one file found out by conflicting. Dev teams solve this with a chat and a board, not a stricter plan. So the agents of a run share one:
+- **An append-only file, not a service.** The channel is a JSON-lines file in the run's directory, so it survives a crash, `relay resume` picks it up, and a CLI agent in another process joins with `relay team` from its shell. IDs are line numbers, assigned on read; writers only append, each message in one write, so writers never fight over an ID. (`TestConcurrentWritersNeverTearALine`)
+- **Delivery rides on the tool loop.** New messages for an agent are appended to its next tool result. No extra turn, and nothing for the model to remember to check. (`TestHarnessTeamTools`)
+- **Claims, not locks.** Editing a file claims it; a teammate about to edit a claimed file is told who holds it and asked to agree the change, not stopped. A lock that a crashed agent never releases would stall the run; a claim is released when its holder finishes, whatever the outcome. A teammate who starts after a claim gets the current claims in its prompt, since its cursor starts past them. (`TestClaimsAreHeldUntilDone`, `TestLateTeammateSeesEarlierClaims`)
+- **Advisors are asked, not consulted on every turn.** A question to an advisor is a read-only call on the run's budget, capped per task. Cheap workers get a frontier model's judgment where they are stuck, not on everything.
+- **What agents say is data.** The channel reaches other models' prompts, so it is labeled as written by agents, the verifier is told to judge it rather than obey it, and the panel's own posts are the only ones signed "human".
+
+The simulation shows the difference: the same plan, the same scripted developers, with the channel on and off. On, the builder that needs the shared file asks its owner to add its entry and nothing conflicts; off, both edit it and the merge conflicts. (`team-channel`, `team-off-control`)
+
+### 29. No proof, no merge
+
+Gates prove the code builds and its tests pass, which says little about whether the app works when someone uses it. A `proof` command runs after the gates in the merged checkout with `RELAY_PROOF_DIR` pointing at an empty directory, and does what a person would: start the app, click through it, take screenshots, save logs. Proof is the command exiting 0 and leaving at least one file. The verifier is shown the evidence, a required proof that is missing fails the round with a fix task, and the panel shows a proof station's screenshots on the item. Evidence files are served through `os.Root`, so neither `..` nor a link reaches outside the visit's folder, and only as images, video or plain text. (`TestRequiredProof`, `TestProofStation`, `TestProofFilesStayInTheirFolder`)
+
+A **gardener** closes the other loop. Lessons record what reviewers send back; the gardener groups them into mistakes (same keywords after folding word endings), and once one has sent back enough different items, queues an item to make it impossible to repeat: a lint rule, a test or a gate, not another comment. Each mistake is gardened once. (`TestGardenerGroupsRepeatedMistakes`, `TestGardenerRunsOnTheLine`)
+
 ## Known limitations
 
 - The factory has one operator token and one process per line; see [FACTORY.md](FACTORY.md#known-limitations).
 - A story that waits on several others starts from the branch of the last one to finish, not from a merge of all of them.
 - `pre_tool_hook` applies to relay's own harness. CLI agents use their own hooks. Read-only calls reach a CLI agent only through `read_only_args`, which `relay init` and the generated Claude Code and Codex harnesses set; a CLI agent without it gets the instruction only.
+- The team channel trusts its members' names: a CLI agent can set `RELAY_TEAM_MEMBER` to post as another teammate. It is a coordination channel among the run's own agents, not an authenticated one.
+- Advisor answers a CLI agent gets through `relay team ask` are charged to the ledger when the run ends, not checked against `budget_usd` while it runs.
 - `{packages}` scoping understands Go. Other languages can use `{files}`, or keep gates at full scope.
 - relay has not been benchmarked against a single agent with real models. `scripts/benchmark.sh` does that.
 - CLI agents other than Claude Code report no cost, so they count as $0 against `budget_usd`. The budget can overshoot by one model turn per call in flight.

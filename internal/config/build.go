@@ -126,6 +126,8 @@ type RoleAgents struct {
 	// at least Worker. Routes maps a planner difficulty to a worker.
 	Pool   []agent.Agent
 	Routes map[string]agent.Agent
+	// Advisors are the team's advisors by name (team.advisors).
+	Advisors map[string]agent.Agent
 }
 
 // BuildRoles constructs each named agent once and assigns it to its roles.
@@ -187,6 +189,10 @@ func (b *roleBuilder) roles() (RoleAgents, error) {
 		Pool:       b.list(c.Routing.Pool),
 		Routes:     b.byKey(c.Routing.ByDifficulty),
 		Fallbacks:  b.byKey(c.Resilience.Fallbacks),
+		Advisors:   map[string]agent.Agent{},
+	}
+	for _, name := range c.Team.Advisors {
+		r.Advisors[name] = b.get(name)
 	}
 	if len(r.Pool) == 0 {
 		r.Pool = []agent.Agent{r.Worker}

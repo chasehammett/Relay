@@ -47,6 +47,10 @@ type Request struct {
 	// read). Planners, verifiers and relay agent -plan use it, so a call
 	// meant to judge or plan cannot change the code. CLI agents ignore it.
 	ReadOnly bool
+	// Team, if set, seats the agent on the channel it shares with the
+	// other agents working at the same time (see team.go). CLI agents get
+	// its Env, so they can use `relay team` from their shell.
+	Team Team
 }
 
 // Timed limits every call to an agent to D. A call that hits the limit fails

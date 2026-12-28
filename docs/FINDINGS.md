@@ -239,3 +239,8 @@ In all, `scripts/pentest` makes 221 attacks; all were refused, after the fix abo
 
 - `run_command` and CLI agents run as the user. They are not a sandbox; use a container for repositories you do not trust.
 - The loopback panel without a token trusts every process on the machine, as any local service does. Use `-token` on a shared machine.
+
+### December 28: the team channel and proof files
+
+v0.5.0 added two panel routes: the team channel (`GET` and `POST /api/team`) and evidence files (`GET /api/items/{id}/proof/...`). The attack scripts now cover them. They try a cross-site post to the agents' channel, unauthenticated reads and writes, and proof paths through `..`, encoded `..`, absolute paths and a planted link to `/etc/passwd`. That brings the run to 244 attacks, with 0 findings. Evidence files are opened through `os.Root` and served only as images, video or plain text, with `nosniff` and a sandboxing CSP, so an HTML file an agent wrote cannot run as a page (`TestProofFilesStayInTheirFolder`).
+

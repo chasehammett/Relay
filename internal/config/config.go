@@ -128,8 +128,38 @@ type Config struct {
 	MaxFixTasks int        `json:"max_fix_tasks,omitempty"`
 	Resilience  Resilience `json:"resilience,omitempty"`
 	Routing     Routing    `json:"routing,omitempty"`
+	// Team puts the agents of a run on a shared channel, so they work like a
+	// dev team: they post updates, claim the files they change, and ask
+	// advisors when stuck. Off unless enabled.
+	Team Team `json:"team,omitempty"`
+	// Proof is the command that shows the merged change works, run after the
+	// gates pass and shown to the verifier. See ProofSpec.
+	Proof *ProofSpec `json:"proof,omitempty"`
 	// Factory, if set, is the blueprint relay serve and relay factory run.
 	Factory *Factory `json:"factory,omitempty"`
+}
+
+// ProofSpec is how a run proves its change works, the way a person would:
+// start the app, click through it, record what happened. Run executes in the
+// merged checkout with RELAY_PROOF_DIR set to an empty directory for the
+// evidence. With Required, a run passes only when Run exits 0 and leaves at
+// least one file there.
+type ProofSpec struct {
+	Run            string   `json:"run"`
+	Required       bool     `json:"required,omitempty"`
+	TimeoutMinutes int      `json:"timeout_minutes,omitempty"`
+	Env            []string `json:"env,omitempty"`
+}
+
+// Team configures the channel agents share while they work at once.
+type Team struct {
+	Enabled bool `json:"enabled,omitempty"`
+	// Advisors are agents any teammate can ask a question and wait for the
+	// answer, e.g. a frontier model the cheap workers consult when stuck.
+	// They answer read-only, through the run's budget.
+	Advisors []string `json:"advisors,omitempty"`
+	// MaxAsks caps each teammate's questions to advisors per task (default 3).
+	MaxAsks int `json:"max_asks,omitempty"`
 }
 
 // Routing decides which worker gets each task and each attempt.

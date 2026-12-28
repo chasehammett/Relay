@@ -82,6 +82,9 @@ func (c *CLI) Run(ctx context.Context, req Request) (Result, error) {
 	// still hold open, so Ctrl-C returns promptly.
 	cmd.WaitDelay = 2 * time.Second
 	cmd.Env = append(os.Environ(), c.Env...)
+	if req.Team != nil {
+		cmd.Env = append(cmd.Env, req.Team.Env()...)
+	}
 	if c.Stdin {
 		cmd.Stdin = strings.NewReader(req.Prompt)
 	}

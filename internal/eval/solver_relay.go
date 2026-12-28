@@ -120,7 +120,7 @@ func (s *RelaySolver) Solve(ctx context.Context, in *Instance, dir string, seed 
 	// so a failed close loses nothing.
 	defer func() { _ = led.Close() }()
 	p := &pipeline.Pipeline{Cfg: s.Cfg, Planner: roles.Planner, Worker: roles.Worker,
-		Escalation: roles.Escalation, Verifier: roles.Verifier, Fallbacks: roles.Fallbacks, Repo: repo, Ledger: led}
+		Escalation: roles.Escalation, Verifier: roles.Verifier, Fallbacks: roles.Fallbacks, Advisors: roles.Advisors, Repo: repo, Ledger: led}
 	p.Pool, p.Routes = narrowRouting(roles, s.Cfg)
 	rep, runErr := p.Run(ctx, in.ProblemStatement)
 	a := Attempt{CostUSD: led.Total(), Duration: time.Since(start), Err: runErr}

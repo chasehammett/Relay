@@ -13,9 +13,15 @@ import (
 // names in extraEnv. Whatever it started is stopped when it ends or ctx
 // does, so a server left in the background cannot hold up the line.
 func Shell(ctx context.Context, dir, command string, extraEnv []string) ([]byte, error) {
+	return ShellWith(ctx, dir, command, extraEnv, nil)
+}
+
+// ShellWith is Shell that also sets the KEY=VALUE pairs in set, such as the
+// directory a proof command writes its evidence to.
+func ShellWith(ctx context.Context, dir, command string, extraEnv, set []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", command)
 	cmd.Dir = dir
-	cmd.Env = ShellEnvironment(os.Environ(), extraEnv)
+	cmd.Env = append(ShellEnvironment(os.Environ(), extraEnv), set...)
 	ownProcessGroup(cmd)
 	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.CombinedOutput()

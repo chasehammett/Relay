@@ -12,6 +12,7 @@ import (
 
 	"github.com/chasehammett/relay/internal/agent"
 	"github.com/chasehammett/relay/internal/config"
+	"github.com/chasehammett/relay/internal/team"
 	"github.com/chasehammett/relay/internal/workspace"
 )
 
@@ -49,6 +50,10 @@ type Foreman struct {
 	cancel  map[string]context.CancelFunc
 	wg      sync.WaitGroup
 	wake    chan struct{}
+
+	teamOnce sync.Once
+	board    *team.Board // the floor's team channel (team.go)
+	gardenMu sync.Mutex  // one gardener at a time (garden.go)
 }
 
 // NewForeman creates a foreman for repo using cfg's blueprint. build makes
@@ -410,6 +415,7 @@ func (f *Foreman) finish(id string, st config.Stage, visit int, o outcome) {
 	if err != nil {
 		return
 	}
+	f.gardenAfter(lesson)
 	f.vaultItem(it)
 	f.logf("%s: %s %s -> %s %s", id, st.Name, o.result, it.Stage, it.Status)
 }
@@ -432,6 +438,9 @@ func record(x *Item, st config.Stage, o outcome, art string) {
 	}
 	if o.branch != "" {
 		x.Branch = o.branch
+	}
+	if o.proof != nil {
+		x.Proof = append(x.Proof, *o.proof)
 	}
 }
 

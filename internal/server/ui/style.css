@@ -244,6 +244,20 @@ main:has(.linepage) { padding-bottom: 20px; }
 }
 @media (min-width: 1900px) { .feed li { display: block; padding: 6px 14px; } }
 .feed li:hover { background: var(--panel2); }
+.ftabs { display: flex; gap: 4px; }
+.ftabs button { background: none; border: 0; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 6px; cursor: pointer; }
+.ftabs button.on { color: var(--text); background: var(--panel2); }
+.ftabs .n { margin-left: 6px; font-size: 11px; color: var(--muted); font-weight: 500; }
+.feed.team li { cursor: default; }
+.feed.team li .w { display: flex; gap: 6px; align-items: baseline; }
+.feed.team li .w b { color: var(--text); font-weight: 600; }
+.feed.team li .tag { font-size: 10px; padding: 0 6px; }
+.feed.team li .files { color: var(--muted); }
+.feed.team li.k-blocker { border-left-color: var(--bad); }
+.feed.team li.k-question { border-left-color: var(--warn, #e0a040); }
+.feed.team li.k-plan, .feed.team li.k-proof { border-left-color: var(--ok); }
+.feed.team .say { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
+.feed.team .say input { flex: 1; min-width: 0; }
 .feed li .w { color: var(--muted); font-size: 11px; display: flex; gap: 6px; }
 .feed li .x { font-family: var(--mono); font-size: 11.5px; color: var(--ink); overflow-wrap: anywhere; }
 .feed li.err { border-left-color: var(--bad); } .feed li.err .x { color: var(--bad); }
@@ -573,3 +587,12 @@ canvas.graph { width: 100%; height: 100%; display: block; cursor: grab; touch-ac
 .grid.sched { padding: 10px 0; border-top: 1px solid var(--line); align-items: start; }
 .grid.sched .tools { margin-top: 26px; }
 .grid.sched:first-of-type { border-top: 0; }
+
+.proof section { margin-bottom: 18px; }
+.proof h4 { margin: 0 0 8px; font-size: 13px; }
+.proof .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.proof figure { margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel2); }
+.proof img { display: block; width: 100%; height: auto; }
+.proof figcaption { font-size: 11px; color: var(--muted); padding: 4px 8px; }
+.proof ul { list-style: none; padding: 0; margin: 8px 0 0; font-size: 12px; }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent, var(--text)); text-decoration: underline; cursor: pointer; font: inherit; }

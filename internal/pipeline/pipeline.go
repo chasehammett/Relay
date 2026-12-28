@@ -15,7 +15,9 @@ import (
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/gates"
 	"github.com/chasehammett/relay/internal/ledger"
+	"github.com/chasehammett/relay/internal/proof"
 	"github.com/chasehammett/relay/internal/redact"
+	"github.com/chasehammett/relay/internal/team"
 	"github.com/chasehammett/relay/internal/telemetry"
 	"github.com/chasehammett/relay/internal/workspace"
 	"go.opentelemetry.io/otel/attribute"
@@ -76,6 +78,11 @@ type Report struct {
 	CostUSD float64 `json:"metered_cost_usd"`
 	// Config is the config file the run used, so resume can find it.
 	Config string `json:"config,omitempty"`
+	// Team is what the team channel carried, when the team was on.
+	Team *TeamStats `json:"team,omitempty"`
+	// Proof is the last round's evidence that the change works, when the
+	// config has a proof command.
+	Proof *proof.Proof `json:"proof,omitempty"`
 }
 
 // ErrBudget stops the run once metered spend reaches the configured budget.
@@ -98,6 +105,12 @@ type Pipeline struct {
 	// Routes sends tasks of a given difficulty to a specific worker.
 	Pool   []agent.Agent
 	Routes map[string]agent.Agent
+	// Advisors answer teammates' questions when Cfg.Team is enabled.
+	Advisors map[string]agent.Agent
+	// TeamBoard, if set, is the channel to use instead of the run's own
+	// (the factory floor's); TeamPrefix then prefixes every member's name.
+	TeamBoard  *team.Board
+	TeamPrefix string
 	// OnCheckpoint, if set, is called with the report whenever it changes
 	// meaningfully: after planning, after each wave, and at the end.
 	OnCheckpoint func(*Report)
@@ -121,6 +134,8 @@ type Pipeline struct {
 	stateMu    sync.Mutex
 	taskState  map[string]string // "round/id" -> state
 	eventMu    sync.Mutex
+	board      *team.Board // the run's team channel; nil when the team is off
+	team       teamState
 }
 
 func (p *Pipeline) logf(format string, args ...any) {
@@ -141,10 +156,11 @@ func (p *Pipeline) callOnce(ctx context.Context, a agent.Agent, c callInfo) (age
 	}
 	id := p.spend.start()
 	defer p.spend.end(id)
-	req := agent.Request{Role: c.role, Task: c.task, Prompt: c.prompt, Dir: c.dir, Check: c.check,
+	req := agent.Request{Role: c.role, Task: c.task, Prompt: c.prompt, Dir: c.dir, Check: c.check, Team: c.member,
 		// Planning and judging never need to change the code, and a verifier
 		// that could edit the work it reviews could also pass it.
-		ReadOnly: c.role == "planner" || c.role == "verifier"}
+		// Advisors only answer questions about the code.
+		ReadOnly: c.role == "planner" || c.role == "verifier" || c.role == "advisor"}
 	if p.OnTrace != nil {
 		role, task := c.role, c.task
 		req.Trace = func(e agent.HarnessEvent) { p.OnTrace(role, task, e) }
@@ -252,6 +268,7 @@ func (p *Pipeline) Run(ctx context.Context, goal string) (*Report, error) {
 		p.logf("  %s  %s  deps=%v", t.ID, t.Title, t.DependsOn)
 	}
 	rep.Rounds, rep.RoundTasks = 1, plan.Tasks
+	p.postPlan(1, plan, plan.Tasks)
 	p.runTo(ctx, rep, RunRunning, fmt.Sprintf("round 1: %d tasks", len(plan.Tasks)))
 	p.checkpoint(rep)
 	err = p.rounds(ctx, rep)
@@ -266,7 +283,11 @@ func (p *Pipeline) startWorkflow(ctx context.Context, rep *Report) (context.Cont
 		telemetry.OperationName.String(telemetry.OpInvokeWorkflow),
 		telemetry.AgentName.String("relay"),
 		telemetry.RunID.String(p.Repo.RunID)))
+	if err := p.openTeam(); err != nil {
+		p.logf("%v; running without it", err)
+	}
 	return ctx, func() {
+		p.tallyTeam(rep)
 		rep.Resilience = p.resilience.snapshot()
 		rep.CostUSD = p.Ledger.Total()
 		p.checkpoint(rep)
@@ -312,6 +333,7 @@ func (p *Pipeline) rounds(ctx context.Context, rep *Report) error {
 			return nil
 		}
 		rep.Rounds, rep.RoundTasks = round+1, next
+		p.postPlan(round+1, rep.Plan, next)
 		p.runTo(ctx, rep, RunRunning, fmt.Sprintf("round %d: %d fix tasks", round+1, len(next)))
 		p.checkpoint(rep)
 	}
@@ -330,11 +352,19 @@ func (p *Pipeline) verifyRound(ctx context.Context, rep *Report) (bool, []Task, 
 	if err != nil {
 		return false, nil, err
 	}
+	evidence, missing := p.prove(vctx, rep, round, ok)
 	p.logf("round %d: verifying with %s", round, p.Verifier.Name())
-	verdict, err := p.verify(vctx, round, rep.Goal, rep.Plan, rep.Outcomes, redact.String(gates.Report(gres)), diff)
+	verdict, err := p.verify(vctx, round, rep.Goal, rep.Plan, rep.Outcomes, redact.String(gates.Report(gres)), diff, evidence)
 	vspan.SetAttributes(attribute.Bool("relay.verifier.pass", verdict.Pass), telemetry.GatePass.Bool(ok))
 	if err != nil {
 		return false, nil, err
+	}
+	if missing != "" {
+		// No proof, no merge: whatever the verifier says, the run has not
+		// shown that the change works.
+		verdict.Pass = false
+		verdict.Issues = append(verdict.Issues, Issue{Title: "Prove the change works",
+			Instructions: "The run's proof command `" + p.Cfg.Proof.Run + "` must succeed and leave evidence in $" + proof.EnvDir + ": " + missing})
 	}
 	rep.Verdict = verdict
 	unlanded := notLanded(outcomesInRound(rep.Outcomes, round))

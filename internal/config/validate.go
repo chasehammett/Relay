@@ -14,7 +14,7 @@ import (
 
 // Validate reports the first problem in the config, or nil.
 func (c *Config) Validate() error {
-	for _, check := range []func() error{c.validateAgents, c.validateRoles, c.validateRouting, c.validateFallbacks, c.validateGates, c.validateFactory} {
+	for _, check := range []func() error{c.validateAgents, c.validateRoles, c.validateRouting, c.validateTeam, c.validateFallbacks, c.validateGates, c.validateFactory} {
 		if err := check(); err != nil {
 			return err
 		}
@@ -79,6 +79,24 @@ func (c *Config) validateRoles() error {
 	}
 	if c.Roles.Escalation != "" {
 		return c.known("roles.escalation refers to", c.Roles.Escalation)
+	}
+	return nil
+}
+
+func (c *Config) validateTeam() error {
+	for _, name := range c.Team.Advisors {
+		if err := c.known("team.advisors:", name); err != nil {
+			return err
+		}
+	}
+	if c.Team.MaxAsks < 0 {
+		return fmt.Errorf("team.max_asks must not be negative")
+	}
+	if c.Proof != nil && strings.TrimSpace(c.Proof.Run) == "" {
+		return fmt.Errorf("proof.run is empty: give the command that shows the change works")
+	}
+	if len(c.Team.Advisors) > 0 && !c.Team.Enabled {
+		return fmt.Errorf("team.advisors is set but team.enabled is false; enable the team or remove the advisors")
 	}
 	return nil
 }

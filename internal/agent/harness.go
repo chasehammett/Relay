@@ -194,7 +194,7 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		}
 		msgs = append(msgs, hMsg{Role: "assistant", Text: t.Text, Calls: t.Calls})
 		if len(t.Calls) > 0 {
-			msgs = append(msgs, h.runCalls(ctx, req.Dir, t, tools, st, resultCap, emit)...)
+			msgs = append(msgs, h.runCalls(ctx, req, t, tools, st, resultCap, emit)...)
 			continue
 		}
 		if next, again := h.notDone(ctx, req, t, st, maxChecks, emit); again {
@@ -210,18 +210,21 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 // toolsFor is the tool list and opening prompt for a request: every tool,
 // or only those that read when the call is read-only.
 func (h harness) toolsFor(req Request) ([]toolSpec, string) {
-	tools := toolSpecs(h.toolsCfg.allowShell)
-	if !req.ReadOnly {
-		return tools, req.Prompt
+	tools, prompt := toolSpecs(h.toolsCfg.allowShell), req.Prompt
+	if req.ReadOnly {
+		tools, prompt = readOnly(tools), prompt+"\n\nThis call is read-only: you can list, search and read the code, but not change it."
 	}
-	return readOnly(tools), req.Prompt + "\n\nThis call is read-only: you can list, search and read the code, but not change it."
+	if req.Team != nil {
+		tools, prompt = append(tools, teamTools()...), prompt+teamPrompt(req.Team)
+	}
+	return tools, prompt
 }
 
 // runCalls runs a turn's tool calls and returns their result messages.
-func (h harness) runCalls(ctx context.Context, dir string, t hTurn, tools []toolSpec, st *HarnessStats, resultCap int, emit func(HarnessEvent)) []hMsg {
+func (h harness) runCalls(ctx context.Context, req Request, t hTurn, tools []toolSpec, st *HarnessStats, resultCap int, emit func(HarnessEvent)) []hMsg {
 	var out []hMsg
 	for _, c := range t.Calls {
-		text, isErr, repaired := h.call(ctx, dir, c, tools)
+		text, isErr, repaired := h.call(ctx, req, c, tools)
 		st.ToolCalls++
 		if repaired {
 			st.Repaired++
@@ -236,6 +239,12 @@ func (h harness) runCalls(ctx context.Context, dir string, t hTurn, tools []tool
 	}
 	if t.Truncated {
 		st.Truncated++
+	}
+	// Teammates' new messages ride on the last result, so the model sees
+	// them before its next step without an extra turn.
+	if news := teamUpdate(req.Team); news != "" && len(out) > 0 {
+		out[len(out)-1].Text += news
+		emit(HarnessEvent{Kind: "team", Detail: firstLineOf(strings.TrimSpace(news))})
 	}
 	return out
 }
@@ -273,7 +282,8 @@ const maxRequire = 2
 
 // call runs one tool call, repairing what it can. It returns the result
 // text, whether it is an error, and whether the call needed repair.
-func (h harness) call(ctx context.Context, dir string, c hCall, tools []toolSpec) (string, bool, bool) {
+func (h harness) call(ctx context.Context, req Request, c hCall, tools []toolSpec) (string, bool, bool) {
+	dir := req.Dir
 	name := canonicalTool(c.Name)
 	if !knownTool(name, tools) {
 		return fmt.Sprintf("error: there is no tool %q. The tools are: %s.", c.Name, toolNames(tools)), true, false
@@ -283,16 +293,26 @@ func (h harness) call(ctx context.Context, dir string, c hCall, tools []toolSpec
 		return fmt.Sprintf("error: the arguments for %s are not valid JSON (%v). Call it again with one JSON object: %s",
 			name, err, schemaHint(name, tools)), true, false
 	}
-	in = canonicalArgs(name, in)
+	if !teamToolNames[name] { // aliases are for file tools; "text" means content there, not here
+		in = canonicalArgs(name, in)
+	}
 	repaired = repaired || name != c.Name
 	if why := preToolHook(ctx, h.toolsCfg, dir, name, in); why != "" {
 		return "error: the pre_tool hook blocked this call: " + why, true, repaired
 	}
+	if teamToolNames[name] && req.Team != nil {
+		out, err := runTeamTool(ctx, req.Team, name, in)
+		if err != nil {
+			return "error: " + err.Error(), true, repaired
+		}
+		return out, false, repaired
+	}
+	note := teamClaim(req.Team, name, in)
 	out, err := execTool(ctx, dir, name, in, h.toolsCfg)
 	if err != nil {
-		return "error: " + err.Error(), true, repaired
+		return "error: " + err.Error() + note, true, repaired
 	}
-	return out, false, repaired
+	return out + note, false, repaired
 }
 
 // check runs the request's checks when the model says it is done and it

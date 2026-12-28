@@ -14,6 +14,7 @@ import (
 	"github.com/chasehammett/relay/internal/agent"
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/pipeline"
+	"github.com/chasehammett/relay/internal/proof"
 	"github.com/chasehammett/relay/internal/redact"
 	"github.com/chasehammett/relay/internal/workspace"
 )
@@ -30,6 +31,7 @@ type outcome struct {
 	tokens   int64
 	answer   string  // an agent station's answer, as the model gave it
 	stories  []story // a split station's new items, in the order to create them
+	proof    *Proof  // a proof station's evidence
 }
 
 // RelayJob is one relay stage visit: the full pipeline on the item's code.
@@ -183,9 +185,20 @@ func (f *Foreman) agentCallWith(ctx context.Context, it *Item, st config.Stage, 
 	}
 	pb.Text += extraSkills(st.Skills, cfg.Factory.PlaybooksDir, f.Repo)
 	prompt := stagePrompt(pb, st, it, ref, f.docs(it), diff, lessons, f.stationBudget(ag))
-	req := agent.Request{Role: "stage:" + st.Name, Task: it.ID, Prompt: prompt, Dir: dir, Require: require}
+	seat, section, askCost := f.stationSeat(it, st.Name, ag, dir)
+	req := agent.Request{Role: "stage:" + st.Name, Task: it.ID, Prompt: prompt + section, Dir: dir, Require: require}
+	if seat != nil {
+		req.Team = seat
+	}
 	res, ag, err := f.runWithFallback(ctx, ag, req, it.ID, st.Name)
-	o := outcome{agent: ag.Name(), cost: res.CostUSD, tokens: res.InputTokens + res.OutputTokens}
+	if seat != nil {
+		status := "finished"
+		if err != nil {
+			status = "errored"
+		}
+		_ = seat.Done(fmt.Sprintf("%s %s: %s", st.Name, status, it.Title), nil)
+	}
+	o := outcome{agent: ag.Name(), cost: res.CostUSD + askCost(), tokens: res.InputTokens + res.OutputTokens}
 	if res.Agent != "" {
 		o.agent = res.Agent
 	}
@@ -402,7 +415,14 @@ func (f *Foreman) runGateStage(ctx context.Context, it *Item, st config.Stage, v
 	defer cancel()
 	run := strings.NewReplacer("{branch}", shellQuote(it.Branch), "{base}", shellQuote(it.Base), "{item}", shellQuote(it.ID)).Replace(st.Run)
 	f.Store.Log(it.ID, Activity{Stage: st.Name, Source: "gate", Text: "$ " + run})
-	out, err := agent.Shell(cctx, dir, run, st.Env)
+	var set []string
+	proofDir := filepath.Join(f.Store.ItemDir(it.ID), "proof", fmt.Sprintf("%s-%d", st.Name, visit))
+	if st.Proof {
+		_ = os.RemoveAll(proofDir)
+		_ = os.MkdirAll(proofDir, 0o750)
+		set = []string{proof.EnvDir + "=" + proofDir}
+	}
+	out, err := agent.ShellWith(cctx, dir, run, st.Env, set)
 	text := redact.String(truncateTail(string(out), 20000))
 	o := outcome{artifact: fmt.Sprintf("$ %s\n\n%s\n", run, text)}
 	defer func() {
@@ -413,6 +433,9 @@ func (f *Foreman) runGateStage(ctx context.Context, it *Item, st config.Stage, v
 		o.result, o.summary = "pass", "exit 0"
 		if st.MinCoverage > 0 {
 			judgeCoverage(&o, text, st.MinCoverage)
+		}
+		if st.Proof {
+			f.judgeProof(&o, it, st, visit, proofDir)
 		}
 	case errors.Is(cctx.Err(), context.DeadlineExceeded):
 		o.result, o.summary = "fail", fmt.Sprintf("timed out after %v\n\n%s", timeout, truncateTail(text, 4000))

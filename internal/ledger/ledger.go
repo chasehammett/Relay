@@ -73,6 +73,13 @@ func (l *Ledger) Add(e Entry) {
 	}
 }
 
+// Entries returns a copy of every entry so far.
+func (l *Ledger) Entries() []Entry {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]Entry(nil), l.entries...)
+}
+
 func (l *Ledger) Total() float64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()

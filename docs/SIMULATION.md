@@ -1,6 +1,6 @@
 # Multi-agent simulation
 
-`examples/sim` runs the software factory through 23 scenarios with many agents at once, end to end, through the real `relay` binary. Each scenario:
+`examples/sim` runs the software factory through 25 scenarios with many agents at once, end to end, through the real `relay` binary. Each scenario:
 
 1. starts a fresh git repository holding a small Go module with a test
 2. writes a `relay.json` whose agents point at scripted model personas
@@ -48,7 +48,7 @@ When an item comes back for rework, a persona changes its file, as a model actin
 
 ## Results
 
-The latest run had all 23 scenarios passing every check. The last column comes from the driver's own checkout of each shipped branch, not from relay. In total, 60 branches were checked and 122 tests passed.
+The latest run had all 25 scenarios passing every check. The last column comes from the driver's own checkout of each shipped branch, not from relay. In total, 61 branches were checked and 124 tests passed.
 
 | scenario | items | time | requests | over Anthropic API | injected errors | `go test` on shipped branches | checks |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -75,6 +75,8 @@ The latest run had all 23 scenarios passing every check. The last column comes f
 | `compaction-openai` | done 1 | 1.6s | 9 | 0 | 0 | 2 tests passing | 3/3 |
 | `compaction-anthropic` | done 1 | 1.7s | 9 | 7 | 0 | 2 tests passing | 3/3 |
 | `epic-split` | done 8 (2 epics, 6 stories) | 5.0s | 46 | 0 | 0 | 14 tests passing | 6/6 |
+| `team-channel` | done 1 | 1.6s | 14 | 1 | 0 | 2 tests passing | 9/9 |
+| `team-off-control` | failed 1 | 1.8s | 10 | 0 | 0 | nothing shipped | 2/2 |
 
 Each passing branch runs two tests: the module's own, and the one the worker wrote. In `epic-split` an API story's branch also carries its core story's code and test, so it runs three.
 
@@ -103,6 +105,12 @@ What each scenario checks:
   - The epics are never built themselves; the six stories are, each through a real build and the Go tests.
   - No API story starts before its core story has shipped, by the items' own timestamps.
   - Each API story's branch holds its core story's file, so it was built on that code, and `go test` passes on it.
+- **team-channel**: two builders work at the same time with the team channel on, and both need `app/registry.go` (see [TEAM.md](TEAM.md)).
+  - Core edits the registry first, which claims it on the channel. The api builder sees the claim and does not edit the file.
+  - The api builder asks the advisor (Claude, over the Anthropic API) which key to use, then asks core on the channel to add its entry.
+  - Core adds it and writes a test. The registry lists core then api, no merge conflicts and no task is redone.
+  - The lead's plan and both builders' `done` messages are on the channel.
+- **team-off-control**: the same plan and developers with the channel off. Neither can see the other, both edit the registry, and the merge conflicts. No channel file is created.
 
 ## What the simulation found
 
@@ -121,6 +129,10 @@ The first run failed checks in 10 of 18 scenarios. Five of those failures were r
    - Now the reviewer is asked for the line in the same conversation (`Request.Require`, `TestRequireAsksAgainInTheSameCall`).
    - `late-verdict` ships in one visit.
 5. **Failure reasons were cut off.** Task failures were logged as `all attempts failed; last failure:` with nothing after the colon. The events and the panel showed only that line. A headline that ends in a colon now takes the next line with it (`TestFirstLineKeepsTheReason`).
+
+6. **A teammate who started late missed an earlier claim.** Found by `team-channel`, in about 1 run in 12, before release. A builder's prompt showed the channel's conversation but left out claims, and its read cursor started past everything in the prompt. When core claimed the registry a moment before the api builder started, api was never told: it waited for a claim that had already happened and hit its turn limit.
+   - Now every teammate's prompt lists the files others hold right now (`TestLateTeammateSeesEarlierClaims`).
+   - Both team scenarios then passed 15 runs in a row.
 
 ## Limits
 

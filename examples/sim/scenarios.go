@@ -66,7 +66,7 @@ func repaired(r *Run, name string) Check {
 
 func scenarios() []Scenario {
 	var out []Scenario
-	for _, group := range []func() []Scenario{testScenarios, providerScenarios, toolScenarios, flakyScenarios, fallbackScenarios, quorumScenarios, noVerdictScenarios, lateVerdictScenarios, andonScenarios, loadScenarios, compactionScenarios, splitScenarios} {
+	for _, group := range []func() []Scenario{testScenarios, providerScenarios, toolScenarios, flakyScenarios, fallbackScenarios, quorumScenarios, noVerdictScenarios, lateVerdictScenarios, andonScenarios, loadScenarios, compactionScenarios, splitScenarios, teamScenarios} {
 		out = append(out, group()...)
 	}
 	return out
@@ -578,4 +578,98 @@ func perEpicBuilds(r *Run) int {
 		}
 	}
 	return n
+}
+
+// teamScenarios: agents working at the same time coordinate like a dev team.
+func teamScenarios() []Scenario {
+	plan := `{"summary":"the api part and its registry entry","tasks":[
+		{"id":"core","title":"own the registry","instructions":"create app/registry.go listing the app's parts","acceptance":"registry lists core and api","difficulty":"easy"},
+		{"id":"api","title":"add the api part","instructions":"add app/api.go; the api must be listed in the registry too","acceptance":"api exists and is registered","difficulty":"easy"}]}`
+	var out []Scenario
+	out = append(out, Scenario{
+		Name: "team-channel",
+		Why: "two workers build at the same time and both need app/registry.go; core claims it, api sees the claim on the team channel, " +
+			"asks an advisor which key to use, and asks core to add its entry instead of editing the file, so nothing conflicts",
+		Personas: []*Persona{{Name: "lead", ToolStyle: "native", Plan: plan}, {Name: "dev", ToolStyle: "native", Team: true}, {Name: "senior", ToolStyle: "native"}},
+		Config: func(u string) map[string]any {
+			return obj{
+				"agents":     obj{"lead": oa(u, "lead"), "dev": oa(u, "dev"), "senior": an(u, "senior")},
+				"roles":      obj{"planner": "lead", "worker": "dev", "verifier": "lead"},
+				"gates":      goGates,
+				"parallel":   2,
+				"resilience": fast,
+				"team":       obj{"enabled": true, "advisors": []string{"senior"}, "max_asks": 2},
+				"factory": obj{"stages": []obj{
+					{"name": "build", "kind": "relay", "agent": "dev"},
+					{"name": "qa", "kind": "gate", "run": gate, "on_fail": "build"},
+				}},
+			}
+		},
+		Items: 1,
+		Checks: func(r *Run) []Check {
+			var reg string
+			if len(r.Items) == 1 {
+				reg, _ = sh(r.Repo, time.Minute, "git", "show", r.Items[0].Branch+":app/registry.go")
+			}
+			logs, _ := filepath.Glob(filepath.Join(r.Repo, ".relay", "runs", "*", "relay.log"))
+			var conflicts int
+			for _, l := range logs {
+				b, _ := os.ReadFile(l)
+				conflicts += strings.Count(string(b), "merge conflict")
+			}
+			board, _ := os.ReadFile(filepath.Join(r.Repo, ".relay", "factory", "team.jsonl"))
+			msgs := string(board)
+			return []Check{
+				allDone(r, 1),
+				expect("both workers ran at the same time", r.Personas["dev"].MaxInflight >= 2, "max in flight %d", r.Personas["dev"].MaxInflight),
+				expect("the registry lists core then api, written by core alone", strings.Contains(reg, `{"core", "api"}`), "%q", strings.TrimSpace(reg)),
+				expect("no merge conflicted, so no task was redone", conflicts == 0, "%d conflicts", conflicts),
+				expect("core's claim on the registry went out on the channel", strings.Contains(msgs, `"kind":"claim","files":["app/registry.go"]`), "%s", clip(msgs, 300)),
+				expect("api asked core over the channel instead of editing the file", strings.Contains(msgs, "please add api to app/registry.go") && strings.Count(msgs, `/api","kind":"claim","files":["app/registry.go"]`) == 0, ""),
+				expect("the advisor answered api's question once", r.Personas["senior"].Verdicts["advice"] == 1 && strings.Contains(msgs, `"kind":"answer"`), "advice %d", r.Personas["senior"].Verdicts["advice"]),
+				expect("the lead posted the plan and both workers posted done", strings.Contains(msgs, `/lead","kind":"plan"`) && strings.Count(msgs, `"kind":"done"`) >= 2, ""),
+			}
+		},
+	})
+	// The control: the same plan and the same developers with the channel off.
+	out = append(out, Scenario{
+		Name:     "team-off-control",
+		Why:      "the same two workers and plan with the team channel off: neither can see the other, both edit app/registry.go, and the merge conflicts",
+		Personas: []*Persona{{Name: "lead", ToolStyle: "native", Plan: plan}, {Name: "dev", ToolStyle: "native", Team: true}},
+		Config: func(u string) map[string]any {
+			return obj{
+				"agents":     obj{"lead": oa(u, "lead"), "dev": oa(u, "dev")},
+				"roles":      obj{"planner": "lead", "worker": "dev", "verifier": "lead"},
+				"gates":      goGates,
+				"parallel":   2,
+				"max_rounds": 1,
+				"resilience": fast,
+				"factory": obj{"stages": []obj{
+					{"name": "build", "kind": "relay", "agent": "dev", "max_rework": 0},
+				}},
+			}
+		},
+		Items: 1,
+		Checks: func(r *Run) []Check {
+			logs, _ := filepath.Glob(filepath.Join(r.Repo, ".relay", "runs", "*", "relay.log"))
+			var conflicts int
+			for _, l := range logs {
+				b, _ := os.ReadFile(l)
+				conflicts += strings.Count(string(b), "merge conflict")
+			}
+			_, err := os.Stat(filepath.Join(r.Repo, ".relay", "factory", "team.jsonl"))
+			return []Check{
+				expect("without the channel, both edited the registry and a merge conflicted", conflicts >= 1, "%d conflicts", conflicts),
+				expect("no team channel was opened", os.IsNotExist(err), "%v", err),
+			}
+		},
+	})
+	return out
+}
+
+func clip(s string, n int) string {
+	if len(s) > n {
+		return s[:n] + "..."
+	}
+	return s
 }

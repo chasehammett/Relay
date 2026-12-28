@@ -28,6 +28,9 @@ Run the pipeline:
   relay pr     [-C dir] [-base main] <run-id>             push the result and open a pull or merge request
   relay mcp    [-C dir] [-c relay.json]                   serve relay_plan, relay_run, relay_status over MCP (stdio)
 
+Agents working as a team (set "team": {"enabled": true}):
+  relay team read|post|claim|ask|log                   the channel a run's agents share; log -follow to watch
+
 One agent in your checkout:
   relay agent [-agent name] [-check cmd] [-shell] ["task"]  relay's harness on an open model (or any agent); no task: a prompt
               [-plan]                                      read-only: answer with a plan, change nothing
@@ -94,6 +97,7 @@ var commands = map[string]func(ctx context.Context, args []string) error{
 	"serve":   cmdServe,
 	"factory": cmdFactory,
 	"agent":   cmdAgent,
+	"team":    cmdTeam,
 	"desktop": cmdDesktop,
 }
 

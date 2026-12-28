@@ -28,9 +28,13 @@ func (f *Foreman) runRelay(ctx context.Context, job RelayJob) (RelayResult, erro
 	}
 	p := &pipeline.Pipeline{Cfg: cfg, ConfigPath: cfgPath, Planner: roles.Planner, Worker: roles.Worker,
 		Escalation: roles.Escalation, Verifier: roles.Verifier, Fallbacks: roles.Fallbacks,
-		Pool: roles.Pool, Routes: roles.Routes}
+		Pool: roles.Pool, Routes: roles.Routes, Advisors: roles.Advisors}
 	if job.Worker != nil {
 		p.Worker, p.Pool, p.Routes = job.Worker, []agent.Agent{job.Worker}, nil
+	}
+	// The run's agents join the floor channel, named after the item.
+	if b := f.floorBoard(); b != nil {
+		p.TeamBoard, p.TeamPrefix = b, job.Item.ID+"/"
 	}
 	repo, err := workspace.OpenAt(ctx, f.Repo, job.RunID, job.From)
 	if err != nil {

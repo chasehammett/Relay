@@ -78,6 +78,9 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/file", s.file)
 	api.HandleFunc("GET /api/graph", s.graph)
 	api.HandleFunc("GET /api/lessons", s.lessons)
+	api.HandleFunc("GET /api/team", s.teamFeed)
+	api.HandleFunc("POST /api/team", s.teamPost)
+	api.HandleFunc("GET /api/items/{id}/proof/{name}/{file...}", s.proofFile)
 	api.HandleFunc("GET /api/search", s.search)
 	api.HandleFunc("GET /api/tags", s.tags)
 	api.HandleFunc("GET /api/hardware", s.hardware)
@@ -96,7 +99,7 @@ func (s *Server) Handler() http.Handler {
 
 func headers(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		h.ServeHTTP(w, r)

@@ -117,6 +117,8 @@ const factoryUsage = `relay factory: work items on the line
   relay factory workflows                         ready-made test, coverage, lint, scan and publish stations
   relay factory ci [write] [self-hosted]          print or write a CI file for this repository
   relay factory lessons [-stage name]             what sent work back, which stations read before they start
+  relay factory garden [-min 3] [-add]            mistakes that keep sending work back; -add queues an item
+                                                  to turn each into a check (factory.garden does it automatically)
 
 Common flags: -c relay.json -C dir. While relay serve runs it owns the line;
 pass -server http://127.0.0.1:7070 (or set RELAY_SERVER, and RELAY_TOKEN if
@@ -127,7 +129,8 @@ it needs one) to send these commands to it instead.
 type factoryArgs struct {
 	sub, desc, note, stage string
 	pos                    []string
-	idle                   bool
+	idle, add              bool
+	min                    int
 }
 
 // id is the single item id the command needs.
@@ -153,6 +156,8 @@ func cmdFactory(ctx context.Context, args []string) error {
 	srv := fs.String("server", os.Getenv("RELAY_SERVER"), "send the command to a running relay serve")
 	format := fs.String("format", "mermaid", "graph: mermaid or dot")
 	fs.StringVar(&a.stage, "stage", "", "lessons: only those for this station")
+	fs.IntVar(&a.min, "min", factory.DefaultRepeats, "garden: how many different items a mistake must send back")
+	fs.BoolVar(&a.add, "add", false, "garden: queue an item for each new pattern")
 	a.pos = parseInterspersed(fs, args[1:])
 
 	switch a.sub {
@@ -201,6 +206,8 @@ func localFactory(ctx context.Context, f *factory.Foreman, a factoryArgs) error 
 		return workflowCommand(ctx, f, a)
 	case "lessons":
 		return printLessons(os.Stdout, f.Store.AllLessons(), a.stage)
+	case "garden":
+		return gardenCommand(os.Stdout, f, a)
 	case "run":
 		if a.idle {
 			err := f.RunUntilIdle(ctx)
@@ -356,7 +363,7 @@ func remoteFactory(base string, a factoryArgs) error {
 		return errors.New("relay serve is already running the line")
 	case "issues", "import", "pr", "workflows", "ci", "graph", "lint":
 		return fmt.Errorf("%s reads the repository itself; run it there without -server", a.sub)
-	case "vault", "lessons":
+	case "vault", "lessons", "garden":
 		return fmt.Errorf("relay serve keeps .relay/vault up to date while it runs; read it there (lessons are in .relay/vault/LESSONS.md)")
 	case "show", "approve", "reject", "retry", "cancel":
 	default:
@@ -505,4 +512,35 @@ func parseInterspersed(fs *flag.FlagSet, args []string) []string {
 		pos = append(pos, rest[0])
 		args = rest[1:]
 	}
+}
+
+// gardenCommand lists the mistakes the line keeps repeating, and with -add
+// queues an item to turn each new one into a check.
+func gardenCommand(w io.Writer, f *factory.Foreman, a factoryArgs) error {
+	if a.add {
+		added, err := f.Garden(a.min)
+		for _, p := range added {
+			fmt.Fprintf(w, "queued %s: %d items were sent back for %q\n", p.Gardened, len(p.Items), p.Example)
+		}
+		if err != nil {
+			return err
+		}
+		if len(added) == 0 {
+			fmt.Fprintln(w, "nothing new to garden")
+		}
+		return nil
+	}
+	ps := f.Patterns(a.min)
+	if len(ps) == 0 {
+		fmt.Fprintf(w, "no mistake has sent back %d or more items yet (lessons need \"lessons\": true in the blueprint)\n", a.min)
+		return nil
+	}
+	for _, p := range ps {
+		state := "not yet a check: relay factory garden -add"
+		if p.Gardened != "" {
+			state = "being made a check in " + p.Gardened
+		}
+		fmt.Fprintf(w, "%d items  %s\n          %s; %s\n", len(p.Items), p.Example, strings.Join(p.Stations, ", "), state)
+	}
+	return nil
 }

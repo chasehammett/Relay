@@ -52,6 +52,8 @@ No single tool result may take more than a quarter of the window. Set `context_t
 
 **Read-only calls.** A request with `ReadOnly` set is offered only `list_files`, `find_files`, `grep` and `read_file`, and the prompt says the call cannot change anything. A write the model sends anyway is refused as an unknown tool. The pipeline sets it on every planner and verifier call, so a judge cannot edit the work it judges (`TestPlannerAndVerifierCallsAreReadOnly`, `TestReadOnlyCallCannotChangeFiles`).
 
+**Team tools.** A request with a `Team` gets three more tools: `team_post`, `team_read` and `ask_teammate`. Read-only calls get them too, since they change no code. Writing a file claims it on the channel; if a teammate holds it, the tool result says who. After every turn with tool calls, the teammates' new messages are appended to the last tool result, so the model sees them before its next step without spending a turn. See [TEAM.md](TEAM.md) (`TestHarnessTeamTools`).
+
 **Stats.** Every call reports `HarnessStats`: turns, tool calls, tool errors, repairs, truncations, compactions, edits, check runs, in-place retries and required follow-ups. `relay agent` prints them.
 
 ## Other harnesses on the same model

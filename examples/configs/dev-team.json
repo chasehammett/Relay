@@ -1,0 +1,29 @@
+{
+  "agents": {
+    "lead": { "type": "anthropic", "model_id": "claude-sonnet-5-5", "price_in_per_mtok": 3, "price_out_per_mtok": 15 },
+    "builder": { "type": "openai", "model_id": "<a coding model you serve>", "base_url": "http://localhost:8000/v1",
+                 "provider": "vllm", "allow_shell": true, "context_tokens": 65536, "max_concurrency": 4 },
+    "codex": { "type": "cli", "command": ["codex", "exec", "-s", "workspace-write", "{prompt}"], "read_only_args": ["-s", "read-only"] },
+    "advisor": { "type": "cli", "command": ["claude", "-p", "--output-format", "json", "--model", "opus", "{prompt}"],
+                 "output": "claude-json", "read_only_args": ["--permission-mode", "plan"] }
+  },
+  "roles": { "planner": "lead", "worker": "builder", "escalation": "lead", "verifier": "lead" },
+  "routing": { "pool": ["builder", "codex"], "rotate_on_retry": true },
+  "parallel": 3,
+  "gates": [ { "name": "test", "run": "npm test" }, { "name": "lint", "run": "npm run lint" } ],
+  "team": { "enabled": true, "advisors": ["advisor"], "max_asks": 2 },
+  "proof": { "run": "npx playwright test --reporter=line --output \"$RELAY_PROOF_DIR\"", "required": true },
+  "budget_usd": 25,
+  "factory": {
+    "wip": 2,
+    "lessons": true,
+    "garden": { "min_repeats": 3 },
+    "stages": [
+      { "name": "split", "kind": "split", "agent": "lead", "max_items": 6 },
+      { "name": "build", "kind": "relay", "cascade": ["builder", "lead"] },
+      { "name": "review", "kind": "agent", "agent": "lead", "playbook": "zstack:review", "pass": "verdict", "on_fail": "build" },
+      { "name": "prove", "kind": "gate", "proof": true, "run": "npx playwright test --reporter=line --output \"$RELAY_PROOF_DIR\"", "on_fail": "build" },
+      { "name": "ship", "kind": "human" }
+    ]
+  }
+}

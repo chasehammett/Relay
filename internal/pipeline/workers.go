@@ -58,6 +58,7 @@ func (p *Pipeline) execute(ctx context.Context, round int, tasks []Task, onDone 
 				sem <- struct{}{}
 				defer func() { <-sem }()
 				outs[i] = p.runTask(ctx, round, t, slot)
+				p.taskDone(outs[i])
 				done(outs[i])
 			}(i, t, p.nextSlot)
 			p.nextSlot++ // assigned in plan order, so runs are reproducible
@@ -222,7 +223,13 @@ func (p *Pipeline) attempt(ctx context.Context, o *Outcome, t Task, dir, branch 
 	o.Attempts++
 	o.Agent = a.Name()
 	p.logf("  [%s] attempt %d with %s (%s)", t.ID, o.Attempts, a.Name(), role)
-	res, err := p.callChecked(ctx, a, role, t.ID, o.Attempts, workerPrompt(p.goal, t, feedback, n), dir, p.gateCheck(dir))
+	seat := p.seat(t.ID, t.ID, dir)
+	c := callInfo{role: role, task: t.ID, attempt: o.Attempts, dir: dir, check: p.gateCheck(dir),
+		prompt: workerPrompt(p.goal, t, feedback, n) + p.teamSection(a, seat)}
+	if seat != nil {
+		c.member = seat
+	}
+	res, err := p.callWith(ctx, a, c)
 	if err != nil {
 		if errors.Is(err, ErrBudget) {
 			o.Error, o.budgetHit = err.Error(), true

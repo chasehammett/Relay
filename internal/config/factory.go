@@ -62,6 +62,9 @@ type Factory struct {
 	// specific points) and shows a station the recent ones about its own
 	// work, so the line stops repeating a mistake it was already told about.
 	Lessons bool `json:"lessons,omitempty"`
+	// Garden turns a mistake that keeps sending work back into a work item
+	// to make it impossible (a lint rule, a test, a gate). It needs lessons.
+	Garden *Garden `json:"garden,omitempty"`
 	// Intake queues tracker issues that carry a label.
 	Intake *Intake `json:"intake,omitempty"`
 	// Schedules add an item on a timetable: a nightly dependency update, a
@@ -117,6 +120,10 @@ type Stage struct {
 	// MinCoverage makes a gate read the total test coverage its command
 	// prints and fail under this percentage.
 	MinCoverage float64 `json:"min_coverage,omitempty"`
+	// Proof makes a gate station a proof station: its command runs with
+	// RELAY_PROOF_DIR set and must leave evidence there (screenshots, a
+	// video, logs), which the item keeps and the panel shows. No proof, no pass.
+	Proof bool `json:"proof,omitempty"`
 	// Merge lets a publish stage merge the change after CI passes.
 	Merge bool `json:"merge,omitempty"`
 	// OnFail sends a failed item back to an earlier stage with the failure as
@@ -205,6 +212,12 @@ func (c *Config) validateFactory() error {
 	if f.Intake != nil && strings.TrimSpace(f.Intake.Label) == "" {
 		return fmt.Errorf("factory: intake needs a label")
 	}
+	if f.Garden != nil && !f.Lessons {
+		return fmt.Errorf("factory: the gardener works from lessons; set \"lessons\": true")
+	}
+	if f.Garden != nil && f.Garden.MinRepeats < 0 {
+		return fmt.Errorf("factory: garden.min_repeats must not be negative")
+	}
 	if err := validateSchedules(f.Schedules); err != nil {
 		return err
 	}
@@ -291,6 +304,9 @@ func (s Stage) validateFields() error {
 	if err := s.validateWorkflow(); err != nil {
 		return err
 	}
+	if s.Proof && s.Kind != StageGate {
+		return fmt.Errorf("proof is for gate stations: give it the command that shows the change works")
+	}
 	if len(s.Skills) > 0 && s.Kind != StageAgent && s.Kind != StageRelay && s.Kind != StageSplit {
 		return fmt.Errorf("skills are for agent, relay and split stages")
 	}
@@ -365,4 +381,11 @@ func (s Stage) Decide(pass, fail int) bool {
 		return pass > fail
 	}
 	return fail == 0 && pass > 0
+}
+
+// Garden configures the gardener: when one mistake has sent back
+// MinRepeats different items (default 3), it queues an item to turn it
+// into a check.
+type Garden struct {
+	MinRepeats int `json:"min_repeats,omitempty"`
 }

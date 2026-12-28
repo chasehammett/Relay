@@ -113,7 +113,7 @@ func newPipeline(ctx context.Context, cfgPath string) (*pipeline.Pipeline, error
 	abs, _ := filepath.Abs(cfgPath)
 	return &pipeline.Pipeline{Cfg: cfg, Log: os.Stderr, ConfigPath: abs, Planner: roles.Planner, Worker: roles.Worker,
 		Escalation: roles.Escalation, Verifier: roles.Verifier, Fallbacks: roles.Fallbacks,
-		Pool: roles.Pool, Routes: roles.Routes}, nil
+		Pool: roles.Pool, Routes: roles.Routes, Advisors: roles.Advisors}, nil
 }
 
 // runFiles owns what a run opens: the workspace, the ledger, the trace.

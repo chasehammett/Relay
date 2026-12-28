@@ -85,6 +85,9 @@ func Run(ctx context.Context, cfg *config.Config, repoDir string, env Env) []Che
 		}
 	}
 	out = append(out, checkGates(cfg, env)...)
+	if t := checkTeam(cfg, used, env); t != nil {
+		out = append(out, *t)
+	}
 	if cfg.BudgetUSD == 0 && usesAPI(cfg) {
 		out = append(out, Check{Name: "budget", Status: Warn, Detail: "no budget_usd set; API spend is unlimited",
 			Fix: `add "budget_usd": 10 (or your limit) to relay.json`})
@@ -115,6 +118,9 @@ func usedAgents(c *config.Config) map[string]bool {
 	}
 	for from, to := range c.Resilience.Fallbacks {
 		used[from], used[to] = true, true
+	}
+	for _, n := range c.Team.Advisors {
+		used[n] = true
 	}
 	if c.Factory != nil { // agents that only work a station are used too
 		for _, st := range c.Factory.Stages {
@@ -352,4 +358,30 @@ func Format(cs []Check) string {
 		}
 	}
 	return b.String()
+}
+
+// checkTeam warns when CLI agents are on a team but cannot reach it: they
+// talk to the channel with relay team, so relay must be on their PATH.
+func checkTeam(cfg *config.Config, used map[string]bool, env Env) *Check {
+	if !cfg.Team.Enabled {
+		return nil
+	}
+	var cli []string
+	for name, a := range cfg.Agents {
+		if used[name] && a.Type == "cli" {
+			cli = append(cli, name)
+		}
+	}
+	sort.Strings(cli)
+	detail := fmt.Sprintf("on; advisors: %s", strings.Join(cfg.Team.Advisors, ", "))
+	if len(cfg.Team.Advisors) == 0 {
+		detail = "on; no advisors, so teammates can talk but cannot ask a stronger model"
+	}
+	if len(cli) > 0 {
+		if _, err := env.LookPath("relay"); err != nil {
+			return &Check{Name: "team", Status: Warn, Detail: fmt.Sprintf("CLI agents (%s) use relay team from their shell, but relay is not on PATH", strings.Join(cli, ", ")),
+				Fix: "go install github.com/chasehammett/relay/cmd/relay@latest, or put the relay binary on PATH"}
+		}
+	}
+	return &Check{Name: "team", Status: OK, Detail: detail}
 }

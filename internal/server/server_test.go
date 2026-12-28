@@ -39,6 +39,11 @@ func git(t *testing.T, dir string, args ...string) {
 
 func setup(t *testing.T, token string) (*httptest.Server, *factory.Foreman, string) {
 	t.Helper()
+	return setupWith(t, token, cfgJSON)
+}
+
+func setupWith(t *testing.T, token, cfgJSON string) (*httptest.Server, *factory.Foreman, string) {
+	t.Helper()
 	repo := t.TempDir()
 	git(t, repo, "init", "-q", "-b", "main")
 	git(t, repo, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init")

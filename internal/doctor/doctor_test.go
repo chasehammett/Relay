@@ -193,3 +193,34 @@ func TestDoctorChecksAnthropicKeysAndPrices(t *testing.T) {
 		}
 	}
 }
+
+func TestDoctorChecksTheTeam(t *testing.T) {
+	cfg := &config.Config{
+		Agents: map[string]config.AgentSpec{
+			"claude": {Type: "cli", Command: []string{"claude", "-p", "{prompt}"}},
+			"opus":   {Type: "cli", Command: []string{"claude", "-p", "{prompt}"}},
+		},
+		Roles: config.Roles{Planner: "claude", Worker: "claude", Verifier: "claude"},
+		Team:  config.Team{Enabled: true, Advisors: []string{"opus"}},
+	}
+	env := fakeEnv(nil, nil)
+	env.LookPath = func(f string) (string, error) {
+		if f == "relay" {
+			return "", errors.New("not found")
+		}
+		return "/usr/bin/" + f, nil
+	}
+	cs := Run(context.Background(), cfg, repo(t, true), env)
+	if c := find(t, cs, "team"); c.Status != Warn || !strings.Contains(c.Detail, "relay is not on PATH") {
+		t.Errorf("team without relay on PATH: %+v", c)
+	}
+	for _, c := range cs {
+		if c.Name == "agent opus" && strings.Contains(c.Detail, "not used") {
+			t.Errorf("an advisor is used: %+v", c)
+		}
+	}
+	env.LookPath = func(f string) (string, error) { return "/usr/bin/" + f, nil }
+	if c := find(t, Run(context.Background(), cfg, repo(t, true), env), "team"); c.Status != OK || !strings.Contains(c.Detail, "advisors: opus") {
+		t.Errorf("team ok: %+v", c)
+	}
+}

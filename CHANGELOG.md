@@ -2,6 +2,34 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.5.0 (December 28, 2026)
+
+Agents work together as a team. See [TEAM.md](docs/TEAM.md).
+
+### Added
+- **The team channel.** With `"team": {"enabled": true}`, the agents of a run share a channel while they work at the same time.
+  - The lead posts the plan, and builders post notes, questions and blockers.
+  - Editing a file claims it, and a teammate about to touch a claimed file is told who holds it.
+  - New messages reach a builder with its next tool result.
+  - The verifier reads the whole conversation.
+  - On the factory line, every station and every build's agents share one floor channel.
+- **Advisors.** `team.advisors` are models any teammate can ask and wait for, read-only and on the run's budget, capped by `team.max_asks`.
+- **`relay team`.** `read`, `post`, `claim`, `ask` and `log -follow` let Claude Code, Codex and other CLI agents join from their shell, and let you watch or steer a run.
+- **The panel's Team tab.** The Line page shows the conversation live, with how many files are claimed and a box to tell every agent something.
+- **No proof, no merge.**
+  - A `proof` command runs after the gates with `RELAY_PROOF_DIR` set, for screenshots, a recording or logs. The verifier gets the evidence, and with `required` a round does not pass without it.
+  - A gate station with `"proof": true` keeps the evidence on the item, and the item's Proof tab shows the screenshots.
+- **The gardener.** `factory.garden` groups the mistakes reviewers keep sending back and queues an item to turn each into a lint rule, a test or a gate. `relay factory garden` lists them.
+- `examples/configs/dev-team.json` (lead, builders, advisor, proof station, gardener) and two simulation scenarios, `team-channel` and the control `team-off-control`.
+
+### Fixed
+- **A late teammate missed earlier claims.** A teammate that started just after another claimed a file was never told about the claim. Found by the new simulation scenario before release. Every teammate's prompt now lists the files others hold.
+- Advisor calls run read-only, like planners and verifiers.
+
+### Security
+- `make pentest` now also attacks the team channel and the proof files: 244 attacks, 0 findings.
+- Proof files are opened through `os.Root` and served only as images, video or plain text, with a sandboxing CSP.
+
 ## v0.4.0 (December 28, 2026)
 
 Security, cost, and a full audit.

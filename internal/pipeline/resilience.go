@@ -117,6 +117,8 @@ type callInfo struct {
 	// check runs the gates in dir; relay's harness uses it to fix a broken
 	// attempt inside the call. nil for planner and verifier calls.
 	check func(ctx context.Context) (string, bool)
+	// member seats the call on the run's team channel; nil when off.
+	member agent.Team
 }
 
 // call runs a logical agent call with retries, fallbacks and the breaker.
@@ -127,6 +129,13 @@ func (p *Pipeline) call(ctx context.Context, a agent.Agent, role, task string, a
 
 // callChecked is call with the gates available to the agent's own loop.
 func (p *Pipeline) callChecked(ctx context.Context, a agent.Agent, role, task string, attempt int, prompt, dir string, check func(context.Context) (string, bool)) (agent.Result, error) {
+	return p.callWith(ctx, a, callInfo{role: role, task: task, attempt: attempt, prompt: prompt, dir: dir, check: check})
+}
+
+// callWith is callChecked for a call described by base, which may also
+// seat the agent on the team channel.
+func (p *Pipeline) callWith(ctx context.Context, a agent.Agent, base callInfo) (agent.Result, error) {
+	role, task := base.role, base.task
 	retries := p.Cfg.Resilience.Retries()
 	threshold := p.Cfg.Resilience.Threshold()
 	var lastErr error
@@ -135,7 +144,7 @@ func (p *Pipeline) callChecked(ctx context.Context, a agent.Agent, role, task st
 			lastErr = fmt.Errorf("agent %s: %w after repeated failures", ag.Name(), ErrBreakerOpen)
 			continue
 		}
-		c := callInfo{role: role, task: task, attempt: attempt, prompt: prompt, dir: dir, check: check}
+		c := base
 		if i > 0 {
 			c.fallbackFor = a.Name()
 			p.resilience.count(func(s *ResilienceStats) { s.Fallbacks++ })

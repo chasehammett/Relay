@@ -10,6 +10,7 @@ const S = {
   feed: [], last: {},                            // live activity across items; latest line per item
   hw: null, draft: null,
   cons: [], con: null, conData: null,            // console sessions
+  team: { enabled: false, msgs: [], claims: {}, last: 0, draft: "" }, feedTab: "activity", // the floor's team channel
 };
 
 // ---------- helpers ----------
@@ -287,12 +288,56 @@ function viewLine() {
 
 function feedPanel() {
   const titles = Object.fromEntries((S.state.items || []).map((i) => [i.id, i.title]));
+  const tab = S.team.enabled ? S.feedTab : "activity";
+  const tabs = S.team.enabled
+    ? h("div", { class: "ftabs", role: "tablist" },
+      h("button", { role: "tab", class: tab === "activity" ? "on" : "", "aria-selected": String(tab === "activity"), onclick: () => { S.feedTab = "activity"; paint(); } }, "Floor activity"),
+      h("button", { role: "tab", class: tab === "team" ? "on" : "", "aria-selected": String(tab === "team"), onclick: () => { S.feedTab = "team"; paint(); } }, "Team", S.team.msgs.length ? h("span", { class: "n" }, S.team.msgs.length) : null))
+    : h("h3", {}, "Floor activity");
+  if (tab === "team") return teamPanel(tabs);
   return h("div", { class: "panel feed" },
-    h("div", { class: "fh" }, h("h3", {}, "Floor activity"), h("span", { class: "live" }, h("span", { class: "dot done" }), "live")),
+    h("div", { class: "fh" }, tabs, h("span", { class: "live" }, h("span", { class: "dot done" }), "live")),
     S.feed.length ? h("ol", {}, S.feed.slice(0, 80).map((a) => h("li", { class: (a.err ? "err" : "") + fresh("f" + a.time + a.item + a.text), onclick: () => openItem(a.item, "live") },
       h("div", { class: "w" }, h("span", {}, clock(a.time)), h("span", {}, "·"), h("span", {}, trunc(titles[a.item] || a.item, 26)), a.stage ? h("span", {}, "· " + a.stage) : null),
       h("div", { class: "x" }, a.text))))
       : h("div", { class: "empty", style: "margin: 14px" }, "Tool calls, gates and merges from every station show up here as they happen."));
+}
+
+// teamPanel is the floor's team channel: what the agents tell each other
+// while they work, and a box for you to tell them something.
+function teamPanel(tabs) {
+  const held = Object.entries(S.team.claims || {});
+  const send = async () => {
+    const text = S.team.draft.trim();
+    if (!text) return;
+    try { await api("POST", "/api/team", { text }); S.team.draft = ""; await loadTeam(); paint(); } catch (e) { toast(e.message, true); }
+  };
+  return h("div", { class: "panel feed team" },
+    h("div", { class: "fh" }, tabs, h("span", { class: "live", title: held.map(([f, w]) => `${w}: ${f}`).join("\n") || "no files claimed" }, h("span", { class: "dot done" }), held.length ? `${held.length} file${held.length === 1 ? "" : "s"} claimed` : "live")),
+    S.team.msgs.length ? h("ol", {}, S.team.msgs.slice().reverse().slice(0, 120).map((m) => h("li", { class: "k-" + m.kind + fresh("t" + m.id) },
+      h("div", { class: "w" }, h("span", {}, clock(m.at)), h("b", { title: m.from }, mate(m.from)), m.to ? h("span", { title: m.to }, "→ " + mate(m.to)) : null, h("span", { class: "tag" }, m.kind),
+        itemOf(m.from) ? h("button", { class: "linkish muted", onclick: () => openItem(itemOf(m.from)) }, trunc(titleOf(itemOf(m.from)), 24)) : null),
+      h("div", { class: "x" }, m.text || "", m.files && m.files.length ? h("span", { class: "files" }, " · " + m.files.join(", ")) : null))))
+      : h("div", { class: "empty", style: "margin: 14px" }, "Agents post plans, notes, questions and blockers here while they work together."),
+    h("form", { class: "say", onsubmit: (e) => { e.preventDefault(); send(); } },
+      h("input", { "aria-label": "Message every agent on the floor", placeholder: "Tell the agents something…", value: S.team.draft, maxlength: "2000", oninput: (e) => { S.team.draft = e.target.value; } }),
+      h("button", { class: "btn", type: "submit" }, "Send")));
+}
+
+// A run's agents are named item/task on the floor channel; show the task,
+// and link the item.
+const mate = (name) => (name || "").split("/").pop();
+const itemOf = (name) => { const i = (name || "").lastIndexOf("/"); const id = i > 0 ? name.slice(0, i) : (name || "").split("#")[1]; return id && S.state && S.state.items.some((x) => x.id === id) ? id : ""; };
+const titleOf = (id) => ((S.state && S.state.items.find((x) => x.id === id)) || {}).title || id;
+
+async function loadTeam() {
+  try {
+    const r = await api("GET", "/api/team?since=" + S.team.last);
+    S.team.enabled = r.enabled; S.team.claims = r.claims || {};
+    for (const m of r.messages) { S.team.msgs.push(m); S.team.last = Math.max(S.team.last, m.id); }
+    if (S.team.msgs.length > 400) S.team.msgs = S.team.msgs.slice(-400);
+    return r.messages.length;
+  } catch { return 0; }
 }
 
 function pips(it) {
@@ -424,6 +469,7 @@ function drawItem() {
   if (S.tab === "timeline") body = timeline(it);
   else if (S.tab === "docs") body = docsView(it);
   else if (S.tab === "diff") body = it.diff ? diffView(it.diff) : h("div", { class: "empty" }, it.branch ? "No changes on " + it.branch : "No code yet: the build station has not run.");
+  else if (S.tab === "proof") body = proofView(it);
   else body = liveView(it.activity || []);
   d.replaceChildren(
     h("div", { class: "dhead" },
@@ -443,10 +489,30 @@ function drawItem() {
         it.schedule ? [h("span", {}, "Added by"), h("span", {}, "schedule " + it.schedule)] : null,
         it.description ? [h("span", {}, "Brief"), h("span", { style: "white-space: pre-wrap" }, it.description)] : null),
       h("div", { class: "chips", style: "margin-top: 10px" }, acts, h("button", { class: "ghost", title: "This item's notes in .relay/vault", onclick: () => { closeDrawer(); openFile("vault", `items/${it.id}/${it.id}.md`); } }, "Open in vault")),
-      h("div", { class: "tabs" }, tab("timeline", "Timeline", (it.history || []).length), tab("docs", "Documents", (it.files || []).length), tab("diff", "Diff"), tab("live", "Live"))),
+      h("div", { class: "tabs" }, tab("timeline", "Timeline", (it.history || []).length), tab("docs", "Documents", (it.files || []).length), tab("diff", "Diff"), (it.proof || []).length ? tab("proof", "Proof", it.proof.reduce((n, p) => n + p.files.length, 0)) : null, tab("live", "Live"))),
     h("div", { class: "dbody" }, body));
   d.hidden = false;
   if (S.tab === "live") { const t = d.querySelector(".term"); if (t) t.scrollTop = t.scrollHeight; }
+}
+
+// proofView shows what proof stations recorded: pictures inline, every
+// other file as a link that opens its text. Files load through the API with
+// the panel's token, then show from a blob URL.
+function proofView(it) {
+  const url = (p, f) => `/api/items/${encodeURIComponent(it.id)}/proof/${encodeURIComponent(p.stage + "-" + p.visit)}/${f.split("/").map(encodeURIComponent).join("/")}`;
+  const load = async (el, path) => {
+    try {
+      const r = await fetch(path, { headers: token() ? { Authorization: "Bearer " + token() } : {} });
+      if (!r.ok) throw new Error(r.statusText);
+      el.src = URL.createObjectURL(await r.blob());
+    } catch { el.replaceWith(h("span", { class: "muted" }, "could not load")); }
+  };
+  const openText = async (p, f) => { try { S.item.docText = await (await fetch(url(p, f), { headers: token() ? { Authorization: "Bearer " + token() } : {} })).text(); S.item.doc = f; S.tab = "docs"; drawItem(); } catch (e) { toast(e.message, true); } };
+  return h("div", { class: "proof" }, it.proof.slice().reverse().map((p) =>
+    h("section", {},
+      h("h4", {}, `${p.stage} · visit ${p.visit}`, h("span", { class: "muted" }, " · " + since(p.time) + " ago")),
+      (p.images || []).length ? h("div", { class: "shots" }, p.images.map((f) => { const img = h("img", { alt: f, loading: "lazy" }); load(img, url(p, f)); return h("figure", {}, img, h("figcaption", {}, f)); })) : null,
+      h("ul", {}, p.files.filter((f) => !(p.images || []).includes(f)).map((f) => h("li", {}, h("button", { class: "linkish", onclick: () => openText(p, f) }, f)))))));
 }
 
 // itemLink opens another item from this one, with its status.
@@ -1023,4 +1089,10 @@ function askToken() {
     if (S.view === "line") paint();
   }).catch(() => {});
   setInterval(() => { if (S.state && S.state.items.some((i) => i.status === "running") && S.view === "line") paint(); }, 1000);
+  loadTeam().then(() => { if (S.view === "line") paint(); });
+  setInterval(async () => {
+    const got = await loadTeam();
+    const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest(".say");
+    if (got && S.view === "line" && !typing) paint();
+  }, 2000);
 })();
