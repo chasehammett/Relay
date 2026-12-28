@@ -60,6 +60,8 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/state", s.state)
 	api.HandleFunc("GET /api/events", s.events)
 	api.HandleFunc("POST /api/items", s.addItem)
+	api.HandleFunc("POST /api/orchestrator/draft", s.draftDispatch)
+	api.HandleFunc("POST /api/orchestrator/send", s.sendDispatch)
 	api.HandleFunc("GET /api/items/{id}", s.getItem)
 	api.HandleFunc("GET /api/items/{id}/artifacts/{name}", s.artifact)
 	api.HandleFunc("POST /api/items/{id}/{action}", s.itemAction)

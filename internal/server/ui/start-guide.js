@@ -5,7 +5,7 @@
 
 const startGuide = [
   ["Choose an agent", "In Models, add a signed-in Codex or Claude CLI, or add a local model. Check which agents your Blueprint uses before you queue work.", "Open Models", () => go("models")],
-  ["Give the Line a brief", "Use New work item to describe what should change and what would prove it works. Relay sends it through the stations in Blueprint. The Line shows where it is and when it needs you.", "Open the Line", () => go("line")],
+  ["Give the Line a brief", "Use Orchestrator to describe what should change and what would prove it works. Review the workflow before you send it. The Line shows where it is and when it needs you.", "Open Orchestrator", () => { go("line"); openOrchestrator(); }],
   ["Review the result", "Open an item to read its timeline, diff, and verification evidence. Use Blueprint to see the station order and where failures go back. The Graph shows which agents are connected to each station.", "Open Blueprint", () => go("blueprint")],
   ["Talk to one agent", "Console takes a task for one selected agent and runs it in its own worktree. Use the Line for orchestrated work. To give the orchestrator direction, put your brief and acceptance criteria in the work item.", "Open Console", () => go("console")],
 ];

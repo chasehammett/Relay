@@ -595,3 +595,17 @@ canvas.graph { width: 100%; height: 100%; display: block; cursor: grab; touch-ac
 .flow-node-name { fill: var(--ink); font-weight: 700; font-size: 13px; }
 .flow-node-info { fill: var(--ink2); font-size: 11px; }
 @media (max-width: 650px) { .gzoom { gap: 2px; } .gzoom .seg button { padding-inline: 7px; } }
+
+.orchestrator { width: min(600px, 94vw); max-height: min(740px, 90vh); padding: 0; overflow: hidden; color: var(--ink); background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; box-shadow: var(--float); }
+.orchestrator[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.orchestrator::backdrop { background: rgba(4, 6, 9, .65); backdrop-filter: blur(4px); }
+.orchestrator-header, .orchestrator-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.orchestrator-header { padding: 16px 22px 8px; }
+.orchestrator-body { overflow: auto; padding: 0 22px; }
+.orchestrator-header h2, .orchestrator-turns h3 { margin: 0; }
+.orchestrator textarea { margin-bottom: 10px; }
+.orchestrator-actions { justify-content: flex-end; padding: 12px 22px; border-top: 1px solid var(--line); }
+.orchestrator-turns section { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 11px 15px; margin: 8px 0; }
+.orchestrator-turns p { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.orchestrator-plan ol { margin: 8px 0 2px; padding-left: 22px; }
+.orchestrator-plan li { padding: 2px 0; overflow-wrap: anywhere; }

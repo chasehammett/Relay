@@ -312,7 +312,7 @@ While `relay serve` runs, it owns the line (`.relay/factory/lock`). `relay facto
 
 ## Start with the Line
 
-Open **Start here** in the panel for a walkthrough. Use **New work item** on the Line to give the orchestrator a brief and acceptance criteria. In **Console**, a single selected agent takes a task in its own worktree.
+Open **Start here** in the panel for a walkthrough. Use **Line → Orchestrator** to write a brief and acceptance criteria. **Review plan** shows the exact base and the saved stations without calling a model. **Send to Line** queues the reviewed item. The app asks for a fresh review if the brief, base, or workflow changes before sending. In **Console**, a single selected agent takes a task in its own worktree.
 
 Use **Blueprint** for station order and failure routes. In **Graph**, switch between Overview, Map, Inspect and Detail. Hover a node for its relationships. Blue arrows show the next station, dashed amber arrows show where failures go back, and dotted teal links show which agents work at which stations.
 

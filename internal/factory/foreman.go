@@ -83,13 +83,16 @@ func (f *Foreman) SetConfig(cfg *config.Config) error {
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
+	f.flow.Lock()
 	f.mu.Lock()
 	if f.cfg.Factory.TestProofIndex() >= 0 && cfg.Factory.TestProofIndex() < 0 {
 		f.mu.Unlock()
+		f.flow.Unlock()
 		return errors.New("the active Line's required test-proof gate cannot be removed")
 	}
 	f.cfg, f.agents = cfg, f.newB(cfg)
 	f.mu.Unlock()
+	f.flow.Unlock()
 	if err := f.WriteVault(); err != nil {
 		f.logf("vault: %v", err)
 	}
@@ -154,11 +157,10 @@ func (f *Foreman) AddFrom(title, description string, issue *IssueRef) (*Item, er
 	if err != nil {
 		return nil, fmt.Errorf("the repository has no commits to build on: %w", err)
 	}
-	it, err := f.Store.Add(title, description, cfg.Factory.Stages[0].Name)
+	it, err := f.Store.add(title, description, cfg.Factory.Stages[0].Name, base, "", issue)
 	if err != nil {
 		return nil, err
 	}
-	it, err = f.Store.Update(it.ID, func(x *Item) error { x.Base, x.Issue = base, issue; return nil })
 	f.vaultItem(it)
 	f.Wake()
 	return it, err

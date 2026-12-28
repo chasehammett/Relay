@@ -240,6 +240,7 @@ function viewLine() {
   const today = st.items.filter((i) => i.status === "done" && new Date(i.updated).toDateString() === new Date().toDateString());
   bar("Line", `${bp.stages.length} stations · ${st.config_path}`,
     h("button", { class: "ghost", onclick: showStartGuide }, "Start here"),
+    h("button", { onclick: openOrchestrator }, "Orchestrator"),
     h("span", { class: "muted", style: "font-size:12px" }, h("kbd", {}, "N"), " new item"),
     h("button", { class: "primary", onclick: newItem }, "New work item"));
   const kpi = (v, l, c, alert) => h("div", { class: "panel kpi" + (alert ? " alert" : ""), style: `--c: var(${c})` }, h("div", { class: "v" }, v), h("div", { class: "l" }, l));
