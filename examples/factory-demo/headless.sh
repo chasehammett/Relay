@@ -3,6 +3,8 @@
 # stations, approving at each human station, then checks that both shipped
 # and that the review's rejection sent each one back to build once.
 set -e
+# relay's own demo: it runs the config it just wrote, so trust it.
+export RELAY_TRUST=1
 here=$(cd "$(dirname "$0")" && pwd)
 relay=${RELAY:-relay}
 work=$(mktemp -d)

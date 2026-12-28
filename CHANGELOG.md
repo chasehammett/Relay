@@ -2,6 +2,26 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.6.0 (December 28, 2026)
+
+Names, the lead's reading of the goal, and the controls an unattended line needs.
+
+### Added
+- **Every agent has a name.** Teammates join the channel with a unique name: birds by default, or your own in `team.names`. The roster says who works what, the plan says who builds each task, and the panel shows names with their roles.
+- **The lead says the goal back in its own words**, with its assumptions, before splitting it. Every builder gets that reading with its task.
+- **Trust before running a config.** A relay.json names commands relay runs as you. `relay run`, `relay serve`, `relay factory run`, `relay agent`, `relay eval` and the desktop app now run one only once it is trusted. They ask at the terminal or in a dialog, refuse when nobody is there to ask, and ask again when the file changes. `relay trust` trusts a config; `RELAY_TRUST=1` trusts everything in CI. Configs relay writes for you are trusted as written.
+- **A sandbox.** `"sandbox": {"kind": "bwrap"}` runs gates, proof, check stations and `run_command` in bubblewrap on Linux.
+  - The checkout, `/tmp` and build caches are writable; the rest of the machine is read-only.
+  - SSH, cloud, registry and git credentials and coding agents' logins are hidden.
+  - The network is off unless allowed.
+  - A sandbox that cannot start fails the command instead of running it unconfined.
+  - `relay doctor` checks that the sandbox starts.
+- **A daily budget for the whole line.** `factory.budget_usd_per_day` holds the line once a day's spend reaches it, and caps each build at what is left. The panel says the budget is spent.
+- The Agent Spec export includes the proof step and the team, proof and sandbox settings.
+
+### Changed
+- Proof is about tests: the examples and docs use the test suite's report as evidence. Browser screenshots are out.
+
 ## v0.5.0 (December 28, 2026)
 
 Agents work together as a team. See [TEAM.md](docs/TEAM.md).

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -259,8 +258,10 @@ func runCommand(ctx context.Context, root, command string, timeout time.Duration
 	}
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(cctx, "sh", "-c", command)
-	cmd.Dir = root
+	cmd, err := sandboxed(cctx, root, command)
+	if err != nil {
+		return "", err
+	}
 	cmd.Env = ShellEnvironment(os.Environ(), extraEnv)
 	ownProcessGroup(cmd)
 	cmd.WaitDelay = 2 * time.Second

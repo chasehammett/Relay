@@ -1,12 +1,12 @@
-// Package proof runs the command that shows a change works, the way a
-// person would check it: start the app, click through it, take screenshots,
-// record a video, save the logs. No proof, no merge: a run or a factory
-// station that requires proof does not pass without it.
+// Package proof runs the command that shows a change works, usually the
+// full test suite, and keeps what it produced: a test report, coverage,
+// logs. No proof, no merge: a run or a factory station that requires proof
+// does not pass without it.
 //
 // The command runs in the checkout with RELAY_PROOF_DIR set to an empty
 // directory it writes its evidence to. Proof exists when the command exits 0
 // and wrote at least one file there. Reviewers (the verifier, a person on
-// the panel) then look at the evidence instead of reading every line.
+// the panel) then read the evidence along with the diff.
 package proof
 
 import (
@@ -112,7 +112,7 @@ func (p Proof) Missing() string {
 	case !p.OK:
 		return "the proof command failed"
 	case len(p.Evidence()) == 0:
-		return "the proof command succeeded but wrote no evidence to $" + EnvDir + " (screenshots, a video, logs)"
+		return "the proof command succeeded but wrote no evidence to $" + EnvDir + " (a test report or log)"
 	}
 	return ""
 }

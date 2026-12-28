@@ -38,6 +38,8 @@ type Foreman struct {
 	// Every is the scheduling interval; default one second. A new item or
 	// a decision wakes the foreman early.
 	Every time.Duration
+	// Clock, if set, is the time the daily budget is counted by; tests set it.
+	Clock func() time.Time
 
 	mu      sync.Mutex
 	cfg     *config.Config
@@ -54,6 +56,7 @@ type Foreman struct {
 	teamOnce sync.Once
 	board    *team.Board // the floor's team channel (team.go)
 	gardenMu sync.Mutex  // one gardener at a time (garden.go)
+	held     string      // why the scheduler last held the line (spend.go); under flow
 }
 
 // NewForeman creates a foreman for repo using cfg's blueprint. build makes
@@ -213,6 +216,10 @@ func (f *Foreman) RunUntilIdle(ctx context.Context) error {
 			}
 			return nil
 		}
+		if held := f.Held(); held != "" && inflight == 0 {
+			f.wg.Wait()
+			return fmt.Errorf("line held: %s", held)
+		}
 		select {
 		case <-ctx.Done():
 			f.wg.Wait()
@@ -236,7 +243,7 @@ func (f *Foreman) tick(ctx context.Context) {
 func (f *Foreman) schedule(ctx context.Context) {
 	f.flow.Lock()
 	defer f.flow.Unlock()
-	if stopped, _ := f.Line(); stopped || ctx.Err() != nil {
+	if stopped, _ := f.Line(); stopped || ctx.Err() != nil || f.holdForBudget() {
 		return
 	}
 	cfg := f.config()
@@ -254,16 +261,9 @@ func (f *Foreman) schedule(ctx context.Context) {
 		byID[it.ID] = it
 	}
 	for _, it := range items {
-		if it.Status != Queued || time.Now().Before(it.NotBefore) {
+		if !f.ready(it, byID) {
 			continue
 		}
-		if wait, dead := blocked(it, byID); dead != "" {
-			f.failBlocked(it.ID, dead)
-			continue
-		} else if wait {
-			continue
-		}
-		f.release(it, byID)
 		i := bp.Index(it.Stage)
 		if i < 0 {
 			f.fail(it.ID, fmt.Sprintf("stage %q is no longer in the blueprint", it.Stage))
@@ -281,6 +281,24 @@ func (f *Foreman) schedule(ctx context.Context) {
 			busy[st.Name]++
 		}
 	}
+}
+
+// ready reports whether a queued item may move now: its time has come and
+// every item it waits on has shipped. An item whose dependency failed fails.
+func (f *Foreman) ready(it *Item, byID map[string]*Item) bool {
+	if it.Status != Queued || time.Now().Before(it.NotBefore) {
+		return false
+	}
+	wait, dead := blocked(it, byID)
+	if dead != "" {
+		f.failBlocked(it.ID, dead)
+		return false
+	}
+	if wait {
+		return false
+	}
+	f.release(it, byID)
+	return true
 }
 
 // start moves a queued item into its station and runs the station in the

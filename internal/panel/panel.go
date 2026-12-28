@@ -19,6 +19,7 @@ import (
 	"github.com/chasehammett/relay/internal/forge"
 	"github.com/chasehammett/relay/internal/models"
 	"github.com/chasehammett/relay/internal/server"
+	"github.com/chasehammett/relay/internal/trust"
 	"github.com/chasehammett/relay/internal/workflows"
 	"github.com/chasehammett/relay/internal/workspace"
 )
@@ -132,5 +133,8 @@ func InitFactory(path string) error {
 	if _, err := config.Parse(out, filepath.Dir(path)); err != nil {
 		return err
 	}
-	return models.WriteFileAtomic(path, out)
+	if err := models.WriteFileAtomic(path, out); err != nil {
+		return err
+	}
+	return trust.Record(path) // relay's own starter line
 }

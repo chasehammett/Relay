@@ -29,7 +29,7 @@ type teamMessage struct {
 func (s *Server) teamFeed(w http.ResponseWriter, r *http.Request) {
 	b := s.F.Board()
 	if b == nil {
-		reply(w, map[string]any{"enabled": false, "messages": []any{}, "claims": map[string]string{}})
+		reply(w, map[string]any{"enabled": false, "messages": []any{}, "claims": map[string]string{}, "roster": []any{}})
 		return
 	}
 	all, err := b.All()
@@ -40,7 +40,7 @@ func (s *Server) teamFeed(w http.ResponseWriter, r *http.Request) {
 	since, _ := strconv.Atoi(r.URL.Query().Get("since"))
 	out := []teamMessage{}
 	for _, m := range all {
-		if m.ID > since && m.Kind != team.KindClaim {
+		if m.ID > since && m.Kind != team.KindClaim && m.Kind != team.KindJoin {
 			out = append(out, teamMessage{ID: m.ID, At: m.At.Format("2006-01-02T15:04:05Z07:00"), From: m.From, To: m.To,
 				Kind: m.Kind, Text: m.Text, Files: m.Files})
 		}
@@ -48,7 +48,11 @@ func (s *Server) teamFeed(w http.ResponseWriter, r *http.Request) {
 	if len(out) > 200 {
 		out = out[len(out)-200:]
 	}
-	reply(w, map[string]any{"enabled": true, "messages": out, "claims": team.Claims(all)})
+	roster := team.Roster(all)
+	if roster == nil {
+		roster = []team.Seat{}
+	}
+	reply(w, map[string]any{"enabled": true, "messages": out, "claims": team.Claims(all), "roster": roster})
 }
 
 // teamPost is you, on the floor channel: a note or an instruction every

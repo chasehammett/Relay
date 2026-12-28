@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/chasehammett/relay/internal/config"
+	"github.com/chasehammett/relay/internal/trust"
 )
 
 // Apply writes the plan's serving files under repo and merges its agents
@@ -49,7 +50,7 @@ func Apply(p Plan, repo, cfgPath string, factory func(small, big string) config.
 	if err != nil {
 		return wrote, err
 	}
-	if err := WriteFileAtomic(cfgPath, out); err != nil {
+	if err := writeTrusted(cfgPath, out); err != nil {
 		return wrote, err
 	}
 	return append(wrote, cfgPath), nil
@@ -166,4 +167,13 @@ func WriteFileAtomic(path string, b []byte) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// writeTrusted writes a config relay itself generated and trusts it, so it
+// runs without asking.
+func writeTrusted(path string, b []byte) error {
+	if err := WriteFileAtomic(path, b); err != nil {
+		return err
+	}
+	return trust.Record(path)
 }

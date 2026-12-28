@@ -6,6 +6,8 @@
 #   4. print the report
 # Usage, from the repository root: ./examples/eval-demo/demo.sh
 set -e
+# relay's own demo: it runs the config it just wrote, so trust it.
+export RELAY_TRUST=1
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 HERE="$ROOT/examples/eval-demo"
 go build -o "$ROOT/bin/relay" "$ROOT/cmd/relay"

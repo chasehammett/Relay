@@ -19,8 +19,10 @@ func Shell(ctx context.Context, dir, command string, extraEnv []string) ([]byte,
 // ShellWith is Shell that also sets the KEY=VALUE pairs in set, such as the
 // directory a proof command writes its evidence to.
 func ShellWith(ctx context.Context, dir, command string, extraEnv, set []string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "sh", "-c", command)
-	cmd.Dir = dir
+	cmd, err := sandboxed(ctx, dir, command)
+	if err != nil {
+		return []byte(err.Error()), err
+	}
 	cmd.Env = append(ShellEnvironment(os.Environ(), extraEnv), set...)
 	ownProcessGroup(cmd)
 	cmd.WaitDelay = 2 * time.Second

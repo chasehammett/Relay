@@ -89,14 +89,34 @@ func (c *Config) validateTeam() error {
 			return err
 		}
 	}
+	if err := c.validateTeamNames(); err != nil {
+		return err
+	}
 	if c.Team.MaxAsks < 0 {
 		return fmt.Errorf("team.max_asks must not be negative")
+	}
+	if c.Sandbox != nil && c.Sandbox.Kind != "bwrap" {
+		return fmt.Errorf("sandbox.kind %q is not supported; use \"bwrap\" (bubblewrap, Linux)", c.Sandbox.Kind)
 	}
 	if c.Proof != nil && strings.TrimSpace(c.Proof.Run) == "" {
 		return fmt.Errorf("proof.run is empty: give the command that shows the change works")
 	}
 	if len(c.Team.Advisors) > 0 && !c.Team.Enabled {
 		return fmt.Errorf("team.advisors is set but team.enabled is false; enable the team or remove the advisors")
+	}
+	return nil
+}
+
+// validateTeamNames checks team.names: one word each, unique, and never a
+// name the channel uses for something else.
+func (c *Config) validateTeamNames() error {
+	seen := map[string]bool{}
+	for _, n := range c.Team.Names {
+		k := strings.ToLower(strings.TrimSpace(n))
+		if k == "" || k == "all" || k == "human" || strings.ContainsAny(n, "/# \t") || seen[k] || slices.Contains(c.Team.Advisors, n) {
+			return fmt.Errorf("team.names: %q must be one unique word, not all, human or an advisor's name", n)
+		}
+		seen[k] = true
 	}
 	return nil
 }

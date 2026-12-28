@@ -40,7 +40,7 @@ func TestTeamWorkersCoordinateLive(t *testing.T) {
 		if r.Team == nil {
 			return agent.Result{}, errors.New("worker was not seated on the team")
 		}
-		if !strings.Contains(r.Prompt, "TEAM: you are") || !strings.Contains(r.Prompt, "lead [plan]") {
+		if !strings.Contains(r.Prompt, "TEAM: you are") || !strings.Contains(r.Prompt, "[plan]") || !strings.Contains(r.Prompt, "Who is who:") {
 			return agent.Result{}, errors.New("worker prompt lacks the team section and the lead's plan")
 		}
 		switch taskID(r.Prompt) {
@@ -83,7 +83,7 @@ func TestTeamWorkersCoordinateLive(t *testing.T) {
 		return agent.Result{Output: pass}, nil
 	}}
 	advisor := agent.Func{ID: "advisor", F: func(_ context.Context, r agent.Request) (agent.Result, error) {
-		if !r.ReadOnly || !strings.Contains(r.Prompt, "QUESTION FROM t2") {
+		if !r.ReadOnly || !strings.Contains(r.Prompt, "QUESTION FROM Finch") {
 			return agent.Result{}, errors.New("advisor must be read-only and see the question")
 		}
 		return agent.Result{Output: "yes, end with a newline", CostUSD: 0.02}, nil
@@ -105,7 +105,8 @@ func TestTeamWorkersCoordinateLive(t *testing.T) {
 	if got := branchFile(t, f.repoDir, rep.Integration, "cli.txt"); got != "calls SumAll; yes, end with a newline\n" {
 		t.Fatalf("t2 should build on t1's announcement and the advisor's answer: %q", got)
 	}
-	for _, want := range []string{"TEAM CHANNEL", "t1 [note] (sum.txt): the function is SumAll", "t2 -> advisor [question]", "advisor -> t2 [answer]", "t1 [done]: merged: add Sum"} {
+	// Names are handed out in plan order: t1 is Wren, t2 is Finch, the lead is Heron.
+	for _, want := range []string{"TEAM CHANNEL", "Heron [plan]", "- Wren, t1: add Sum", "Wren [note] (sum.txt): the function is SumAll", "Finch -> advisor [question]", "advisor -> Finch [answer]", "Wren [done]: merged: add Sum"} {
 		if !strings.Contains(verifierSaw, want) {
 			t.Errorf("verifier prompt lacks %q", want)
 		}
@@ -152,13 +153,13 @@ func TestTeamSectionForCLIAgents(t *testing.T) {
 	}
 	cli := &agent.CLI{ID: "claude", Command: []string{"claude", "-p", agent.PromptPlaceholder}}
 	s := f.p.teamSection(cli, f.p.seat("t3", "t3", ""))
-	for _, want := range []string{`you are "t3"`, "relay team read", "relay team claim", "relay team ask -to NAME", "advisors: opus"} {
+	for _, want := range []string{`you are Wren`, "relay team read", "relay team claim", "relay team ask -to NAME", "advisors: opus"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("CLI team section lacks %q:\n%s", want, s)
 		}
 	}
 	env := strings.Join(f.p.member("t3", "t3", "").Env(), " ")
-	if !strings.Contains(env, team.EnvBoard+"="+filepath.Join(f.p.Repo.RunDir(), "team.jsonl")) || !strings.Contains(env, team.EnvMember+"=t3") {
+	if !strings.Contains(env, team.EnvBoard+"="+filepath.Join(f.p.Repo.RunDir(), "team.jsonl")) || !strings.Contains(env, team.EnvMember+"=Wren") {
 		t.Fatalf("env: %s", env)
 	}
 }
@@ -214,13 +215,35 @@ func TestLateTeammateSeesEarlierClaims(t *testing.T) {
 	}
 	api := f.p.seat("api", "api", "")
 	s := f.p.teamSection(static("w", ""), api)
-	if !strings.Contains(s, "app/registry.go: held by core") {
+	if !strings.Contains(s, "app/registry.go: held by Wren") || !strings.Contains(s, "- Wren: builder on core") {
 		t.Fatalf("the late teammate's prompt must name the claim:\n%s", s)
 	}
 	if got, _ := api.Unread(); got != "" {
 		t.Fatalf("nothing is delivered twice: %q", got)
 	}
-	if own := f.p.teamSection(static("w", ""), core); strings.Contains(own, "held by core") {
+	if own := f.p.teamSection(static("w", ""), core); strings.Contains(own, "held by Wren") {
 		t.Fatalf("a teammate is not told about its own claims:\n%s", own)
+	}
+}
+
+// The planner says the goal back in its own words, and every worker builds
+// from that reading as well as the goal.
+func TestPlannerRestatesTheGoal(t *testing.T) {
+	plan := `{"understanding":"they want a.txt saying A, and nothing else changed","summary":"one","tasks":[{"id":"t1","title":"add a","instructions":"write a.txt","acceptance":"A"}]}`
+	var saw string
+	wk := agent.Func{ID: "w", F: func(_ context.Context, r agent.Request) (agent.Result, error) {
+		saw = r.Prompt
+		return agent.Result{Output: "ok"}, writeFile(r.Dir, "a.txt", "A\n")
+	}}
+	f := setup(t, &config.Config{Team: config.Team{Enabled: true}}, static("planner", plan), wk, nil, static("v", pass))
+	rep, err := f.p.Run(context.Background(), "a file")
+	if err != nil || !rep.Passed {
+		t.Fatalf("run: %v", err)
+	}
+	if rep.Plan.Understanding == "" || !strings.Contains(saw, "THE PLANNER'S READING OF IT:\nthey want a.txt saying A") {
+		t.Fatalf("worker prompt:\n%s", saw)
+	}
+	if !strings.Contains(saw, "The goal, as I understand it: they want a.txt") {
+		t.Fatalf("the lead's plan on the channel carries its reading:\n%s", saw)
 	}
 }

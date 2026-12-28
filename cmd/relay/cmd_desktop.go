@@ -28,6 +28,9 @@ func cmdDesktop(ctx context.Context, args []string) error {
 	dir := fs.String("C", ".", "repository")
 	_ = fs.Parse(args)
 
+	if err := requireTrustPath(*cfgPath); err != nil {
+		return err
+	}
 	f, err := openFactory(ctx, *cfgPath, *dir)
 	if err != nil {
 		return err

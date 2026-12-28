@@ -20,16 +20,21 @@ GOAL:
 TRACKED FILES:
 %s
 
+First say the goal back in your own words: what the person wants and why, and anything you are assuming. Workers build from your words, so a misunderstanding here is the most expensive mistake in the run.
+
 Reply with ONLY this JSON, no prose:
-{"summary": "one sentence", "tasks": [{"id": "t1", "title": "...", "instructions": "precise steps, file paths, function names", "acceptance": "how to tell it is done", "depends_on": [], "difficulty": "easy"}]}
+{"understanding": "the goal in your own words, with your assumptions", "summary": "one sentence", "tasks": [{"id": "t1", "title": "...", "instructions": "precise steps, file paths, function names", "acceptance": "how to tell it is done", "depends_on": [], "difficulty": "easy"}]}
 Task ids must be short and contain no spaces or slashes.
 difficulty is easy, medium or hard. Use hard for tasks with subtle logic, concurrency, security, or changes that span several modules.`, goal, files)
 }
 
-func workerPrompt(goal string, t Task, feedback string, attempt int) string {
+func workerPrompt(goal, understanding string, t Task, feedback string, attempt int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are a WORKER in a multi-agent coding pipeline. Implement exactly this task in the current checkout, nothing more.\n\n")
 	fmt.Fprintf(&b, "OVERALL GOAL (context only):\n%s\n\n", goal)
+	if understanding != "" {
+		fmt.Fprintf(&b, "THE PLANNER'S READING OF IT:\n%s\n\n", understanding)
+	}
 	fmt.Fprintf(&b, "TASK %s: %s\n\nINSTRUCTIONS:\n%s\n\nDONE WHEN:\n%s\n", t.ID, t.Title, t.Instructions, t.Acceptance)
 	if feedback != "" {
 		fmt.Fprintf(&b, "\nATTEMPT %d. The checkout still contains the previous attempt's changes. It failed with:\n%s\nFix the cause, do not delete or weaken tests to pass.\n", attempt, feedback)

@@ -20,7 +20,7 @@ The old column comes from running the same test file against commit 64eaefc: cop
 
 ## What it does
 
-**Tools** (`tools.go`, `search.go`). `list_files`, `find_files` (globs with `**`), `grep` (RE2, with a path and glob filter, at most 200 matches), and `read_file` with `offset` and `limit` for long files. `edit_file` replaces exact text that must be unique, or every match with `replace_all`. When nothing matches exactly but one block matches apart from trailing whitespace or line endings, it uses that block. `write_file` creates files, and `run_command` exists only with `allow_shell`. All of them are confined to the checkout, through symlinks too.
+**Tools** (`tools.go`, `search.go`). `list_files`, `find_files` (globs with `**`), `grep` (RE2, with a path and glob filter, at most 200 matches), and `read_file` with `offset` and `limit` for long files. `edit_file` replaces exact text that must be unique, or every match with `replace_all`. When nothing matches exactly but one block matches apart from trailing whitespace or line endings, it uses that block. `write_file` creates files, and `run_command` exists only with `allow_shell`; with `sandbox` set it runs in bubblewrap like the gates. All of them are confined to the checkout, through symlinks too.
 
 **Repair** (`repair.go`). When a server's tool parser misses the model's format, the call arrives as text. The harness recognizes four forms and runs the call:
 - Hermes and Qwen `<tool_call>{...}</tool_call>`

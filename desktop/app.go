@@ -21,8 +21,10 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/forge"
 	"github.com/chasehammett/relay/internal/panel"
+	"github.com/chasehammett/relay/internal/trust"
 	"github.com/chasehammett/relay/internal/workspace"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -142,6 +144,9 @@ func (a *App) open(dir string) error {
 			return err
 		}
 	}
+	if ok, err := a.trusted(cfg); err != nil || !ok {
+		return err
+	}
 	f, err := panel.Open(a.ctx, cfg, root, a.log)
 	if errors.Is(err, panel.ErrNoBlueprint) {
 		if !a.ask("relay.json has no factory line", "Add the default factory line to it?") {
@@ -194,6 +199,27 @@ func (a *App) closeLine() {
 		stop()
 		<-done
 	}
+}
+
+// trusted asks before running a repository's relay.json the first time,
+// or after it changed: a cloned repository's config runs commands as you.
+func (a *App) trusted(path string) (bool, error) {
+	c, err := config.Load(path)
+	if err != nil {
+		return false, err
+	}
+	if ok, err := trust.Trusted(path, c); err != nil || ok {
+		return ok, err
+	}
+	res, err := runtime.MessageDialog(a.ctx, runtime.MessageDialogOptions{
+		Type: runtime.WarningDialog, Title: "Trust this repository's relay.json?",
+		Message: trust.Explain(path, c) + "\nOpen it only if you trust these commands. relay asks again if the file changes.",
+		Buttons: []string{"Trust and open", "Cancel"}, DefaultButton: "Cancel", CancelButton: "Cancel",
+	})
+	if err != nil || res != "Trust and open" {
+		return false, nil
+	}
+	return true, trust.Record(path)
 }
 
 func (a *App) ask(title, message string) bool {

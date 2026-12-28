@@ -2,6 +2,8 @@
 # Runs relay end to end with shell-script agents. No API keys needed.
 # Usage: ./examples/script-agents/demo.sh   (from the repo root)
 set -e
+# relay's own demo: it runs the config it just wrote, so trust it.
+export RELAY_TRUST=1
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 go build -o "$ROOT/bin/relay" "$ROOT/cmd/relay"
 DEMO=$(mktemp -d)

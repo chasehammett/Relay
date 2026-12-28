@@ -32,10 +32,11 @@ func cmdAgent(ctx context.Context, args []string) error {
 	plan := fs.Bool("plan", false, "plan only: the agent reads the code and answers with a plan, changing nothing")
 	_ = fs.Parse(args)
 
-	cfg, err := config.Load(*cfgPath)
+	cfg, err := loadTrusted(*cfgPath)
 	if err != nil {
 		return err
 	}
+	cfg.ApplySandbox()
 	if *name == "" {
 		*name = cfg.Roles.Worker
 	}

@@ -1,6 +1,6 @@
 # Multi-agent simulation
 
-`examples/sim` runs the software factory through 25 scenarios with many agents at once, end to end, through the real `relay` binary. Each scenario:
+`examples/sim` runs the software factory through 26 scenarios with many agents at once, end to end, through the real `relay` binary. Each scenario:
 
 1. starts a fresh git repository holding a small Go module with a test
 2. writes a `relay.json` whose agents point at scripted model personas
@@ -48,7 +48,7 @@ When an item comes back for rework, a persona changes its file, as a model actin
 
 ## Results
 
-The latest run had all 25 scenarios passing every check. The last column comes from the driver's own checkout of each shipped branch, not from relay. In total, 61 branches were checked and 124 tests passed.
+The latest run had all 26 scenarios passing every check. The last column comes from the driver's own checkout of each shipped branch, not from relay. In total, 63 branches were checked and 128 tests passed.
 
 | scenario | items | time | requests | over Anthropic API | injected errors | `go test` on shipped branches | checks |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -77,6 +77,7 @@ The latest run had all 25 scenarios passing every check. The last column comes f
 | `epic-split` | done 8 (2 epics, 6 stories) | 5.0s | 46 | 0 | 0 | 14 tests passing | 6/6 |
 | `team-channel` | done 1 | 1.6s | 14 | 1 | 0 | 2 tests passing | 9/9 |
 | `team-off-control` | failed 1 | 1.8s | 10 | 0 | 0 | nothing shipped | 2/2 |
+| `sandboxed-checks` | done 2 | 1.8s | 14 | 0 | 0 | 4 tests passing | 3/3 |
 
 Each passing branch runs two tests: the module's own, and the one the worker wrote. In `epic-split` an API story's branch also carries its core story's code and test, so it runs three.
 
@@ -111,6 +112,7 @@ What each scenario checks:
   - Core adds it and writes a test. The registry lists core then api, no merge conflicts and no task is redone.
   - The lead's plan and both builders' `done` messages are on the channel.
 - **team-off-control**: the same plan and developers with the channel off. Neither can see the other, both edit the registry, and the merge conflicts. No channel file is created.
+- **sandboxed-checks**: the `qa` check runs in bubblewrap. It builds and tests the Go module, and passes only if it also cannot read a secret file the config hides, cannot write outside the checkout, and sees no network but loopback. Skipped where bubblewrap cannot start.
 
 ## What the simulation found
 

@@ -1,5 +1,5 @@
-// No proof, no merge: the run's proof command shows the merged change
-// working (screenshots, a recording, logs) before the verifier judges it.
+// No proof, no merge: the run's proof command (usually the full test suite)
+// shows the merged change working, and its report reaches the verifier.
 
 package pipeline
 
@@ -39,7 +39,8 @@ func (p *Pipeline) prove(ctx context.Context, rep *Report, round int, gatesOK bo
 		if missing != "" {
 			text = fmt.Sprintf("round %d: no proof yet: %s", round, missing)
 		}
-		_ = p.board.Post(team.Message{From: p.TeamPrefix + "verifier", Kind: team.KindProof, Text: text, Files: pr.Evidence()})
+		who := p.name("verifier", "the verifier: judges the merged result with its proof")
+		_ = p.board.Post(team.Message{From: who, Kind: team.KindProof, Text: text, Files: pr.Evidence()})
 	}
 	if missing != "" {
 		p.logf("round %d: %s", round, missing)

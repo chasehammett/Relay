@@ -79,7 +79,7 @@ func (s *solverSelection) build(ctx context.Context) ([]eval.Solver, error) {
 		solvers = append(solvers, eval.Gold{}, eval.Empty{}, eval.DeleteTests{})
 	}
 	if s.ablate != "" {
-		cfg, err := config.Load(s.ablate)
+		cfg, err := loadTrusted(s.ablate)
 		if err != nil {
 			return nil, err
 		}
@@ -90,7 +90,7 @@ func (s *solverSelection) build(ctx context.Context) ([]eval.Solver, error) {
 		solvers = append(solvers, ab...)
 	}
 	if s.chaos != "" {
-		cfg, err := config.Load(s.chaos)
+		cfg, err := loadTrusted(s.chaos)
 		if err != nil {
 			return nil, err
 		}
@@ -138,7 +138,7 @@ func parseSolver(ctx context.Context, spec string) (eval.Solver, error) {
 		if len(parts) != 2 {
 			return nil, fmt.Errorf("want relay:<config.json>, got %q", spec)
 		}
-		cfg, err := config.Load(parts[1])
+		cfg, err := loadTrusted(parts[1])
 		if err != nil {
 			return nil, err
 		}
@@ -148,7 +148,7 @@ func parseSolver(ctx context.Context, spec string) (eval.Solver, error) {
 		if len(parts) != 3 {
 			return nil, fmt.Errorf("want solo:<config.json>:<agent>, got %q", spec)
 		}
-		cfg, err := config.Load(parts[1])
+		cfg, err := loadTrusted(parts[1])
 		if err != nil {
 			return nil, err
 		}

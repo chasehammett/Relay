@@ -107,7 +107,12 @@ func (f *Foreman) Garden(min int) ([]Pattern, error) {
 			return added, err
 		}
 		if b := f.floorBoard(); b != nil {
-			_ = b.Post(team.Message{From: "gardener", Kind: team.KindRule,
+			cfg := f.config()
+			who, err := b.Join("gardener", "the gardener: turns mistakes the line keeps making into checks", team.Pool(cfg.Team.Names, cfg.Team.Advisors))
+			if err != nil {
+				who = "gardener"
+			}
+			_ = b.Post(team.Message{From: who, Kind: team.KindRule,
 				Text: fmt.Sprintf("%d items were sent back for: %s. Queued %s to turn it into a check.", len(p.Items), p.Example, it.ID)})
 		}
 		f.logf("gardener: %d items were sent back for %q; queued %s", len(p.Items), clip(p.Example, 60), it.ID)

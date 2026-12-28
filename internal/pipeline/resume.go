@@ -19,7 +19,7 @@ func (p *Pipeline) Resume(ctx context.Context, rep *Report) (*Report, error) {
 	if len(rep.Plan.Tasks) == 0 {
 		return p.Run(ctx, rep.Goal)
 	}
-	p.goal = rep.Goal
+	p.goal, p.understanding = rep.Goal, rep.Plan.Understanding
 	rep.Passed = false
 	rep.Outcomes = dropInterrupted(rep.Outcomes) // they run again
 	if err := p.recoverLanded(ctx, rep); err != nil {

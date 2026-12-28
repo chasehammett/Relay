@@ -45,7 +45,7 @@ The panel calls a `relay` station a build, a `gate` a check and a `human` an app
 - **relay**: the full planner → workers → verifier pipeline. The goal is the item plus every earlier station's document. A rework starts from the previous attempt's integration branch, with the feedback added to the goal. Each run is an ordinary relay run in `.relay/runs/<id>/`, so `relay view` and `relay pr` work on it.
 - **gate**: a shell command on the item's code. Exit 0 passes. `{branch}`, `{base}` and `{item}` are filled in, shell-quoted. With `"min_coverage": 80` it also reads the total coverage the command printed and fails under it.
   A check runs code an agent wrote, so it sees only PATH, HOME, locale, proxy and toolchain variables, never your API keys or tokens. Name any others it needs in `"env"` (`TestGatesCannotReadKeys`). This is not a sandbox: the command still runs as you.
-  With `"proof": true` the gate is a **proof station**: its command also gets `RELAY_PROOF_DIR` and must leave evidence there (screenshots, a video, logs). Exit 0 with no evidence fails. The item keeps the evidence, and its Proof tab on the panel shows the screenshots. See [TEAM.md](TEAM.md#no-proof-no-merge).
+  With `"proof": true` the gate is a **proof station**: its command also gets `RELAY_PROOF_DIR` and must leave evidence there: a test report, coverage, a log. Exit 0 with no evidence fails. The item keeps the evidence, and its Proof tab on the panel lists it. See [TEAM.md](TEAM.md#no-proof-no-merge).
 - **publish**: pushes the item, opens a pull or merge request and waits for CI on that exact commit. A red build goes back to `on_fail` with the failing jobs and the end of their logs. With `"merge": true` it merges once CI passes.
 - **human**: the item waits for an operator to approve it or send it back. An operator's note becomes the rework feedback. With `timeout_minutes` and `on_timeout`, the station decides by itself when nobody has answered; see [Running unattended](#running-unattended).
 
@@ -121,6 +121,10 @@ With `"lessons": true` on the factory, every rework records the failing station'
 Lessons are kept in `.relay/factory/lessons.jsonl` (the last 500), listed newest first by `relay factory lessons [-stage build]`, shown on the Stats page, and mirrored to `LESSONS.md` in the vault. It is astack's compound step done by the line itself: a mistake the line was told about once should not cost a rework on the next item. `TestLessonsReachTheNextItem` checks that a review's points reach the second item's build.
 
 The **gardener** goes one step further. With `"garden": {"min_repeats": 3}` it groups the lessons into mistakes, and once one has sent back three different items, queues an item to turn it into a check: a lint rule, a test or a gate. `relay factory garden` lists the mistakes the line keeps repeating; `-add` queues the work by hand. See [TEAM.md](TEAM.md#the-gardener).
+
+### A daily budget
+
+`budget_usd` caps one run. A line runs many, so `"budget_usd_per_day": 40` caps the whole line per local calendar day. Once today's spend reaches it, nothing new starts until midnight; work already running finishes, and each build gets at most what is left as its own budget. The panel's lamp says "budget spent", and `relay factory run -until-idle` stops with the reason. (`TestDailyBudgetHoldsTheLine`)
 
 ### The team channel
 
@@ -454,6 +458,7 @@ After four hours without an answer the station approves, and the item's history 
 
 ## Known limitations
 
+- A relay.json is code, so `relay serve`, `relay factory run` and the desktop app ask before running one you have not trusted. See [SECURITY.md](../SECURITY.md).
 - One process owns a line. There is no multi-user login: a token is one shared operator. A second relay command that finds the line open names the running panel's address, so it can be sent there with `-server`.
 - A story that waits on several others starts from the branch of the last one to finish, not from a merge of all of them.
 - Timed approvals count from when the item reached the station, in whole minutes.

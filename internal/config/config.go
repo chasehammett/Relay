@@ -9,6 +9,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/chasehammett/relay/internal/agent"
 	"os"
 	"path/filepath"
 	"strings"
@@ -135,12 +136,15 @@ type Config struct {
 	// Proof is the command that shows the merged change works, run after the
 	// gates pass and shown to the verifier. See ProofSpec.
 	Proof *ProofSpec `json:"proof,omitempty"`
+	// Sandbox confines the commands that run agent-written code: gates,
+	// proof, check stations and run_command. See SandboxSpec.
+	Sandbox *SandboxSpec `json:"sandbox,omitempty"`
 	// Factory, if set, is the blueprint relay serve and relay factory run.
 	Factory *Factory `json:"factory,omitempty"`
 }
 
-// ProofSpec is how a run proves its change works, the way a person would:
-// start the app, click through it, record what happened. Run executes in the
+// ProofSpec is how a run proves its change works: usually the full test
+// suite, writing its report as evidence. Run executes in the
 // merged checkout with RELAY_PROOF_DIR set to an empty directory for the
 // evidence. With Required, a run passes only when Run exits 0 and leaves at
 // least one file there.
@@ -149,6 +153,28 @@ type ProofSpec struct {
 	Required       bool     `json:"required,omitempty"`
 	TimeoutMinutes int      `json:"timeout_minutes,omitempty"`
 	Env            []string `json:"env,omitempty"`
+}
+
+// SandboxSpec confines commands on agent-written code with bubblewrap
+// (Linux): the machine read-only except the checkout, /tmp and build
+// caches; SSH, cloud and registry credentials and agents' logins hidden;
+// no network unless Network is true. Hide and Write add paths, absolute or
+// under the home folder.
+type SandboxSpec struct {
+	Kind    string   `json:"kind"`
+	Network bool     `json:"network,omitempty"`
+	Hide    []string `json:"hide,omitempty"`
+	Write   []string `json:"write,omitempty"`
+}
+
+// ApplySandbox makes the config's sandbox the one every command on
+// agent-written code runs in, or turns it off.
+func (c *Config) ApplySandbox() {
+	if c.Sandbox == nil {
+		agent.SetSandbox(nil)
+		return
+	}
+	agent.SetSandbox(&agent.Sandbox{Kind: c.Sandbox.Kind, Network: c.Sandbox.Network, Hide: c.Sandbox.Hide, Write: c.Sandbox.Write})
 }
 
 // Team configures the channel agents share while they work at once.
@@ -160,6 +186,9 @@ type Team struct {
 	Advisors []string `json:"advisors,omitempty"`
 	// MaxAsks caps each teammate's questions to advisors per task (default 3).
 	MaxAsks int `json:"max_asks,omitempty"`
+	// Names are what teammates are called, handed out in order, each once
+	// per channel. Default: a list of bird names (team.Names).
+	Names []string `json:"names,omitempty"`
 }
 
 // Routing decides which worker gets each task and each attempt.

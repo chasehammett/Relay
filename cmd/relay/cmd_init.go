@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/chasehammett/relay/internal/panel"
+	"github.com/chasehammett/relay/internal/trust"
 )
 
 func cmdInit(args []string) error {
@@ -25,6 +26,10 @@ func cmdInit(args []string) error {
 		return err
 	}
 	if err := os.WriteFile(*cfgPath, b, 0o644); err != nil {
+		return err
+	}
+	// relay wrote it, so it runs without asking (until someone changes it).
+	if err := trust.Record(*cfgPath); err != nil {
 		return err
 	}
 	fmt.Printf("wrote %s. It is set up for Amazon Bedrock; edit agents to use another provider. Check the gates fit your project, then run relay doctor.\n", *cfgPath)

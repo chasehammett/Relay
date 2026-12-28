@@ -209,14 +209,7 @@ func localFactory(ctx context.Context, f *factory.Foreman, a factoryArgs) error 
 	case "garden":
 		return gardenCommand(os.Stdout, f, a)
 	case "run":
-		if a.idle {
-			err := f.RunUntilIdle(ctx)
-			_ = printItems(os.Stdout, f.Store.List())
-			return err
-		}
-		fmt.Fprintln(os.Stderr, "running the line; Ctrl-C to stop (work in progress is cut short and runs again next time)")
-		f.Run(ctx)
-		return nil
+		return runLine(ctx, f, a)
 	}
 	actions := map[string]func(string) (*factory.Item, error){
 		"show":    f.Store.Get,
@@ -394,6 +387,9 @@ func cmdServe(ctx context.Context, args []string) error {
 	openUI := fs.Bool("open", false, "open the panel in a browser")
 	_ = fs.Parse(args)
 
+	if err := requireTrustPath(*cfgPath); err != nil {
+		return err
+	}
 	f, err := openFactory(ctx, *cfgPath, *dir)
 	if err != nil {
 		return err
@@ -542,5 +538,22 @@ func gardenCommand(w io.Writer, f *factory.Foreman, a factoryArgs) error {
 		}
 		fmt.Fprintf(w, "%d items  %s\n          %s; %s\n", len(p.Items), p.Example, strings.Join(p.Stations, ", "), state)
 	}
+	return nil
+}
+
+// runLine runs the line from the terminal, once its config is trusted.
+func runLine(ctx context.Context, f *factory.Foreman, a factoryArgs) error {
+	if _, path := f.Config(); path != "" {
+		if err := requireTrustPath(path); err != nil {
+			return err
+		}
+	}
+	if a.idle {
+		err := f.RunUntilIdle(ctx)
+		_ = printItems(os.Stdout, f.Store.List())
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "running the line; Ctrl-C to stop (work in progress is cut short and runs again next time)")
+	f.Run(ctx)
 	return nil
 }

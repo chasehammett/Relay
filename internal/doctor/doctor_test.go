@@ -224,3 +224,25 @@ func TestDoctorChecksTheTeam(t *testing.T) {
 		t.Errorf("team ok: %+v", c)
 	}
 }
+
+func TestDoctorChecksTheSandbox(t *testing.T) {
+	cfg := &config.Config{Agents: map[string]config.AgentSpec{"c": {Type: "cli", Command: []string{"claude"}}},
+		Roles: config.Roles{Planner: "c", Worker: "c", Verifier: "c"}}
+	env := fakeEnv(nil, nil)
+	if c := find(t, Run(context.Background(), cfg, repo(t, true), env), "sandbox"); c.Status != Warn || !strings.Contains(c.Detail, "off") {
+		t.Errorf("no sandbox: %+v", c)
+	}
+	cfg.Sandbox = &config.SandboxSpec{Kind: "bwrap"}
+	if c := find(t, Run(context.Background(), cfg, repo(t, true), env), "sandbox"); c.Status != Fail || !strings.Contains(c.Detail, "not installed") {
+		t.Errorf("bwrap missing: %+v", c)
+	}
+	env.LookPath = func(f string) (string, error) { return "/usr/bin/" + f, nil }
+	env.RunSandbox = func(context.Context, string) error { return errors.New("no user namespaces") }
+	if c := find(t, Run(context.Background(), cfg, repo(t, true), env), "sandbox"); c.Status != Fail || !strings.Contains(c.Detail, "no user namespaces") {
+		t.Errorf("bwrap cannot start: %+v", c)
+	}
+	env.RunSandbox = func(context.Context, string) error { return nil }
+	if c := find(t, Run(context.Background(), cfg, repo(t, true), env), "sandbox"); c.Status != OK || !strings.Contains(c.Detail, "network off") {
+		t.Errorf("working sandbox: %+v", c)
+	}
+}

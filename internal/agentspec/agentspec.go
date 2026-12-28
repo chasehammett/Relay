@@ -189,7 +189,22 @@ func Export(cfg *config.Config) ([]byte, error) {
 	b.edge(plan, "", implement)
 	b.edge(implement, "", gatesNode)
 	b.edge(gatesNode, "", gatesOK)
-	b.edge(gatesOK, "pass", verify)
+	if cfg.Proof != nil {
+		// No proof, no merge: the proof command runs between the gates and
+		// the verifier, and the verifier reads its evidence.
+		prove := b.node("ToolNode", "prove", "Runs the proof command (usually the full test suite) and keeps its report as evidence", obj{
+			"inputs": props("changes"), "outputs": props("evidence"), "branches": []string{"next"},
+			"tool": b.component("ServerTool", "tool-prove", "prove",
+				"Runs "+cfg.Proof.Run+" with RELAY_PROOF_DIR set and returns the evidence files", obj{
+					"inputs": props("changes"), "outputs": props("evidence"),
+				}),
+		})
+		b.edge(gatesOK, "pass", prove)
+		b.edge(prove, "", verify)
+		b.data(implement, "changes", prove, "changes")
+	} else {
+		b.edge(gatesOK, "pass", verify)
+	}
 	if r.Escalation != "" && cfg.EscalationAttempts > 0 {
 		escalate := b.agentNode(cfg, "escalate", r.Escalation, "escalation",
 			"The cheaper worker could not finish a task from {{plan}} toward {{goal}}. Finish it.",
@@ -237,6 +252,9 @@ func Export(cfg *config.Config) ([]byte, error) {
 			"fallbacks":           fallbacks,
 			"routing":             cfg.Routing,
 			"gate_names":          gateNames,
+			"team":                cfg.Team,
+			"proof":               cfg.Proof,
+			"sandbox":             cfg.Sandbox,
 		}},
 		"inputs":                   props("goal"),
 		"outputs":                  props("verdict"),

@@ -159,3 +159,40 @@ func TestPostCleansInput(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryTeammateGetsAUniqueName(t *testing.T) {
+	b := board(t)
+	a, _ := b.Join("f-1/t1", "builder on t1", nil)
+	c, _ := b.Join("f-1/t2", "builder on t2", nil)
+	again, _ := b.Join("f-1/t1", "ignored", nil)
+	if a != "Wren" || c != "Finch" || again != "Wren" {
+		t.Fatalf("names: %s %s %s", a, c, again)
+	}
+	// A pool that runs out goes round again with a number.
+	b2 := board(t)
+	var got []string
+	for i := 0; i < 5; i++ {
+		n, err := b2.Join(fmt.Sprintf("s%d", i), "r", []string{"Ada", "Bo"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, n)
+	}
+	if strings.Join(got, ",") != "Ada,Bo,Ada-2,Bo-2,Ada-3" {
+		t.Fatalf("names past the pool: %v", got)
+	}
+	all, _ := b.All()
+	r := Roster(all)
+	if len(r) != 2 || r[1] != (Seat{Name: "Finch", Seat: "f-1/t2", Role: "builder on t2"}) {
+		t.Fatalf("roster: %+v", r)
+	}
+	if s := FormatRoster(r, "Wren"); s != "- Finch: builder on t2\n" {
+		t.Fatalf("roster for Wren: %q", s)
+	}
+	if p := Pool(nil, []string{"wren"}); p[0] != "Finch" {
+		t.Fatalf("an advisor's name is never handed out: %v", p[:2])
+	}
+	if !(Message{To: "wren"}).For("Wren") {
+		t.Fatal("names are matched without case")
+	}
+}

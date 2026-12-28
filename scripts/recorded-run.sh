@@ -13,6 +13,8 @@
 #   4. Writes the HTML timeline and copies the run's files to
 #      docs/runs/<run-id>/ in this repository.
 set -euo pipefail
+# relay's own demo: it runs the config it just wrote, so trust it.
+export RELAY_TRUST=1
 repo=$(cd "$1" && pwd); goal=$2; cfg=${3:-$repo/relay.json}
 here=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)

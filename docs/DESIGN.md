@@ -227,6 +227,9 @@ None of these were caught by the original unit tests. The first two were caught 
 | `team.enabled` | false | put the agents of a run (and every station on the factory floor) on a shared team channel; see [TEAM.md](TEAM.md) |
 | `team.advisors` | none | agents any teammate can ask and wait for: read-only, on the run's budget |
 | `team.max_asks` | 3 | questions each teammate may put to advisors per task |
+| `team.names` | bird names (Wren, Finch, Heron, ...) | what teammates are called; each name is handed out once per channel |
+| `sandbox.kind`, `sandbox.network`, `sandbox.hide`, `sandbox.write` | none, false, none, none | run gates, proof, check stations and `run_command` in bubblewrap (Linux); see [SECURITY.md](../SECURITY.md) |
+| `factory.budget_usd_per_day` | none | what the whole line may spend in a local calendar day; once reached nothing new starts until midnight |
 | `proof.run`, `proof.required`, `proof.timeout_minutes`, `proof.env` | none, false, 15, none | the command that shows the merged change works, run after the gates with `RELAY_PROOF_DIR` set; required: no evidence, no pass |
 | `factory.stages[].proof` | false | a gate station that must leave evidence in `RELAY_PROOF_DIR`; the item keeps it and the panel shows it |
 | `factory.garden.min_repeats` | 3 | the gardener queues an item to turn a mistake into a check once it has sent back this many different items; needs `factory.lessons` |
@@ -321,9 +324,22 @@ The simulation shows the difference: the same plan, the same scripted developers
 
 ### 29. No proof, no merge
 
-Gates prove the code builds and its tests pass, which says little about whether the app works when someone uses it. A `proof` command runs after the gates in the merged checkout with `RELAY_PROOF_DIR` pointing at an empty directory, and does what a person would: start the app, click through it, take screenshots, save logs. Proof is the command exiting 0 and leaving at least one file. The verifier is shown the evidence, a required proof that is missing fails the round with a fix task, and the panel shows a proof station's screenshots on the item. Evidence files are served through `os.Root`, so neither `..` nor a link reaches outside the visit's folder, and only as images, video or plain text. (`TestRequiredProof`, `TestProofStation`, `TestProofFilesStayInTheirFolder`)
+A gate says pass or fail and keeps nothing. Reviewers, a model or a person, judged a change from its diff and a one-word result. A `proof` command, usually the full test suite, runs after the gates in the merged checkout with `RELAY_PROOF_DIR` pointing at an empty directory, and writes its report there: a JUnit file, coverage, a log. Proof is the command exiting 0 and leaving at least one file. The verifier reads the evidence with the diff, a required proof that is missing fails the round with a fix task, and a proof station keeps the evidence on the item for the panel. Evidence files are served through `os.Root`, so neither `..` nor a link reaches outside the visit's folder, and only as plain text, or as images and video when a test produced them. Browser screenshots were considered and left out: a test suite already proves behavior, and driving a UI from the line costs more than it tells a reviewer. (`TestRequiredProof`, `TestProofStation`, `TestProofFilesStayInTheirFolder`)
 
 A **gardener** closes the other loop. Lessons record what reviewers send back; the gardener groups them into mistakes (same keywords after folding word endings), and once one has sent back enough different items, queues an item to make it impossible to repeat: a lint rule, a test or a gate, not another comment. Each mistake is gardened once. (`TestGardenerGroupsRepeatedMistakes`, `TestGardenerRunsOnTheLine`)
+
+### 30. Every agent has a name
+
+A task ID says what is being built, not who is building it, and a channel where `f-1228-1110/t2` talks to `review#f-1228-1110` is hard to follow. Every teammate now joins the channel with a name from a pool (birds by default, or `team.names`), once per channel, and the roster says what each one works on. Agents address each other by name, the panel shows names with their roles, and `RELAY_TEAM_MEMBER` carries the name to a CLI agent. Names are handed out under a lock and recorded as join messages, so two agents never share one and a resumed run keeps its names. (`TestEveryTeammateGetsAUniqueName`)
+
+The lead also says the goal back in its own words, with its assumptions (pstack's `in-your-own-words`). Every builder's prompt carries that reading, and it is the first line of the lead's plan on the channel: when a run builds the wrong thing, this is where it shows. (`TestPlannerRestatesTheGoal`)
+
+### 31. Models propose; fixed controls decide
+
+NVIDIA's NOCA puts this rule at the center of computer-use agents, and relay's review found three places where it did not hold:
+- **A config is code.** A cloned repository's relay.json can name any command. relay now runs a config only once it is trusted, per file and per content, like direnv; a changed config is asked about again. (`TestTrustIsPerFileAndContent`, `TestUntrustedConfigIsRefused`)
+- **Agent-written code ran with your files in reach.** Gates and `run_command` had a scrubbed environment but could read `~/.ssh`. With `sandbox`, they run in bubblewrap: read-only machine, writable checkout and caches, credentials hidden, network off by default, and a sandbox that cannot start fails the command instead of running it unconfined. (`TestSandboxConfinesCommands`)
+- **An unattended line had no ceiling.** `budget_usd` capped one run, but a line runs many. `factory.budget_usd_per_day` holds the whole line once a day's spend reaches it, and each build gets at most what is left as its budget. (`TestDailyBudgetHoldsTheLine`)
 
 ## Known limitations
 
@@ -331,6 +347,7 @@ A **gardener** closes the other loop. Lessons record what reviewers send back; t
 - A story that waits on several others starts from the branch of the last one to finish, not from a merge of all of them.
 - `pre_tool_hook` applies to relay's own harness. CLI agents use their own hooks. Read-only calls reach a CLI agent only through `read_only_args`, which `relay init` and the generated Claude Code and Codex harnesses set; a CLI agent without it gets the instruction only.
 - The team channel trusts its members' names: a CLI agent can set `RELAY_TEAM_MEMBER` to post as another teammate. It is a coordination channel among the run's own agents, not an authenticated one.
+- The sandbox is bubblewrap, so Linux only. On macOS and Windows, run relay in a container or a VM for a repository you do not trust.
 - Advisor answers a CLI agent gets through `relay team ask` are charged to the ledger when the run ends, not checked against `budget_usd` while it runs.
 - `{packages}` scoping understands Go. Other languages can use `{files}`, or keep gates at full scope.
 - relay has not been benchmarked against a single agent with real models. `scripts/benchmark.sh` does that.

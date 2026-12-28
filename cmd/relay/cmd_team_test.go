@@ -67,3 +67,21 @@ func TestTeamCommand(t *testing.T) {
 		}
 	}
 }
+
+// An untrusted config is refused when nobody is at a terminal to ask, and
+// relay trust records it.
+func TestUntrustedConfigIsRefused(t *testing.T) {
+	t.Setenv("RELAY_TRUST", "")
+	t.Setenv("RELAY_TRUST_FILE", filepath.Join(t.TempDir(), "trusted.json"))
+	cfg := filepath.Join(t.TempDir(), "relay.json")
+	os.WriteFile(cfg, []byte(`{"agents":{"a":{"type":"cli","command":["true"]}},"roles":{"planner":"a","worker":"a","verifier":"a"}}`), 0o600)
+	if _, err := loadTrusted(cfg); err == nil || !strings.Contains(err.Error(), "not trusted yet") {
+		t.Fatalf("want a refusal, got %v", err)
+	}
+	if err := cmdTrust([]string{"-c", cfg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadTrusted(cfg); err != nil {
+		t.Fatalf("after relay trust: %v", err)
+	}
+}

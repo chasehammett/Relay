@@ -142,6 +142,7 @@ type AgentFactory func(name string, build func() (agent.Agent, error)) (agent.Ag
 
 // BuildRolesWith is BuildRoles with a custom factory; nil means Build.
 func BuildRolesWith(ctx context.Context, c *Config, factory AgentFactory) (RoleAgents, error) {
+	c.ApplySandbox()
 	b := &roleBuilder{ctx: ctx, cfg: c, built: map[string]agent.Agent{}, factory: factory}
 	return b.roles()
 }
@@ -156,6 +157,7 @@ type Builder struct {
 
 // NewBuilder returns a Builder for c; factory may be nil.
 func NewBuilder(ctx context.Context, c *Config, factory AgentFactory) *Builder {
+	c.ApplySandbox()
 	return &Builder{b: &roleBuilder{ctx: ctx, cfg: c, built: map[string]agent.Agent{}, factory: factory}}
 }
 

@@ -27,12 +27,13 @@ goal ─► Planner ─► tasks + dependencies ─► Workers in parallel git w
                      gates + proof + Verifier ─► pass, or fix tasks → next round
 ```
 
-**Status.** An independent review in December 2026 attacked relay as a distributed system. It caused every failure for real and mutation-tested the suite. It found two cases that reported a wrong pass and eleven other problems. All are fixed, each with a test that reproduces it. A security test in late December attacked the control panel and the agent sandbox and found one hole, a symlink into `.git`, now closed; `make pentest` repeats its 244 attacks in CI. The review, the security test, the fixes and what is still open are in [docs/FINDINGS.md](docs/FINDINGS.md) and [SECURITY.md](SECURITY.md). relay has **not yet** been benchmarked against a single agent with real models; [`scripts/benchmark.sh`](scripts/benchmark.sh) is how that will be done.
+**Status.** An independent review in December 2026 attacked relay as a distributed system. It caused every failure for real and mutation-tested the suite. It found two cases that reported a wrong pass and eleven other problems. All are fixed, each with a test that reproduces it. A security test in late December attacked the control panel and the agent sandbox and found one hole, a symlink into `.git`, now closed; `make pentest` repeats its 244 attacks in CI. relay asks before running a relay.json you have not trusted, and on Linux can run every command on agent-written code in a bubblewrap sandbox with your keys hidden and the network off. The review, the security test, the fixes and what is still open are in [docs/FINDINGS.md](docs/FINDINGS.md) and [SECURITY.md](SECURITY.md). relay has **not yet** been benchmarked against a single agent with real models; [`scripts/benchmark.sh`](scripts/benchmark.sh) is how that will be done.
 
 **Harness.** relay has its own agent loop for models reached through an API, built for open-weight models on vLLM or Ollama. It has targeted edits, grep and ranged reads. It repairs tool calls written as text or with broken JSON, keeps long tasks inside the context window, and runs your gates before the model is allowed to finish. Planners and verifiers get read-only tools, so a judge cannot edit the work it judges, and a `pre_tool_hook` can veto any tool call before it runs. On eight scripted open-model failure modes it passes 8 of 8; relay 0.1's loop passed 1. `relay agent` runs it in your checkout like Claude Code (`-plan` for a read-only plan first), and any open model can also be driven by Claude Code or Codex instead. See [docs/HARNESS.md](docs/HARNESS.md).
 
 **Team.** With `"team": {"enabled": true}`, the agents of a run share a channel, like a dev team's chat:
-- **The lead posts the plan.** Every builder sees who is doing what.
+- **Every agent has a name.** Wren, Finch, Heron, or names you pick, so agents address each other and you can follow who did what.
+- **The lead posts the plan.** It says the goal back in its own words first, and every builder sees who is doing what.
 - **Files are claimed as they are edited.** A builder about to touch a file a teammate holds is told who, and agrees the change with them instead of colliding at merge time.
 - **Notes reach teammates live.** A builder that renames a function tells the others, and they get it after their next tool call.
 - **Advisors answer questions.** A cheap local model that is stuck asks a frontier model, read-only and on the run's budget.
@@ -40,9 +41,9 @@ goal ─► Planner ─► tasks + dependencies ─► Workers in parallel git w
 
 Claude Code and Codex join from their shell with `relay team`, and you can watch the channel or post to it from the panel's Team tab or `relay team log -follow`. In the simulation, two builders who both need one file coordinate and merge cleanly; the same plan with the channel off conflicts. See [docs/TEAM.md](docs/TEAM.md).
 
-**No proof, no merge.** A `proof` command shows the merged change working the way a person would check it: start the app, click through it with Playwright, take screenshots, save the logs. The verifier gets the evidence, the panel shows the screenshots, and a run or a proof station does not pass without it. A **gardener** watches what reviewers keep sending back and, once a mistake has hit enough items, queues the work to turn it into a lint rule, a test or a gate, so nobody has to say it a third time.
+**No proof, no merge.** A `proof` command, usually your full test suite, runs on the merged change and writes its report (a JUnit file, coverage, a log) as evidence. The verifier reads it with the diff, the panel keeps it on the item, and a run or a proof station does not pass without it. A **gardener** watches what reviewers keep sending back and, once a mistake has hit enough items, queues the work to turn it into a lint rule, a test or a gate, so nobody has to say it a third time.
 
-**Software factory.** relay also runs as a line. A queue of work items goes through stations you define: brief, spec, plan review, a human check, a relay build, review, QA and ship. Each station has its own model, and reworks go to stronger ones. A split station breaks an epic into stories that ship in order, schedules add recurring work, and a timed approval keeps an unattended line moving. It runs on open-weight models on your own GPU or a VPS, with a web control panel or a desktop window. See [The software factory](#the-software-factory).
+**Software factory.** relay also runs as a line. A queue of work items goes through stations you define: brief, spec, plan review, a human check, a relay build, review, QA and ship. Each station has its own model, and reworks go to stronger ones. A split station breaks an epic into stories that ship in order, schedules add recurring work, a timed approval keeps an unattended line moving, and a daily budget caps what the whole line spends. It runs on open-weight models on your own GPU or a VPS, with a web control panel or a desktop window. See [The software factory](#the-software-factory).
 
 **Cost.** relay treats tokens as a budget. Anthropic agents use prompt caching, and cached tokens from OpenAI, OpenRouter, DeepSeek and vLLM are priced at their discount. Station prompts are sized to the model's context window, so a 32K local model's prompt dropped from about 129,000 characters to 47,700. Claude Code and Codex judges run read-only. Any OpenAI-compatible provider is one `base_url` away. See [docs/COST.md](docs/COST.md).
 
@@ -150,7 +151,8 @@ Then, in your repository:
 
 ```sh
 relay init                                   # writes relay.json (planner Claude Code, worker Ergo on Bedrock)
-relay doctor                                 # checks git, every agent's binary or credentials, gates, budget
+relay doctor                                 # checks git, every agent's binary or credentials, gates, budget, sandbox
+relay trust                                  # allow the commands relay.json runs; relay asks again if it changes
 relay agent "add rate limiting to /login"    # one agent in this checkout, through relay's harness
 relay agent -plan "add rate limiting"        # read-only: a plan, no changes
 relay plan "add rate limiting to /login"     # see the plan only
@@ -215,7 +217,7 @@ relay spec -c relay.json > relay.agentspec.json        # Oracle Open Agent Speci
 }
 ```
 
-Ready-made setups are in [`examples/configs/`](examples/configs): mixed CLI and Bedrock (`multi-model.json`), hosted OpenAI-compatible APIs (`openai-compatible.json`), fully local through Ollama (`local-only.json`), a factory that mixes a local model, Claude through the Anthropic API and GPT in one line (`mixed-factory.json`), and a line built to run unattended, with a split station, schedules, a timed approval and a tool hook (`unattended-factory.json`, with its hook in `hooks/guard.sh`), and a cheap line: a local model builds, DeepSeek, Groq and OpenRouter take overflow and hard tasks, and Claude plans and verifies (`cheap-inference.json`), and a dev team: a lead that splits the work, local and Codex builders on a shared channel, Claude Opus as the advisor, a Playwright proof station and the gardener (`dev-team.json`, see [docs/TEAM.md](docs/TEAM.md)). To compare models head to head on your own tasks, run one config per model:
+Ready-made setups are in [`examples/configs/`](examples/configs): mixed CLI and Bedrock (`multi-model.json`), hosted OpenAI-compatible APIs (`openai-compatible.json`), fully local through Ollama (`local-only.json`), a factory that mixes a local model, Claude through the Anthropic API and GPT in one line (`mixed-factory.json`), and a line built to run unattended, with a split station, schedules, a timed approval and a tool hook (`unattended-factory.json`, with its hook in `hooks/guard.sh`), and a cheap line: a local model builds, DeepSeek, Groq and OpenRouter take overflow and hard tasks, and Claude plans and verifies (`cheap-inference.json`), and a dev team: a lead that splits the work, local and Codex builders on a shared channel, Claude Opus as the advisor, a proof station that keeps the test report, and the gardener (`dev-team.json`, see [docs/TEAM.md](docs/TEAM.md)). To compare models head to head on your own tasks, run one config per model:
 
 ```sh
 relay eval -tasks tasks.jsonl -solver relay:ergo.json -solver relay:kimi.json -solver relay:gpt.json
@@ -310,7 +312,7 @@ scripts/                benchmark.sh, recorded-run.sh, validate_agentspec.py, ch
 ```sh
 make check     # gofmt, go vet, go test -race -cover
 make lint      # staticcheck (all checks), errcheck, govulncheck, complexity budget, doc references
-make sim       # 25 multi-agent factory scenarios against scripted model personas
+make sim       # 26 multi-agent factory scenarios against scripted model personas
 make pentest   # attack a running panel: tokens, cross-site, DNS rebinding, traversal, symlinks, team channel, proof files
 ```
 
@@ -327,7 +329,7 @@ Every package has tests, all run under the race detector. The CLI is tested end 
 - **Chaos tests:** take down each role on purpose.
 - **OpenAI adapter and GitHub client:** tested against fake servers that speak the real wire formats.
 - **Real-world pack:** five projects in Python, JavaScript, Rust, Go and Java, each with a real bug, visible tests and hidden tests, run through a Claude line (Haiku, Sonnet, Opus) or any other config. See [examples/realworld](examples/realworld/README.md).
-- **Multi-agent simulation:** 25 scenarios drive the real binary through factory lines with many agents at once, building a Go module whose tests run at every gate. Scripted personas speak both the OpenAI and Anthropic APIs, write tool calls in every sloppy format, error, rate-limit, die, review leniently or strictly, forget verdicts, and write code that fails its tests. The scenarios cover tests caught and fixed inside a call, bad code blocked, cascades, panels under each quorum, fallbacks, the andon, load under concurrency caps, compaction, and epics split into stories that ship in order, and two builders coordinating on the team channel against a control with it off. The first run found five bugs, now fixed. Every shipped branch is then checked out and tested again without trusting relay. See [docs/SIMULATION.md](docs/SIMULATION.md).
+- **Multi-agent simulation:** 26 scenarios drive the real binary through factory lines with many agents at once, building a Go module whose tests run at every gate. Scripted personas speak both the OpenAI and Anthropic APIs, write tool calls in every sloppy format, error, rate-limit, die, review leniently or strictly, forget verdicts, and write code that fails its tests. The scenarios cover tests caught and fixed inside a call, bad code blocked, cascades, panels under each quorum, fallbacks, the andon, load under concurrency caps, compaction, and epics split into stories that ship in order, two builders coordinating on the team channel against a control with it off, and checks confined to a sandbox. The first run found five bugs, now fixed. Every shipped branch is then checked out and tested again without trusting relay. See [docs/SIMULATION.md](docs/SIMULATION.md).
 - **Harness:** eight open-model failure modes over HTTP (all pass; relay 0.1 passed one), repair rules, compaction that never sends a turn over the window, and checks inside the loop. `relay agent` is tested on the built binary.
 - **Factory:** the whole line, rework through the cascade, the andon, WIP limits, cancellation and crash recovery, on real git repositories, with the real pipeline as a station. Panels under each quorum, a panelist that errors, lessons reaching the next item, and a vault whose every wikilink resolves. The panel's API is tested over HTTP, including token checks, config edits that must validate before they write, and an explorer that will not serve an ignored `.env`, a path with `../` or a symlink out of the checkout.
 - **MCP server:** tested in memory and over stdio against the built binary, with the official Go SDK client.
@@ -344,7 +346,7 @@ Bugs found and fixed:
 - [DESIGN.md](docs/DESIGN.md): architecture and the reasoning behind each decision
 - [HARNESS.md](docs/HARNESS.md): relay's agent loop, what it repairs, other harnesses on the same model, `relay agent`
 - [FACTORY.md](docs/FACTORY.md): the software factory, the control panel, the desktop app, and running on your own hardware
-- [SIMULATION.md](docs/SIMULATION.md): 25 multi-agent scenarios against scripted model personas, their results, and the bugs they found
+- [SIMULATION.md](docs/SIMULATION.md): 26 multi-agent scenarios against scripted model personas, their results, and the bugs they found
 - [MODELS.md](docs/MODELS.md): the open-weight model catalog and where each figure comes from
 - [EVALUATION.md](docs/EVALUATION.md): how tasks are mined and graded, and how to read the report
 - [RESILIENCE.md](docs/RESILIENCE.md): failure handling, chaos scenarios and the safety invariant

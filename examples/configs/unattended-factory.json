@@ -11,6 +11,7 @@
   "resilience": { "fallbacks": { "local": "claude" } },
   "factory": {
     "wip": 2,
+    "budget_usd_per_day": 30,
     "lessons": true,
     "schedules": [
       { "name": "nightly-deps", "title": "Update dependencies", "description": "Bump what is safe and keep the tests green.", "at": "03:00" },

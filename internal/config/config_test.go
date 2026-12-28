@@ -225,3 +225,26 @@ func TestGateScopeValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestTeamValidation(t *testing.T) {
+	base := `{"agents":{"a":{"type":"cli","command":["x"]},"opus":{"type":"cli","command":["y"]}},
+	"roles":{"planner":"a","worker":"a","verifier":"a"},"team":%s}`
+	for body, want := range map[string]string{
+		`{"enabled":true,"advisors":["opus"],"names":["Ada","Bo"]}`: "",
+		`{"advisors":["opus"]}`:                                 "team.enabled is false",
+		`{"enabled":true,"advisors":["zz"]}`:                    "unknown agent",
+		`{"enabled":true,"names":["Ada","ada"]}`:                "unique word",
+		`{"enabled":true,"names":["two words"]}`:                "unique word",
+		`{"enabled":true,"names":["human"]}`:                    "unique word",
+		`{"enabled":true,"advisors":["opus"],"names":["opus"]}`: "unique word",
+		`{"enabled":true,"max_asks":-1}`:                        "max_asks",
+	} {
+		_, err := Load(write(t, fmt.Sprintf(base, body)))
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: got %v, want %q", body, err, want)
+		}
+	}
+	if _, err := Load(write(t, `{"agents":{"a":{"type":"cli","command":["x"]}},"roles":{"planner":"a","worker":"a","verifier":"a"},"proof":{"run":" "}}`)); err == nil {
+		t.Error("an empty proof command is refused")
+	}
+}

@@ -22,8 +22,11 @@ type Task struct {
 }
 
 type Plan struct {
-	Summary string `json:"summary"`
-	Tasks   []Task `json:"tasks"`
+	// Understanding is the goal in the planner's own words, with its
+	// assumptions: the first thing to read when a run built the wrong thing.
+	Understanding string `json:"understanding,omitempty"`
+	Summary       string `json:"summary"`
+	Tasks         []Task `json:"tasks"`
 }
 
 // Validate checks ids are present and unique, dependencies exist, and there are no cycles.

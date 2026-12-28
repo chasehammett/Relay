@@ -10,7 +10,7 @@ const S = {
   feed: [], last: {},                            // live activity across items; latest line per item
   hw: null, draft: null,
   cons: [], con: null, conData: null,            // console sessions
-  team: { enabled: false, msgs: [], claims: {}, last: 0, draft: "" }, feedTab: "activity", // the floor's team channel
+  team: { enabled: false, msgs: [], claims: {}, roster: [], last: 0, draft: "" }, feedTab: "activity", // the floor's team channel
 };
 
 // ---------- helpers ----------
@@ -175,11 +175,12 @@ function renderShell() {
   const running = st.items.filter((i) => i.status === "running").length;
   lamp.className = "lamp" + (st.stopped ? " stopped" : running ? "" : " idle");
   lamp.title = st.stopped ? "Line stopped: click to start" : "Line running: click to stop";
-  lamp.replaceChildren(h("div", { class: "bulb" }), st.stopped ? "stopped" : running ? running + " at work" : "idle");
+  lamp.replaceChildren(h("div", { class: "bulb" }), st.stopped ? "stopped" : running ? running + " at work" : st.held ? "budget spent" : "idle");
   lamp.onclick = () => act(() => api("POST", st.stopped ? "/api/line/start" : "/api/line/stop"), st.stopped ? "Line started" : "Line stopped");
   const andon = $("#andon");
-  andon.hidden = !st.stopped;
-  andon.replaceChildren(h("strong", {}, "Line stopped."), h("span", {}, st.why || ""), h("button", { onclick: () => act(() => api("POST", "/api/line/start"), "Line started") }, "Start the line"));
+  andon.hidden = !st.stopped && !st.held;
+  if (st.stopped) andon.replaceChildren(h("strong", {}, "Line stopped."), h("span", {}, st.why || ""), h("button", { onclick: () => act(() => api("POST", "/api/line/start"), "Line started") }, "Start the line"));
+  else if (st.held) andon.replaceChildren(h("strong", {}, "Daily budget spent."), h("span", {}, st.held));
 }
 
 function bar(title, sub, ...actions) {
@@ -315,7 +316,7 @@ function teamPanel(tabs) {
   return h("div", { class: "panel feed team" },
     h("div", { class: "fh" }, tabs, h("span", { class: "live", title: held.map(([f, w]) => `${w}: ${f}`).join("\n") || "no files claimed" }, h("span", { class: "dot done" }), held.length ? `${held.length} file${held.length === 1 ? "" : "s"} claimed` : "live")),
     S.team.msgs.length ? h("ol", {}, S.team.msgs.slice().reverse().slice(0, 120).map((m) => h("li", { class: "k-" + m.kind + fresh("t" + m.id) },
-      h("div", { class: "w" }, h("span", {}, clock(m.at)), h("b", { title: m.from }, mate(m.from)), m.to ? h("span", { title: m.to }, "→ " + mate(m.to)) : null, h("span", { class: "tag" }, m.kind),
+      h("div", { class: "w" }, h("span", {}, clock(m.at)), h("b", { title: seatOf(m.from).role || m.from }, mate(m.from)), m.to ? h("span", { title: seatOf(m.to).role || m.to }, "→ " + mate(m.to)) : null, h("span", { class: "tag" }, m.kind),
         itemOf(m.from) ? h("button", { class: "linkish muted", onclick: () => openItem(itemOf(m.from)) }, trunc(titleOf(itemOf(m.from)), 24)) : null),
       h("div", { class: "x" }, m.text || "", m.files && m.files.length ? h("span", { class: "files" }, " · " + m.files.join(", ")) : null))))
       : h("div", { class: "empty", style: "margin: 14px" }, "Agents post plans, notes, questions and blockers here while they work together."),
@@ -326,14 +327,21 @@ function teamPanel(tabs) {
 
 // A run's agents are named item/task on the floor channel; show the task,
 // and link the item.
-const mate = (name) => (name || "").split("/").pop();
-const itemOf = (name) => { const i = (name || "").lastIndexOf("/"); const id = i > 0 ? name.slice(0, i) : (name || "").split("#")[1]; return id && S.state && S.state.items.some((x) => x.id === id) ? id : ""; };
+// Every agent has a unique name on the channel; the roster says what each
+// one works on: "f-12/t2" (a build's task) or "review#f-12" (a station).
+const seatOf = (name) => ((S.team.roster || []).find((r) => r.name === name) || {});
+const mate = (name) => name || "";
+const itemOf = (name) => {
+  const seat = seatOf(name).seat || "";
+  const id = seat.includes("#") ? seat.split("#")[1] : seat.split("/")[0];
+  return id && S.state && S.state.items.some((x) => x.id === id) ? id : "";
+};
 const titleOf = (id) => ((S.state && S.state.items.find((x) => x.id === id)) || {}).title || id;
 
 async function loadTeam() {
   try {
     const r = await api("GET", "/api/team?since=" + S.team.last);
-    S.team.enabled = r.enabled; S.team.claims = r.claims || {};
+    S.team.enabled = r.enabled; S.team.claims = r.claims || {}; S.team.roster = r.roster || [];
     for (const m of r.messages) { S.team.msgs.push(m); S.team.last = Math.max(S.team.last, m.id); }
     if (S.team.msgs.length > 400) S.team.msgs = S.team.msgs.slice(-400);
     return r.messages.length;

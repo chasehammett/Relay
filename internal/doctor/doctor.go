@@ -43,6 +43,8 @@ type Env struct {
 	HTTP      *http.Client
 	AWSCreds  func(ctx context.Context, region, profile string) error
 	GitConfig func(ctx context.Context, dir, key string) string
+	// RunSandbox starts an empty sandbox to see that it works.
+	RunSandbox func(ctx context.Context, bwrap string) error
 }
 
 // DefaultEnv uses the real system.
@@ -55,6 +57,13 @@ func DefaultEnv() Env {
 		GitConfig: func(ctx context.Context, dir, key string) string {
 			out, _ := exec.CommandContext(ctx, "git", "-C", dir, "config", "--get", key).Output()
 			return strings.TrimSpace(string(out))
+		},
+		RunSandbox: func(ctx context.Context, bwrap string) error {
+			out, err := exec.CommandContext(ctx, bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-net", "true").CombinedOutput()
+			if err != nil {
+				return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+			}
+			return nil
 		},
 	}
 }
@@ -88,6 +97,7 @@ func Run(ctx context.Context, cfg *config.Config, repoDir string, env Env) []Che
 	if t := checkTeam(cfg, used, env); t != nil {
 		out = append(out, *t)
 	}
+	out = append(out, checkSandbox(ctx, cfg, env))
 	if cfg.BudgetUSD == 0 && usesAPI(cfg) {
 		out = append(out, Check{Name: "budget", Status: Warn, Detail: "no budget_usd set; API spend is unlimited",
 			Fix: `add "budget_usd": 10 (or your limit) to relay.json`})
@@ -384,4 +394,29 @@ func checkTeam(cfg *config.Config, used map[string]bool, env Env) *Check {
 		}
 	}
 	return &Check{Name: "team", Status: OK, Detail: detail}
+}
+
+// checkSandbox reports whether commands on agent-written code are confined,
+// and whether the sandbox can start here.
+func checkSandbox(ctx context.Context, cfg *config.Config, env Env) Check {
+	if cfg.Sandbox == nil {
+		return Check{Name: "sandbox", Status: Warn, Detail: "off: gates and run_command get a scrubbed environment but can read files such as ~/.ssh",
+			Fix: `on Linux, install bubblewrap and add "sandbox": {"kind": "bwrap"} to relay.json`}
+	}
+	bin, err := env.LookPath("bwrap")
+	if err != nil {
+		return Check{Name: "sandbox", Status: Fail, Detail: "sandbox.kind is bwrap, but bubblewrap is not installed; every gate would fail",
+			Fix: "install bubblewrap (apt install bubblewrap, dnf install bubblewrap)"}
+	}
+	if env.RunSandbox != nil {
+		if err := env.RunSandbox(ctx, bin); err != nil {
+			return Check{Name: "sandbox", Status: Fail, Detail: "bubblewrap could not start a sandbox here: " + err.Error(),
+				Fix: "allow unprivileged user namespaces (sysctl kernel.unprivileged_userns_clone=1), or remove sandbox"}
+		}
+	}
+	net := "network off"
+	if cfg.Sandbox.Network {
+		net = "network on"
+	}
+	return Check{Name: "sandbox", Status: OK, Detail: "bubblewrap, " + net}
 }

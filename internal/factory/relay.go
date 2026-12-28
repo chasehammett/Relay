@@ -26,6 +26,7 @@ func (f *Foreman) runRelay(ctx context.Context, job RelayJob) (RelayResult, erro
 	if err != nil {
 		return RelayResult{}, err
 	}
+	cfg = f.withinToday(cfg)
 	p := &pipeline.Pipeline{Cfg: cfg, ConfigPath: cfgPath, Planner: roles.Planner, Worker: roles.Worker,
 		Escalation: roles.Escalation, Verifier: roles.Verifier, Fallbacks: roles.Fallbacks,
 		Pool: roles.Pool, Routes: roles.Routes, Advisors: roles.Advisors}

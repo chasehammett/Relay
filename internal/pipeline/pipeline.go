@@ -126,16 +126,18 @@ type Pipeline struct {
 	ConfigPath          string
 	OnInvalidTransition func(Event)
 
-	goal       string
-	nextSlot   int // round-robin position in the worker pool
-	logMu      sync.Mutex
-	resilience resilienceState
-	spend      spendTracker
-	stateMu    sync.Mutex
-	taskState  map[string]string // "round/id" -> state
-	eventMu    sync.Mutex
-	board      *team.Board // the run's team channel; nil when the team is off
-	team       teamState
+	goal string
+	// understanding is the goal in the planner's words, for every worker.
+	understanding string
+	nextSlot      int // round-robin position in the worker pool
+	logMu         sync.Mutex
+	resilience    resilienceState
+	spend         spendTracker
+	stateMu       sync.Mutex
+	taskState     map[string]string // "round/id" -> state
+	eventMu       sync.Mutex
+	board         *team.Board // the run's team channel; nil when the team is off
+	team          teamState
 }
 
 func (p *Pipeline) logf(format string, args ...any) {
@@ -263,6 +265,10 @@ func (p *Pipeline) Run(ctx context.Context, goal string) (*Report, error) {
 		return rep, err
 	}
 	rep.Plan = plan
+	p.understanding = plan.Understanding
+	if plan.Understanding != "" {
+		p.logf("the goal, as the planner understood it: %s", plan.Understanding)
+	}
 	p.logf("plan: %s (%d tasks)", plan.Summary, len(plan.Tasks))
 	for _, t := range plan.Tasks {
 		p.logf("  %s  %s  deps=%v", t.ID, t.Title, t.DependsOn)

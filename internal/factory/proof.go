@@ -37,7 +37,11 @@ func (f *Foreman) judgeProof(o *outcome, it *Item, st config.Stage, visit int, d
 	o.proof = &Proof{Stage: st.Name, Visit: visit, Time: time.Now(), Files: pr.Evidence(), Images: pr.Images()}
 	o.summary = fmt.Sprintf("exit 0; %d evidence file(s): %s", len(pr.Evidence()), strings.Join(first(pr.Evidence(), 5), ", "))
 	if b := f.floorBoard(); b != nil {
-		_ = b.Post(team.Message{From: st.Name + "#" + it.ID, Kind: team.KindProof, Text: o.summary, Files: first(pr.Evidence(), 10)})
+		cfg := f.config()
+		who, err := b.Join(st.Name+"#"+it.ID, fmt.Sprintf("the %s station on %s (%s)", st.Name, it.ID, it.Title), team.Pool(cfg.Team.Names, cfg.Team.Advisors))
+		if err == nil {
+			_ = b.Post(team.Message{From: who, Kind: team.KindProof, Text: o.summary, Files: first(pr.Evidence(), 10)})
+		}
 	}
 }
 

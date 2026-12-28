@@ -28,6 +28,7 @@ import (
 	"github.com/chasehammett/relay/internal/factory"
 	"github.com/chasehammett/relay/internal/forge"
 	"github.com/chasehammett/relay/internal/models"
+	"github.com/chasehammett/relay/internal/trust"
 )
 
 //go:embed ui
@@ -182,6 +183,7 @@ type AgentView struct {
 type stateReply struct {
 	Stopped bool              `json:"stopped"`
 	Why     string            `json:"why,omitempty"`
+	Held    string            `json:"held,omitempty"` // the daily budget is spent
 	Items   []*factory.Item   `json:"items"`
 	Factory *config.Factory   `json:"factory"`
 	Agents  []AgentView       `json:"agents"`
@@ -209,7 +211,7 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 			books[st.Name] = factory.ResolvePlaybook(st.Playbook, st.Name, cfg.Factory.PlaybooksDir, s.F.Repo).Source
 		}
 	}
-	reply(w, stateReply{Stopped: stopped, Why: why, Items: items, Factory: cfg.Factory, Agents: agentViews(cfg),
+	reply(w, stateReply{Stopped: stopped, Why: why, Held: s.F.Held(), Items: items, Factory: cfg.Factory, Agents: agentViews(cfg),
 		Roles: cfg.Roles, Stats: factory.Compute(items, names), Config: path, Books: books, Now: time.Now(), Lint: cfg.Factory.Lint(), Mermaid: cfg.Factory.Mermaid(),
 		Schedules: s.F.Schedules(),
 		Kinds:     []string{config.StageAgent, config.StageSplit, config.StageRelay, config.StageGate, config.StageHuman, config.StagePublish}})
@@ -403,6 +405,7 @@ func (s *Server) editConfig(f func(raw map[string]json.RawMessage) error) (*conf
 	if err := models.WriteFileAtomic(path, out); err != nil {
 		return nil, err
 	}
+	_ = trust.Record(path) // the operator's own edit
 	return cfg, s.F.SetConfig(cfg)
 }
 

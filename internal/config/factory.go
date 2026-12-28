@@ -65,6 +65,11 @@ type Factory struct {
 	// Garden turns a mistake that keeps sending work back into a work item
 	// to make it impossible (a lint rule, a test, a gate). It needs lessons.
 	Garden *Garden `json:"garden,omitempty"`
+	// BudgetUSDPerDay caps what the whole line spends in a calendar day
+	// (local time), across every item and station. Once reached, nothing
+	// new starts until midnight; work already running finishes, and each
+	// build gets at most what is left as its budget_usd.
+	BudgetUSDPerDay float64 `json:"budget_usd_per_day,omitempty"`
 	// Intake queues tracker issues that carry a label.
 	Intake *Intake `json:"intake,omitempty"`
 	// Schedules add an item on a timetable: a nightly dependency update, a
@@ -121,8 +126,8 @@ type Stage struct {
 	// prints and fail under this percentage.
 	MinCoverage float64 `json:"min_coverage,omitempty"`
 	// Proof makes a gate station a proof station: its command runs with
-	// RELAY_PROOF_DIR set and must leave evidence there (screenshots, a
-	// video, logs), which the item keeps and the panel shows. No proof, no pass.
+	// RELAY_PROOF_DIR set and must leave evidence there (a test report,
+	// coverage, logs), which the item keeps and the panel shows. No proof, no pass.
 	Proof bool `json:"proof,omitempty"`
 	// Merge lets a publish stage merge the change after CI passes.
 	Merge bool `json:"merge,omitempty"`
@@ -212,11 +217,8 @@ func (c *Config) validateFactory() error {
 	if f.Intake != nil && strings.TrimSpace(f.Intake.Label) == "" {
 		return fmt.Errorf("factory: intake needs a label")
 	}
-	if f.Garden != nil && !f.Lessons {
-		return fmt.Errorf("factory: the gardener works from lessons; set \"lessons\": true")
-	}
-	if f.Garden != nil && f.Garden.MinRepeats < 0 {
-		return fmt.Errorf("factory: garden.min_repeats must not be negative")
+	if err := f.validateGarden(); err != nil {
+		return err
 	}
 	if err := validateSchedules(f.Schedules); err != nil {
 		return err
@@ -388,4 +390,19 @@ func (s Stage) Decide(pass, fail int) bool {
 // into a check.
 type Garden struct {
 	MinRepeats int `json:"min_repeats,omitempty"`
+}
+
+// validateGarden checks the gardener and the daily budget.
+func (f *Factory) validateGarden() error {
+	switch {
+	case f.BudgetUSDPerDay < 0:
+		return fmt.Errorf("factory: budget_usd_per_day must not be negative")
+	case f.Garden == nil:
+		return nil
+	case !f.Lessons:
+		return fmt.Errorf("factory: the gardener works from lessons; set \"lessons\": true")
+	case f.Garden.MinRepeats < 0:
+		return fmt.Errorf("factory: garden.min_repeats must not be negative")
+	}
+	return nil
 }

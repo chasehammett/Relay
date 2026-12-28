@@ -4,6 +4,8 @@
 # live tool calls, repaired calls, gate checks and a rework.
 #   sh examples/factory-demo/demo.sh        then open http://127.0.0.1:7070
 set -e
+# relay's own demo: it runs the config it just wrote, so trust it.
+export RELAY_TRUST=1
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 relay=${RELAY:-relay}

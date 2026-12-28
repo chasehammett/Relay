@@ -24,6 +24,7 @@ Run the pipeline:
                [-record calls.jsonl] [-replay calls.jsonl]  save every agent call, or replay a saved run offline
   relay resume [-c relay.json] [-C dir] <run-id>          continue an interrupted run
   relay doctor [-c relay.json] [-C dir]                   check agents, credentials and gates first
+  relay trust  [-c relay.json] [-revoke]                  allow the commands a relay.json runs (asked once per version)
   relay view   [-C dir] [-open] <run-id>                  the run as an HTML timeline
   relay pr     [-C dir] [-base main] <run-id>             push the result and open a pull or merge request
   relay mcp    [-C dir] [-c relay.json]                   serve relay_plan, relay_run, relay_status over MCP (stdio)
@@ -98,6 +99,7 @@ var commands = map[string]func(ctx context.Context, args []string) error{
 	"factory": cmdFactory,
 	"agent":   cmdAgent,
 	"team":    cmdTeam,
+	"trust":   func(_ context.Context, a []string) error { return cmdTrust(a) },
 	"desktop": cmdDesktop,
 }
 

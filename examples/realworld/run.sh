@@ -11,6 +11,8 @@
 # panel by default, or to the end with -headless. Then it grades every
 # shipped branch on the hidden tests.
 set -e
+# relay's own demo: it runs the config it just wrote, so trust it.
+export RELAY_TRUST=1
 here=$(cd "$(dirname "$0")" && pwd)
 cfg=${1:?usage: run.sh CONFIG [-headless]}
 relay=${RELAY:-relay}

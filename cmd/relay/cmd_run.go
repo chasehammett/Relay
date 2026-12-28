@@ -98,7 +98,7 @@ func readGoal(args []string, file string) (string, error) {
 
 // newPipeline loads the config and builds every agent it names.
 func newPipeline(ctx context.Context, cfgPath string) (*pipeline.Pipeline, error) {
-	cfg, err := config.Load(cfgPath)
+	cfg, err := loadTrusted(cfgPath)
 	if err != nil {
 		return nil, err
 	}
