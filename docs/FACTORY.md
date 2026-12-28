@@ -310,6 +310,12 @@ The panel is laid out like Obsidian, with a left ribbon, tabs and a graph view. 
 
 While `relay serve` runs, it owns the line (`.relay/factory/lock`). `relay factory ... -server URL` sends commands to it, and `RELAY_TOKEN` supplies the token when one is set.
 
+## Use a signed-in coding CLI
+
+In the local app, open a repository and choose **Models → Codex login** or **Claude login**. Relay checks the installed CLI’s sign-in and adds a named agent to that repository. Sign in through the CLI first with `codex login` or `claude auth login`. Relay leaves existing agents, roles and stations as configured.
+
+Select `codex-login` or `claude-login` in **Console** to try one task in a separate worktree. The Codex preset selects GPT-6 Luna with low reasoning and a workspace-write sandbox. Both presets use the CLI’s login and send prompts to its hosted model. Subscription limits still apply.
+
 ## Verification on the Line
 
 To require regression proof, add a **Check** station in Blueprint after the build and select **Required offline test proof**. Configure a trusted `.test.mjs` already committed on base, its dependency paths, the exact test count, and an assertion marker such as `RELAY_CENTS_29`. The same test bytes must fail for that assertion on base and pass on the fix, with no skips. The Line records a receipt and holds later approvals or publishing when proof is missing, the rule changes, or the item branch moves. Configure **On fail** to send the item back to the build. For a stale item already waiting at a later approval, **Send back** to the configured earlier station before asking for approval again.

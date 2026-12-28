@@ -35,7 +35,7 @@ type verificationRequest struct {
 	Body       json.RawMessage `json:"body"`
 }
 
-func localVerification(r *http.Request) bool {
+func localPanelCaller(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	ip := net.ParseIP(host)
 	return err == nil && ip != nil && ip.IsLoopback() && localCaller(r) == nil
@@ -57,7 +57,7 @@ func (s *Server) verificationSource(ctx context.Context, item *factory.Item) ver
 }
 
 func (s *Server) itemVerification(w http.ResponseWriter, r *http.Request) {
-	if !localVerification(r) {
+	if !localPanelCaller(r) {
 		fail(w, http.StatusForbidden, errors.New("use the local Relay panel for verification"))
 		return
 	}

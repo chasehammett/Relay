@@ -85,6 +85,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/tags", s.tags)
 	api.HandleFunc("GET /api/hardware", s.hardware)
 	api.HandleFunc("POST /api/setup", s.setup)
+	api.HandleFunc("POST /api/setup/cli/{name}", s.addCLILogin)
 	api.HandleFunc("GET /api/skills", s.listSkills)
 	api.HandleFunc("GET /api/skill", s.getSkill)
 	api.HandleFunc("GET /api/forge", s.forgeStatus)
