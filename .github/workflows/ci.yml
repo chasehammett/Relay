@@ -59,6 +59,8 @@ jobs:
           sh examples/realworld/validate.sh
           RELAY="$GITHUB_WORKSPACE/bin/relay" sh examples/realworld/run.sh oracle -headless | tee /tmp/realworld.txt
           grep -q '^5/5 items shipped and pass the hidden tests' /tmp/realworld.txt
+      - name: penetration test - attack a running panel
+        run: RELAY="$GITHUB_WORKSPACE/bin/relay" sh scripts/pentest/run.sh
 
   desktop:
     runs-on: ubuntu-latest

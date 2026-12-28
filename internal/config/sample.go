@@ -9,6 +9,7 @@ const Sample = `{
       "type": "cli",
       "command": ["claude", "-p", "--permission-mode", "acceptEdits", "--output-format", "json", "{prompt}"],
       "output": "claude-json",
+      "read_only_args": ["--permission-mode", "plan"],
       "timeout_minutes": 30
     },
     "ergo": {

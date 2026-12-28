@@ -346,3 +346,14 @@ func TestLockNamesThePanelAddress(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// While only timed approvals are left, the line says what it waits for.
+func TestIdleStateNamesTimedApprovals(t *testing.T) {
+	r := newRig(t, timedLine(config.OnTimeoutApprove), map[string]*scripted{})
+	r.f.Add("Add a flag", "")
+	r.f.tick(context.Background())
+	busy, msg := r.f.idleState()
+	if !busy || !strings.Contains(msg, "1 item(s) at timed approvals") || !strings.Contains(msg, "relay factory approve") {
+		t.Fatalf("busy %v, %q", busy, msg)
+	}
+}

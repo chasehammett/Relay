@@ -200,6 +200,9 @@ None of these were caught by the original unit tests. The first two were caught 
 | `harness`, `context_tokens`, `max_checks` | `relay`, 32768 (128000 Bedrock), 2 | the agent loop for an `openai` agent, the model's window, in-loop check runs; see [HARNESS.md](HARNESS.md) |
 | `model_id`, `base_url`, `api_key_env`, `headers`, `max_tokens`, plus the tool and price fields | `base_url` defaults to Anthropic; `api_key_env` defaults to `ANTHROPIC_API_KEY` there; `max_tokens` 8192 | Anthropic Messages API agent |
 | `max_concurrency` | none | calls to this agent in flight at once, across every role and station |
+| `price_cached_in_per_mtok` | input price (`openai`); Anthropic's published rate (`anthropic`) | price of a prompt token served from the provider's cache; see [COST.md](COST.md) |
+| `prompt_cache` | on for Anthropic's own API | mark an `anthropic` agent's requests for the prompt cache |
+| `read_only_args` | none | flags a CLI agent gets on read-only calls (planner, verifier, plan mode): `["--permission-mode", "plan"]` for Claude Code, `["--sandbox", "read-only"]` for Codex; a flag already in `command` has its value swapped |
 | `pre_tool_hook` | none | a command that sees every tool call relay's harness is about to run and blocks it with a non-zero exit; `openai`, `anthropic` and `bedrock` agents on relay's harness only; see [HARNESS.md](HARNESS.md#tool-hooks) |
 | `routing.pool` | `[roles.worker]` | workers to spread tasks across |
 | `routing.rotate_on_retry` | false | each retry goes to the next pool member |
@@ -292,11 +295,18 @@ Two things kept an unattended line from running unattended:
 
 (`TestScheduleAddsItemsOnItsTimetable`, `TestHumanStageDecidesAfterItsTimeout`)
 
+### 27. Tokens are a budget, not a byproduct
+
+Three costs were invisible before this release. First, a station's prompt had fixed caps that could add up to more than a small model's whole window. Second, every turn of relay's loop resent the whole conversation at full price, though every major provider now caches repeated prefixes. Third, cached tokens, where a provider reported them, were priced as fresh ones. The changes:
+- **Prompts are sized to the reader.** A station's playbook, documents, diff and feedback share half of the agent's `context_tokens`. Diffs are shortened per file, which also closes the padding hole decision 19 closed for the verifier. (`TestStationPromptFitsTheModelsWindow`, `TestReviewPromptCannotBePaddedPastTheRealChange`)
+- **relay asks for caching where it must and reads it where it is automatic.** Anthropic needs `cache_control` markers, so relay sets three: after the tools, and on the two newest user messages, so each turn reads the previous turn from the cache. OpenAI-compatible servers cache on their own; relay reads what they report.
+- **The window is tracked on the whole prompt.** Anthropic's `input_tokens` leaves out the cached part. Counting only that would have made compaction start far too late, so `InTokens` is the whole prompt and the cached parts are kept separately, for pricing only. (`TestAnthropicPromptCache`, `TestOpenAICachedTokensArePriced`)
+
 ## Known limitations
 
 - The factory has one operator token and one process per line; see [FACTORY.md](FACTORY.md#known-limitations).
 - A story that waits on several others starts from the branch of the last one to finish, not from a merge of all of them.
-- `pre_tool_hook` and read-only calls apply to relay's own harness. CLI agents, and `openai` agents on the `claude-code` or `codex` harness, use their own hooks and permission modes.
+- `pre_tool_hook` applies to relay's own harness. CLI agents use their own hooks. Read-only calls reach a CLI agent only through `read_only_args`, which `relay init` and the generated Claude Code and Codex harnesses set; a CLI agent without it gets the instruction only.
 - `{packages}` scoping understands Go. Other languages can use `{files}`, or keep gates at full scope.
 - relay has not been benchmarked against a single agent with real models. `scripts/benchmark.sh` does that.
 - CLI agents other than Claude Code report no cost, so they count as $0 against `budget_usd`. The budget can overshoot by one model turn per call in flight.

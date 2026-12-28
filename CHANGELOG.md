@@ -1,0 +1,69 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
+
+## v0.4.0 (December 28, 2026)
+
+Security, cost, and a full audit.
+
+### Security
+- **Fixed: a symlink into `.git` let the file tools write git hooks.** A committed link such as `gitlink -> .git` resolved inside the checkout, so a prompt-injected model on relay's harness could plant a hook that runs as you on the next git command. Paths that resolve into `.git` are now refused, through links too. See [FINDINGS.md](docs/FINDINGS.md#14-a-symlink-into-git-let-the-file-tools-write-git-hooks).
+- **Fixed: factory review stations cut diffs from the top.** A worker could push its real change out of a reviewer's view with a large generated file. Diffs are now shortened per file, as the pipeline's verifier already did.
+- `make pentest` makes 221 attacks on a running panel: tokens, cross-site writes, DNS rebinding, traversal, symlinks, ignored files and oversized bodies. CI runs it on every push.
+- Added `SECURITY.md`.
+
+### Cost
+- Prompt caching for `anthropic` agents, priced at Anthropic's published rates for each model.
+- Cached tokens reported by OpenAI, OpenRouter, vLLM, Groq and DeepSeek are now counted and priced at `price_cached_in_per_mtok`. The ledger records `cached_tokens`.
+- Station prompts are sized to the agent's `context_tokens`. A 32K local model's prompt dropped from about 129,000 characters to 47,700.
+- `read_only_args` gives CLI agents their own read-only mode for planner and verifier calls. `relay init` and the generated Claude Code and Codex harnesses set it.
+- Added `docs/COST.md` and `examples/configs/cheap-inference.json`, which cover local models, DeepSeek, Groq, OpenRouter, Together, Fireworks, DeepInfra and Cerebras.
+
+### Fixed
+- `relay doctor` skipped agents used only by factory stations, never checked `anthropic` agents, and gave no budget warning for Anthropic-only configs. It also now warns about paid agents without prices and about a `pre_tool_hook` that cannot run.
+- `relay version` prints `v0.4.0` from a release build, the same as from `go install`.
+- `relay factory run -until-idle` now says when it is waiting for a timed approval, and when that approval will decide.
+
+### Docs
+- `scripts/check_docs.py` now checks every `relay` command and flag, and every config key in the docs' JSON examples, against the code.
+
+## v0.3.0 (December 27, 2026)
+
+- **Split stations**: an epic becomes ordered stories, each built and shipped on its own.
+- **Schedules** add recurring items, and **timed approvals** decide when nobody answers.
+- `relay agent -plan` and the Console's plan mode: read-only plans.
+- `pre_tool_hook`: a command that can veto any tool call.
+- Planners and verifiers get read-only tools.
+- The graph shows splits and dependencies.
+- Doctor checks hooks.
+- A comparison with OpenHands, Gas Town, BMAD, GSD, OpenCode, Goose and Attractor.
+- The spec brought up to date with the code.
+- Merged the offline verification prototype. Go 1.26.12.
+
+## v0.2.1 (December 26, 2026)
+
+- The Relay brand and four space themes.
+- A live graph with three zoom levels.
+- 129 bundled skills.
+- GitHub and GitLab intake and publishing.
+- Test, coverage, lint and security workflows through CI to a merged change.
+- Fixes from an independent review of the panel.
+- The harness now reads broken tool calls and shows the lines an edit missed.
+
+## v0.2.0 (December 26, 2026)
+
+- The software factory and its control panel.
+- One harness for every API model.
+- The Anthropic adapter.
+- Obsidian-style Files and Graph pages, and the vault.
+- The multi-agent simulation.
+- The five-language real-world pack.
+- The desktop app for macOS, Windows and Linux.
+
+## v0.1.0 (December 6, 2026)
+
+The pipeline (planner, parallel workers in git worktrees, verifier) over CLI, Bedrock and OpenAI-compatible agents, plus:
+- the evaluation harness with hidden tests;
+- resilience and chaos scenarios;
+- `resume`, `doctor`, `view`, `pr`, `mcp` and `tune`;
+- the fixes from the first independent review.

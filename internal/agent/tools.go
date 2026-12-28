@@ -126,6 +126,12 @@ func insideAfterLinks(root, full string) error {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return errors.New("path leaves the checkout through a symlink")
 	}
+	// A link inside the checkout that points into .git (a committed
+	// "gitlink -> .git") must not reach it either: a hook written there runs
+	// as the user on the next git command (found by the harness pen test).
+	if rel == ".git" || strings.HasPrefix(rel, ".git"+string(filepath.Separator)) {
+		return errors.New(".git is off limits, through a symlink too")
+	}
 	return nil
 }
 

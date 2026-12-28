@@ -88,9 +88,13 @@ func (t Timed) Model() string {
 type Result struct {
 	Output       string
 	Duration     time.Duration
-	InputTokens  int64
+	InputTokens  int64 // every prompt token, cached ones included
 	OutputTokens int64
-	CostUSD      float64
+	// CachedTokens are the input tokens the provider served from its prompt
+	// cache, at a discount; CacheWriteTokens were written to it.
+	CachedTokens     int64
+	CacheWriteTokens int64
+	CostUSD          float64
 	// Harness is what relay's own agent loop did; nil for CLI agents.
 	Harness *HarnessStats
 	// Agent is filled in by the orchestrator: the agent that actually

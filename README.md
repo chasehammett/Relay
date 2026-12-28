@@ -26,11 +26,13 @@ goal ─► Planner ─► tasks + dependencies ─► Workers in parallel git w
                                gates + Verifier ─► pass, or fix tasks → next round
 ```
 
-**Status.** An independent review in December 2026 attacked relay as a distributed system. It caused every failure for real and mutation-tested the suite. It found two cases that reported a wrong pass and eleven other problems. All are fixed, each with a test that reproduces it. The review, the fixes and what is still open are in [docs/FINDINGS.md](docs/FINDINGS.md). relay has **not yet** been benchmarked against a single agent with real models; [`scripts/benchmark.sh`](scripts/benchmark.sh) is how that will be done.
+**Status.** An independent review in December 2026 attacked relay as a distributed system. It caused every failure for real and mutation-tested the suite. It found two cases that reported a wrong pass and eleven other problems. All are fixed, each with a test that reproduces it. A security test in late December attacked the control panel and the agent sandbox 221 ways and found one hole, a symlink into `.git`, now closed; `make pentest` repeats it in CI. The review, the security test, the fixes and what is still open are in [docs/FINDINGS.md](docs/FINDINGS.md) and [SECURITY.md](SECURITY.md). relay has **not yet** been benchmarked against a single agent with real models; [`scripts/benchmark.sh`](scripts/benchmark.sh) is how that will be done.
 
 **Harness.** relay has its own agent loop for models reached through an API, built for open-weight models on vLLM or Ollama. It has targeted edits, grep and ranged reads. It repairs tool calls written as text or with broken JSON, keeps long tasks inside the context window, and runs your gates before the model is allowed to finish. Planners and verifiers get read-only tools, so a judge cannot edit the work it judges, and a `pre_tool_hook` can veto any tool call before it runs. On eight scripted open-model failure modes it passes 8 of 8; relay 0.1's loop passed 1. `relay agent` runs it in your checkout like Claude Code (`-plan` for a read-only plan first), and any open model can also be driven by Claude Code or Codex instead. See [docs/HARNESS.md](docs/HARNESS.md).
 
 **Software factory.** relay also runs as a line. A queue of work items goes through stations you define: brief, spec, plan review, a human check, a relay build, review, QA and ship. Each station has its own model, and reworks go to stronger ones. A split station breaks an epic into stories that ship in order, schedules add recurring work, and a timed approval keeps an unattended line moving. It runs on open-weight models on your own GPU or a VPS, with a web control panel or a desktop window. See [The software factory](#the-software-factory).
+
+**Cost.** relay treats tokens as a budget. Anthropic agents use prompt caching, and cached tokens from OpenAI, OpenRouter, DeepSeek and vLLM are priced at their discount. Station prompts are sized to the model's context window, so a 32K local model's prompt dropped from about 129,000 characters to 47,700. Claude Code and Codex judges run read-only. Any OpenAI-compatible provider is one `base_url` away. See [docs/COST.md](docs/COST.md).
 
 **New to relay?** Start with the guide in [`docs/learn/`](docs/learn/README.md). It goes from "what is a coding agent?" to running, changing and measuring relay, in eight short pages with exercises.
 
@@ -200,7 +202,7 @@ relay spec -c relay.json > relay.agentspec.json        # Oracle Open Agent Speci
 }
 ```
 
-Ready-made setups are in [`examples/configs/`](examples/configs): mixed CLI and Bedrock (`multi-model.json`), hosted OpenAI-compatible APIs (`openai-compatible.json`), fully local through Ollama (`local-only.json`), a factory that mixes a local model, Claude through the Anthropic API and GPT in one line (`mixed-factory.json`), and a line built to run unattended, with a split station, schedules, a timed approval and a tool hook (`unattended-factory.json`, with its hook in `hooks/guard.sh`). To compare models head to head on your own tasks, run one config per model:
+Ready-made setups are in [`examples/configs/`](examples/configs): mixed CLI and Bedrock (`multi-model.json`), hosted OpenAI-compatible APIs (`openai-compatible.json`), fully local through Ollama (`local-only.json`), a factory that mixes a local model, Claude through the Anthropic API and GPT in one line (`mixed-factory.json`), and a line built to run unattended, with a split station, schedules, a timed approval and a tool hook (`unattended-factory.json`, with its hook in `hooks/guard.sh`), and a cheap line: a local model builds, DeepSeek, Groq and OpenRouter take overflow and hard tasks, and Claude plans and verifies (`cheap-inference.json`). To compare models head to head on your own tasks, run one config per model:
 
 ```sh
 relay eval -tasks tasks.jsonl -solver relay:ergo.json -solver relay:kimi.json -solver relay:gpt.json
@@ -296,6 +298,7 @@ scripts/                benchmark.sh, recorded-run.sh, validate_agentspec.py, ch
 make check     # gofmt, go vet, go test -race -cover
 make lint      # staticcheck (all checks), errcheck, govulncheck, complexity budget, doc references
 make sim       # 23 multi-agent factory scenarios against scripted model personas
+make pentest   # attack a running panel: tokens, cross-site, DNS rebinding, traversal, symlinks
 ```
 
 Both run in CI. Lint is clean:
@@ -303,7 +306,7 @@ Both run in CI. Lint is clean:
 - errcheck allows no unchecked errors, and deliberate ignores are written as `_ =` with a reason;
 - govulncheck finds no known vulnerabilities on the pinned toolchain;
 - no non-test function exceeds a cyclomatic complexity of 15;
-- every file, function and test the docs mention exists (`scripts/check_docs.py`).
+- every file, function, test, `relay` command, flag and config key the docs mention exists (`scripts/check_docs.py`).
 
 Every package has tests, all run under the race detector. The CLI is tested end to end by building the binary and running it.
 - **Pipeline tests:** run on real git repositories with scripted agents.
@@ -332,7 +335,10 @@ Bugs found and fixed:
 - [MODELS.md](docs/MODELS.md): the open-weight model catalog and where each figure comes from
 - [EVALUATION.md](docs/EVALUATION.md): how tasks are mined and graded, and how to read the report
 - [RESILIENCE.md](docs/RESILIENCE.md): failure handling, chaos scenarios and the safety invariant
-- [FINDINGS.md](docs/FINDINGS.md): the independent review, every finding, its fix and its test
+- [COST.md](docs/COST.md): prompt caching, prompt budgets, cheaper providers, and how to measure cost per resolved task
+- [FINDINGS.md](docs/FINDINGS.md): the independent review and the security test, every finding, its fix and its test
+- [SECURITY.md](SECURITY.md): how to report a vulnerability, and what relay does and does not protect
+- [CHANGELOG.md](CHANGELOG.md): what changed in each release
 
 ## Offline verification prototype
 

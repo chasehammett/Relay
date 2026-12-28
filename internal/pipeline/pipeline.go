@@ -165,7 +165,7 @@ func (p *Pipeline) callOnce(ctx context.Context, a agent.Agent, c callInfo) (age
 	sc := span.SpanContext()
 	e := ledger.Entry{RunID: p.Repo.RunID, TraceID: sc.TraceID().String(), SpanID: sc.SpanID().String(),
 		Role: c.role, Agent: a.Name(), Task: c.task, Attempt: c.attempt,
-		DurationMS: res.Duration.Milliseconds(), InTokens: res.InputTokens,
+		DurationMS: res.Duration.Milliseconds(), InTokens: res.InputTokens, CachedTokens: res.CachedTokens,
 		OutTokens: res.OutputTokens, CostUSD: res.CostUSD, OK: err == nil}
 	if err != nil {
 		e.Note = redact.String(firstLine(err.Error()))

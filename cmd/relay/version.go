@@ -11,9 +11,13 @@ import (
 // Builds from `go install ...@v1.2.3` get it from the module info instead.
 var version = ""
 
-// buildVersion reports the most specific version available.
+// buildVersion reports the most specific version available, always with
+// the leading v that tags and go install use (GoReleaser strips it).
 func buildVersion() string {
 	if version != "" {
+		if version[0] >= '0' && version[0] <= '9' {
+			return "v" + version
+		}
 		return version
 	}
 	info, ok := debug.ReadBuildInfo()

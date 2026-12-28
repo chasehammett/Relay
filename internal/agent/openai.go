@@ -33,7 +33,10 @@ type OpenAI struct {
 	MaxTokens    int // sent only when set; servers disagree on the default field
 	PriceInMTok  float64
 	PriceOutMTok float64
-	AllowShell   bool
+	// PriceCachedInMTok is the price of an input token the server served from
+	// its prompt cache; 0 means the input price.
+	PriceCachedInMTok float64
+	AllowShell        bool
 	// PreToolHook runs before each tool call and can block it; see hooks.go.
 	PreToolHook []string
 	CmdTimeout  time.Duration
@@ -99,8 +102,13 @@ type chatResponse struct {
 		FinishReason string      `json:"finish_reason"`
 	} `json:"choices"`
 	Usage struct {
-		PromptTokens     int64 `json:"prompt_tokens"`
-		CompletionTokens int64 `json:"completion_tokens"`
+		PromptTokens        int64 `json:"prompt_tokens"`
+		CompletionTokens    int64 `json:"completion_tokens"`
+		PromptTokensDetails struct {
+			CachedTokens     int64 `json:"cached_tokens"`      // OpenAI, OpenRouter, vLLM, Groq, ...
+			CacheWriteTokens int64 `json:"cache_write_tokens"` // OpenRouter
+		} `json:"prompt_tokens_details"`
+		PromptCacheHitTokens int64 `json:"prompt_cache_hit_tokens"` // DeepSeek
 	} `json:"usage"`
 }
 
@@ -116,8 +124,8 @@ func (o *OpenAI) Run(ctx context.Context, req Request) (Result, error) {
 	return o.harness().run(ctx, o, req)
 }
 
-func (o *OpenAI) price(in, out int64) float64 {
-	return float64(in)*o.PriceInMTok/1e6 + float64(out)*o.PriceOutMTok/1e6
+func (o *OpenAI) price(u usage) float64 {
+	return prices{In: o.PriceInMTok, Out: o.PriceOutMTok, Cached: o.PriceCachedInMTok}.cost(u)
 }
 
 // turn sends the conversation as Chat Completions messages.
@@ -153,7 +161,9 @@ func (o *OpenAI) turn(ctx context.Context, system string, msgs []hMsg, tools []t
 	if err != nil {
 		return hTurn{}, err
 	}
-	t := hTurn{InTokens: resp.Usage.PromptTokens, OutTokens: resp.Usage.CompletionTokens}
+	t := hTurn{InTokens: resp.Usage.PromptTokens, OutTokens: resp.Usage.CompletionTokens,
+		CacheRead:  min(max(resp.Usage.PromptTokensDetails.CachedTokens, resp.Usage.PromptCacheHitTokens), resp.Usage.PromptTokens),
+		CacheWrite: resp.Usage.PromptTokensDetails.CacheWriteTokens}
 	if len(resp.Choices) == 0 {
 		return t, fmt.Errorf("response had no choices")
 	}

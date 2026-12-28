@@ -130,3 +130,6 @@ func diffForReview(diff string, budget int) string {
 	}
 	return head.String() + strings.Join(shown, "\n")
 }
+
+// DiffForReview is diffForReview for the factory's review stations.
+func DiffForReview(diff string, budget int) string { return diffForReview(diff, budget) }

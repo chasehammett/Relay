@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -32,6 +33,11 @@ type CLI struct {
 	// its token counts: Claude Code driving a local model would otherwise
 	// price it as a Claude model.
 	Price func(in, out int64) float64
+	// ReadOnlyArgs are flags for a read-only call (planners, verifiers, plan
+	// mode): ["--permission-mode", "plan"] for Claude Code, ["--sandbox",
+	// "read-only"] for Codex. A flag already in Command has its value
+	// replaced; a new one goes before the prompt.
+	ReadOnlyArgs []string
 	// HarnessName is the agent loop this CLI is (claude-code, codex), for
 	// stats; empty for an ordinary CLI agent.
 	HarnessName string
@@ -57,8 +63,12 @@ func (c *CLI) Run(ctx context.Context, req Request) (Result, error) {
 		ctx, cancel = context.WithTimeout(ctx, c.Timeout)
 		defer cancel()
 	}
-	args := make([]string, len(c.Command))
-	for i, a := range c.Command {
+	command := c.Command
+	if req.ReadOnly && len(c.ReadOnlyArgs) > 0 {
+		command = withFlags(command, c.ReadOnlyArgs)
+	}
+	args := make([]string, len(command))
+	for i, a := range command {
 		if a == PromptPlaceholder {
 			args[i] = req.Prompt
 		} else {
@@ -145,4 +155,37 @@ func Tail(s string, n int) string {
 		return s
 	}
 	return "...[truncated]...\n" + s[len(s)-n:]
+}
+
+// withFlags merges flags into a command: "-x value" pairs replace the value
+// of a flag the command already has, and anything new goes before the
+// {prompt} element (or at the end), so a CLI never sees a flag twice.
+func withFlags(command, flags []string) []string {
+	out := append([]string(nil), command...)
+	var extra []string
+	for i := 0; i < len(flags); i++ {
+		f := flags[i]
+		hasValue := strings.HasPrefix(f, "-") && i+1 < len(flags) && !strings.HasPrefix(flags[i+1], "-")
+		at := slices.Index(out, f)
+		switch {
+		case at >= 0 && hasValue && at+1 < len(out) && out[at+1] != PromptPlaceholder:
+			out[at+1] = flags[i+1]
+			i++
+		case at >= 0 && !hasValue:
+		default:
+			extra = append(extra, f)
+			if hasValue {
+				extra = append(extra, flags[i+1])
+				i++
+			}
+		}
+	}
+	if len(extra) == 0 {
+		return out
+	}
+	p := slices.Index(out, PromptPlaceholder)
+	if p < 0 {
+		return append(out, extra...)
+	}
+	return append(append(out[:p:p], extra...), out[p:]...)
 }

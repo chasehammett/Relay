@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,6 +50,21 @@ func TestExternalHarnessCommands(t *testing.T) {
 	for _, want := range []string{"codex exec", `model_providers.relay.base_url="http://gpu:8000/v1"`, `wire_api="responses"`, "-m qwen3-coder-30b", "{prompt}"} {
 		if !strings.Contains(cmd, want) {
 			t.Errorf("codex command lacks %q: %s", want, cmd)
+		}
+	}
+}
+
+// The generated Claude Code and Codex commands swap to their read-only
+// modes for planners and verifiers, without a second, conflicting flag.
+func TestExternalHarnessesHaveReadOnlyFlags(t *testing.T) {
+	for _, h := range []string{HarnessClaudeCode, HarnessCodex} {
+		a, err := externalHarness("m", AgentSpec{Type: "openai", BaseURL: "http://gpu:8000/v1", ModelID: "qwen", Harness: h})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := a.(*agent.CLI)
+		if len(c.ReadOnlyArgs) != 2 || !slices.Contains(c.Command, c.ReadOnlyArgs[0]) {
+			t.Errorf("%s: read-only flag %v is not one the command already has: %v", h, c.ReadOnlyArgs, c.Command)
 		}
 	}
 }

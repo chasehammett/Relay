@@ -13,6 +13,7 @@ import (
 
 	"github.com/chasehammett/relay/internal/agent"
 	"github.com/chasehammett/relay/internal/config"
+	"github.com/chasehammett/relay/internal/pipeline"
 	"github.com/chasehammett/relay/internal/redact"
 	"github.com/chasehammett/relay/internal/workspace"
 )
@@ -81,9 +82,9 @@ func verdict(out string) (string, bool) {
 // stagePrompt puts what is the same for every item first (the playbook and
 // the station's rules) and the item last. Local servers with prefix caching
 // (vLLM, SGLang) then reuse the cached start of the prompt across items.
-func stagePrompt(pb Playbook, st config.Stage, it *Item, ref string, docs []doc, diff string, lessons []string) string {
+func stagePrompt(pb Playbook, st config.Stage, it *Item, ref string, docs []doc, diff string, lessons []string, bud budget) string {
 	var b strings.Builder
-	b.WriteString(pb.Text)
+	b.WriteString(truncate(pb.Text, bud.playbook))
 	if len(lessons) > 0 {
 		b.WriteString("\n\n## Lessons from earlier rework on this line\n\nReviewers sent items back to this station for these reasons. Do not repeat them.\n\n")
 		for _, l := range lessons {
@@ -107,13 +108,15 @@ func stagePrompt(pb Playbook, st config.Stage, it *Item, ref string, docs []doc,
 	}
 	fmt.Fprintf(&b, "\nCode is at %s.\n", ref)
 	for _, d := range docs {
-		fmt.Fprintf(&b, "\n## From the %s station\n\n%s\n", d.stage, truncate(d.text, 12000))
+		fmt.Fprintf(&b, "\n## From the %s station\n\n%s\n", d.stage, truncate(d.text, bud.perDoc(len(docs))))
 	}
 	if diff != "" {
-		fmt.Fprintf(&b, "\n## The change so far (diff from where the item started)\n\n```diff\n%s\n```\n", truncate(diff, 60000))
+		// Every changed file keeps a share, so a large generated file cannot
+		// push the real change out of the reviewer's view.
+		fmt.Fprintf(&b, "\n## The change so far (diff from where the item started)\n\n```diff\n%s\n```\n", pipeline.DiffForReview(diff, bud.diff))
 	}
 	if it.Feedback != "" {
-		fmt.Fprintf(&b, "\n## Feedback that sent this item back\n\n%s\n", truncate(it.Feedback, 8000))
+		fmt.Fprintf(&b, "\n## Feedback that sent this item back\n\n%s\n", truncate(it.Feedback, bud.feedback))
 	}
 	return b.String()
 }
@@ -179,7 +182,7 @@ func (f *Foreman) agentCallWith(ctx context.Context, it *Item, st config.Stage, 
 		lessons = f.Store.Lessons(st.Name, 12)
 	}
 	pb.Text += extraSkills(st.Skills, cfg.Factory.PlaybooksDir, f.Repo)
-	prompt := stagePrompt(pb, st, it, ref, f.docs(it), diff, lessons)
+	prompt := stagePrompt(pb, st, it, ref, f.docs(it), diff, lessons, f.stationBudget(ag))
 	req := agent.Request{Role: "stage:" + st.Name, Task: it.ID, Prompt: prompt, Dir: dir, Require: require}
 	res, ag, err := f.runWithFallback(ctx, ag, req, it.ID, st.Name)
 	o := outcome{agent: ag.Name(), cost: res.CostUSD, tokens: res.InputTokens + res.OutputTokens}

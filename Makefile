@@ -6,7 +6,7 @@ GOCYCLO     := github.com/fzipp/gocyclo/cmd/gocyclo@v0.6.0
 # Non-test functions above this cyclomatic complexity fail the lint.
 MAX_COMPLEXITY := 15
 
-.PHONY: build check lint test demo sim eval-demo spec-check
+.PHONY: build check lint test demo sim eval-demo spec-check pentest
 
 build:            ## build bin/relay
 	go build -o bin/relay ./cmd/relay
@@ -34,6 +34,9 @@ sim: build        ## 23 multi-agent factory scenarios against scripted model per
 
 eval-demo:        ## mine tasks, grade relay and chaos scenarios
 	./examples/eval-demo/demo.sh
+
+pentest: build      ## attack a running panel: tokens, cross-site, DNS rebinding, traversal, symlinks (scripts/pentest)
+	sh scripts/pentest/run.sh
 
 spec-check: build ## validate the Agent Spec export with Oracle's SDK (pip install pyagentspec)
 	cd /tmp && rm -f relay.json && $(CURDIR)/bin/relay init >/dev/null

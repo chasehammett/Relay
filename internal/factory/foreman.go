@@ -189,17 +189,13 @@ func (f *Foreman) RunUntilIdle(ctx context.Context) error {
 	if every <= 0 {
 		every = 200 * time.Millisecond
 	}
+	said := ""
 	for {
 		f.tick(ctx)
-		busy := false
-		bp := f.config().Factory
-		for _, it := range f.Store.List() {
-			// A human stage that decides on its own after a timeout is
-			// still work in progress; one that waits for a person is not.
-			if _, _, timed := timedHuman(it, bp); timed || it.Status == Queued || it.Status == Running {
-				busy = true
-				break
-			}
+		busy, timedOnly := f.idleState()
+		if msg := timedOnly; msg != "" && msg != said {
+			f.logf("%s", msg)
+			said = msg
 		}
 		stopped, why := f.Line()
 		f.mu.Lock()

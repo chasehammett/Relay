@@ -40,7 +40,7 @@ func lastTool(msgs []hMsg) hMsg {
 }
 
 func testHarness() harness {
-	return harness{name: "t", price: func(int64, int64) float64 { return 0 }}
+	return harness{name: "t", price: func(usage) float64 { return 0 }}
 }
 
 func writeTree(t *testing.T, files map[string]string) string {

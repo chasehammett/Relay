@@ -631,3 +631,16 @@ func TestFactoryListingShowsLinks(t *testing.T) {
 		t.Errorf("show:\n%s", show.String())
 	}
 }
+
+// A release build and go install print the same version: GoReleaser passes
+// 0.3.0, tags and go install say v0.3.0.
+func TestVersionHasOneSpelling(t *testing.T) {
+	old := version
+	t.Cleanup(func() { version = old })
+	for in, want := range map[string]string{"0.3.0": "v0.3.0", "v0.3.0": "v0.3.0", "0.3.1-rc.1": "v0.3.1-rc.1"} {
+		version = in
+		if got := buildVersion(); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}

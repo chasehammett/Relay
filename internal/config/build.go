@@ -44,7 +44,7 @@ func Build(ctx context.Context, name string, s AgentSpec) (agent.Agent, error) {
 func build(ctx context.Context, name string, s AgentSpec) (agent.Agent, error) {
 	switch s.Type {
 	case "cli":
-		return &agent.CLI{ID: name, Command: s.Command, Stdin: s.Stdin, Env: s.Env, Output: s.Output,
+		return &agent.CLI{ID: name, Command: s.Command, Stdin: s.Stdin, Env: s.Env, Output: s.Output, ReadOnlyArgs: s.ReadOnlyArgs,
 			Timeout: agentTimeout(s)}, nil
 	case "openai":
 		return buildOpenAI(name, s)
@@ -93,7 +93,7 @@ func buildOpenAI(name string, s AgentSpec) (agent.Agent, error) {
 	}
 	return &agent.OpenAI{ID: name, BaseURL: base, ModelID: s.ModelID, APIKey: key, ProviderID: s.Provider,
 		Headers: s.Headers, MaxTurns: s.MaxTurns, MaxTokens: int(s.MaxTokens),
-		PriceInMTok: s.PriceInPerMTok, PriceOutMTok: s.PriceOutPerMTok, AllowShell: s.AllowShell, ShellEnv: s.ShellEnv, PreToolHook: s.PreToolHook,
+		PriceInMTok: s.PriceInPerMTok, PriceOutMTok: s.PriceOutPerMTok, PriceCachedInMTok: s.PriceCachedInPerMTok, AllowShell: s.AllowShell, ShellEnv: s.ShellEnv, PreToolHook: s.PreToolHook,
 		ContextTokens: s.ContextTokens, MaxChecks: s.MaxChecks}, nil
 }
 
@@ -106,7 +106,12 @@ func buildAnthropic(name string, s AgentSpec) (agent.Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &agent.Anthropic{ID: name, BaseURL: s.BaseURL, ModelID: s.ModelID, APIKey: key, Headers: s.Headers,
+	official := s.BaseURL == "" || strings.Contains(s.BaseURL, "anthropic.com")
+	cache := official
+	if s.PromptCache != nil {
+		cache = *s.PromptCache
+	}
+	return &agent.Anthropic{ID: name, BaseURL: s.BaseURL, ModelID: s.ModelID, APIKey: key, Headers: s.Headers, PromptCache: cache, PriceCachedInMTok: s.PriceCachedInPerMTok,
 		MaxTurns: s.MaxTurns, MaxTokens: int(s.MaxTokens), PriceInMTok: s.PriceInPerMTok, PriceOutMTok: s.PriceOutPerMTok,
 		AllowShell: s.AllowShell, ShellEnv: s.ShellEnv, PreToolHook: s.PreToolHook, ContextTokens: s.ContextTokens, MaxChecks: s.MaxChecks}, nil
 }

@@ -26,9 +26,12 @@ type Entry struct {
 	DurationMS int64     `json:"duration_ms"`
 	InTokens   int64     `json:"in_tokens"`
 	OutTokens  int64     `json:"out_tokens"`
-	CostUSD    float64   `json:"cost_usd"`
-	OK         bool      `json:"ok"`
-	Note       string    `json:"note,omitempty"`
+	// CachedTokens are the input tokens served from the provider's prompt
+	// cache, already counted in InTokens.
+	CachedTokens int64   `json:"cached_tokens,omitempty"`
+	CostUSD      float64 `json:"cost_usd"`
+	OK           bool    `json:"ok"`
+	Note         string  `json:"note,omitempty"`
 }
 
 type Ledger struct {

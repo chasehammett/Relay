@@ -1,0 +1,25 @@
+# Security policy
+
+## Reporting a problem
+
+Please report a vulnerability privately through GitHub's **Report a vulnerability** button on the Security tab, not in a public issue. Include what you did, what happened, and the version (`relay version`). You will get an answer within a week.
+
+## Supported versions
+
+Fixes go into the latest release. Upgrade with `go install github.com/chasehammett/relay/cmd/relay@latest`, or download the newest release.
+
+## What relay protects, and what it does not
+
+relay runs coding agents on your machine. What it enforces:
+
+- **The control panel.** Without a token it answers only on loopback, and refuses another site's writes and DNS-rebinding hosts. Anywhere else it requires a token, generated with 144 bits of randomness when you give none. The page forbids framing and inline script.
+- **relay's own file tools.** They stay inside the checkout and out of `.git`, through symlinks too. Planners and verifiers get read-only tools, and a `pre_tool_hook` can veto any call.
+- **Secrets.** `run_command`, gates and hooks see a scrubbed environment. Secret values are masked in every file relay writes. API keys come from environment variables, never from `relay.json`.
+- **Files the panel serves.** It serves only regular files that git tracks, so an ignored `.env` never leaves the machine.
+
+What it does not:
+
+- `run_command`, gates and CLI agents run as you. They are not a sandbox. For a repository you do not trust, run relay in a container or a VM.
+- A token-less panel on loopback trusts every process on the machine. Use `-token` on a shared machine.
+
+`make pentest` attacks a running panel, and CI runs it on every push. The findings of the last review and security test, and their fixes, are in [docs/FINDINGS.md](docs/FINDINGS.md).

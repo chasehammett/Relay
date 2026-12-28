@@ -36,9 +36,12 @@ type hCall struct{ ID, Name, Args string }
 type hTurn struct {
 	Text      string
 	Calls     []hCall
-	InTokens  int64
+	InTokens  int64 // the whole prompt, cached parts included
 	OutTokens int64
-	Truncated bool // the reply hit the output token limit
+	// CacheRead and CacheWrite are the parts of InTokens the provider read
+	// from or wrote to its prompt cache.
+	CacheRead, CacheWrite int64
+	Truncated             bool // the reply hit the output token limit
 }
 
 // chatModel is one provider's turn: the conversation and tools in, the
@@ -79,7 +82,7 @@ type harness struct {
 	contextTokens int // the model's context window; 0 means 32768
 	maxChecks     int // check runs allowed before finishing; 0 means 2, negative none
 	toolsCfg      toolConfig
-	price         func(in, out int64) float64
+	price         func(usage) float64
 }
 
 // Turn retries: a transient error on one turn (a 429, a 5xx, a dropped
@@ -138,7 +141,7 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 	res.Harness = st
 	finish := func(err error) (Result, error) {
 		res.Duration = time.Since(start)
-		res.CostUSD = h.price(res.InputTokens, res.OutputTokens)
+		res.CostUSD = h.price(res.usage())
 		return res, err
 	}
 	emit := func(e HarnessEvent) {
@@ -168,11 +171,10 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 			return finish(fmt.Errorf("agent %s: %w", h.name, err))
 		}
 		st.Turns++
-		res.InputTokens += t.InTokens
-		res.OutputTokens += t.OutTokens
+		res.add(t)
 		cw.observe(t.InTokens, msgs)
 		if req.Spend != nil {
-			if err := req.Spend(h.price(res.InputTokens, res.OutputTokens)); err != nil {
+			if err := req.Spend(h.price(res.usage())); err != nil {
 				return finish(fmt.Errorf("agent %s: stopped after turn %d: %w", h.name, turn+1, err))
 			}
 		}

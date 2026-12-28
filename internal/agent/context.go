@@ -167,8 +167,7 @@ Be specific and brief. Do not call tools.`
 func (h harness) summarize(ctx context.Context, m chatModel, msgs []hMsg, res *Result) (string, error) {
 	conv := append(append([]hMsg(nil), msgs...), hMsg{Role: "user", Text: summaryPrompt})
 	t, err := m.turn(ctx, harnessSystem, conv, nil)
-	res.InputTokens += t.InTokens
-	res.OutputTokens += t.OutTokens
+	res.add(t)
 	if err != nil {
 		return "", err
 	}

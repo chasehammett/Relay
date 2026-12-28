@@ -11,6 +11,9 @@ For README.md and every file under docs/, it verifies:
   - "`Name` in `file.go`" and "`Name` (`file.go`)" name a func, method, type,
     var or const that is declared in that file
   - every TestXxx name is a real test function
+  - every `relay <command>` named in a doc is a real command, and every
+    -flag written after it is one that command defines
+  - every "key": in a JSON example is a field relay's config reads
 
 Exits non-zero and lists every broken reference, so a doc can't silently
 drift away from the code it explains.
@@ -20,7 +23,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DOCS = [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]
+DOCS = [ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "SECURITY.md", *sorted((ROOT / "docs").rglob("*.md"))]
 
 go_files = [p for p in ROOT.rglob("*.go") if ".git" not in p.parts]
 by_name = {}
@@ -46,7 +49,46 @@ for p in go_files:
 
 PATH_PREFIXES = ("internal/", "cmd/", "examples/", "docs/", "scripts/")
 errors = []
-checked = {"links": 0, "paths": 0, "files": 0, "symbols": 0, "tests": 0}
+checked = {"links": 0, "paths": 0, "files": 0, "symbols": 0, "tests": 0, "commands": 0, "flags": 0, "keys": 0}
+
+# Commands and their flags, read from cmd/relay: main.go maps a command to
+# its func, and the file declaring that func defines the command's flags.
+CMD = ROOT / "cmd" / "relay"
+main_src = (CMD / "main.go").read_text()
+commands = {}
+for name, fn in re.findall(r'^\t"([a-z-]+)":\s+(?:func\([^)]*\)[^{]*\{\s*return\s+)?(cmd\w+)', main_src, re.M):
+    commands[name] = fn
+commands.update({"version": None, "help": None})
+flag_re = re.compile(r'fs\.(?:String|Bool|Int|Int64|Float64|Duration|Var|StringVar|BoolVar|IntVar|Float64Var|DurationVar|Func)\((?:&[\w.]+,\s*)?"([\w-]+)"')
+files_flags = {}
+for f in CMD.glob("*.go"):
+    if not f.name.endswith("_test.go"):
+        files_flags[f.name] = set(flag_re.findall(f.read_text()))
+def flags_of(fn):
+    for f in CMD.glob("*.go"):
+        if not f.name.endswith("_test.go") and re.search(rf"^func {fn}\(", f.read_text(), re.M):
+            return files_flags[f.name]
+    return set()
+cmd_flags = {c: (flags_of(fn) if fn else set()) | {"h", "help"} for c, fn in commands.items()}
+
+# Fields relay's config reads: every json tag in internal/config.
+config_keys = set()
+for f in (ROOT / "internal" / "config").glob("*.go"):
+    config_keys.update(re.findall(r'json:"([a-z_0-9]+)', f.read_text()))
+
+def check_command_line(rel, line):
+    m = re.search(r"\brelay ([a-z][a-z-]*)\b(.*)", line)
+    if not m:
+        return
+    name, rest = m.group(1), m.group(2).split("#")[0]
+    rest = re.sub(r'"[^"]*"|\'[^\']*\'', "", rest)  # a quoted goal is not flags
+    if name not in commands:
+        return
+    checked["commands"] += 1
+    for fl in re.findall(r"(?:^|\s)-{1,2}([a-z][\w-]*)", rest):
+        checked["flags"] += 1
+        if fl not in cmd_flags[name]:
+            errors.append(f"{rel}: relay {name} has no flag -{fl}")
 
 for doc in DOCS:
     text = doc.read_text()
@@ -83,6 +125,29 @@ for doc in DOCS:
             errors.append(f"{rel}: {name} refers to missing file {file}")
         elif not any(declared(c, name) for c in candidates):
             errors.append(f"{rel}: {name} is not declared in {file}")
+
+    # commands and flags, in code blocks and in inline code
+    blocks = re.findall(r"```(?:sh|bash|console|text)?\n(.*?)```", text, flags=re.S)
+    for block in blocks:
+        for line in block.splitlines():
+            if line.lstrip().startswith(("relay ", "$ relay ")):
+                check_command_line(rel, line)
+    for code in re.findall(r"`(relay [^`]+)`", prose):
+        check_command_line(rel, code)
+    for name in re.findall(r"`relay ([a-z][a-z-]+)", prose):
+        if name not in commands and name not in ("json", "serve's"):
+            errors.append(f"{rel}: no command relay {name}")
+
+    # keys in JSON examples
+    for block in re.findall(r"```(?:json|jsonc)\n(.*?)```", text, flags=re.S):
+        # names the example defines itself (agents are a map of name to
+        # settings) and difficulty levels are map keys, not config fields
+        names = set(re.findall(r'"([\w.-]+)"\s*:\s*\{', block)) - config_keys
+        names |= {"easy", "medium", "hard"}
+        for key in re.findall(r'"([a-z_][a-z_0-9]*)"\s*:', block):
+            checked["keys"] += 1
+            if key not in config_keys and key not in names:
+                errors.append(f"{rel}: JSON example uses {key!r}, which relay's config does not read")
 
     # tests the doc itself defines (exercise solutions) are allowed
     defined_here = set(re.findall(r"func (Test\w+)\(", text))

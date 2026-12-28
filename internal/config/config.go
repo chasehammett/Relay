@@ -23,6 +23,10 @@ type AgentSpec struct {
 	Env            []string `json:"env,omitempty"`
 	TimeoutMinutes int      `json:"timeout_minutes,omitempty"`
 	Output         string   `json:"output,omitempty"` // "text" (default) or "claude-json"
+	// ReadOnlyArgs are flags for read-only calls (planner, verifier, plan
+	// mode): ["--permission-mode", "plan"] for Claude Code, ["--sandbox",
+	// "read-only"] for Codex. A flag already in command has its value swapped.
+	ReadOnlyArgs []string `json:"read_only_args,omitempty"`
 
 	// bedrock
 	ModelID         string  `json:"model_id,omitempty"`
@@ -32,7 +36,15 @@ type AgentSpec struct {
 	MaxTokens       int32   `json:"max_tokens,omitempty"`
 	PriceInPerMTok  float64 `json:"price_in_per_mtok,omitempty"`
 	PriceOutPerMTok float64 `json:"price_out_per_mtok,omitempty"`
-	AllowShell      bool    `json:"allow_shell,omitempty"`
+	// PriceCachedInPerMTok is the price of an input token the server served
+	// from its prompt cache. Unset: the input price for openai agents, so
+	// nothing is assumed, and Anthropic's published rate for anthropic ones.
+	PriceCachedInPerMTok float64 `json:"price_cached_in_per_mtok,omitempty"`
+	// PromptCache asks an anthropic agent's server to cache the prompt.
+	// Default: on for Anthropic's own API, off for other servers, which may
+	// not accept the cache markers.
+	PromptCache *bool `json:"prompt_cache,omitempty"`
+	AllowShell  bool  `json:"allow_shell,omitempty"`
 	// ShellEnv names extra environment variables run_command may see. By
 	// default it gets only PATH, HOME, locale, proxy and toolchain variables,
 	// never API keys or cloud credentials.

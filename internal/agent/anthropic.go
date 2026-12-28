@@ -34,7 +34,14 @@ type Anthropic struct {
 	MaxTokens    int // per reply; the API requires it, default 8192
 	PriceInMTok  float64
 	PriceOutMTok float64
-	AllowShell   bool
+	// PromptCache marks the tools and the conversation so far for the
+	// API's prompt cache, so each turn pays a tenth of the input price for
+	// what it repeats. Config turns it on for Anthropic's own API.
+	PromptCache bool
+	// PriceCachedInMTok overrides the cache-read price; 0 uses Anthropic's
+	// published rate for the model.
+	PriceCachedInMTok float64
+	AllowShell        bool
 	// PreToolHook runs before each tool call and can block it; see hooks.go.
 	PreToolHook   []string
 	CmdTimeout    time.Duration
@@ -51,8 +58,12 @@ func (a *Anthropic) Model() string    { return a.ModelID }
 // Harness implements Harnessed: relay's own loop.
 func (a *Anthropic) Harness() string { return "relay" }
 
-func (a *Anthropic) price(in, out int64) float64 {
-	return float64(in)*a.PriceInMTok/1e6 + float64(out)*a.PriceOutMTok/1e6
+func (a *Anthropic) price(u usage) float64 {
+	read := a.PriceCachedInMTok
+	if read == 0 {
+		read = a.PriceInMTok * anthropicCacheRead(a.ModelID)
+	}
+	return prices{In: a.PriceInMTok, Out: a.PriceOutMTok, Cached: read, Write: a.PriceInMTok * anthropicCacheWrite}.cost(u)
 }
 
 func (a *Anthropic) harness() harness {
@@ -78,6 +89,13 @@ type anthBlock struct {
 	ToolUseID string          `json:"tool_use_id,omitempty"`
 	Content   string          `json:"content,omitempty"`
 	IsError   bool            `json:"is_error,omitempty"`
+	// CacheControl ends a cached prefix: the API caches everything up to
+	// and including this block.
+	CacheControl *anthCache `json:"cache_control,omitempty"`
+}
+
+type anthCache struct {
+	Type string `json:"type"` // ephemeral
 }
 
 type anthMessage struct {
@@ -86,9 +104,10 @@ type anthMessage struct {
 }
 
 type anthTool struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	InputSchema map[string]any `json:"input_schema"`
+	Name         string         `json:"name"`
+	Description  string         `json:"description"`
+	InputSchema  map[string]any `json:"input_schema"`
+	CacheControl *anthCache     `json:"cache_control,omitempty"`
 }
 
 type anthRequest struct {
@@ -103,8 +122,10 @@ type anthResponse struct {
 	Content    []anthBlock `json:"content"`
 	StopReason string      `json:"stop_reason"`
 	Usage      struct {
-		InputTokens  int64 `json:"input_tokens"`
-		OutputTokens int64 `json:"output_tokens"`
+		InputTokens              int64 `json:"input_tokens"` // not counting the cached parts
+		OutputTokens             int64 `json:"output_tokens"`
+		CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+		CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
 	} `json:"usage"`
 }
 
@@ -157,11 +178,16 @@ func (a *Anthropic) turn(ctx context.Context, system string, msgs []hMsg, tools 
 	for _, t := range tools {
 		body.Tools = append(body.Tools, anthTool{Name: t.Name, Description: t.Description, InputSchema: t.Schema})
 	}
+	if a.PromptCache {
+		markCache(&body)
+	}
 	resp, err := a.post(ctx, body)
 	if err != nil {
 		return hTurn{}, err
 	}
-	t := hTurn{InTokens: resp.Usage.InputTokens, OutTokens: resp.Usage.OutputTokens, Truncated: resp.StopReason == "max_tokens"}
+	u := resp.Usage
+	t := hTurn{InTokens: u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens, OutTokens: u.OutputTokens,
+		CacheRead: u.CacheReadInputTokens, CacheWrite: u.CacheCreationInputTokens, Truncated: resp.StopReason == "max_tokens"}
 	var text strings.Builder
 	for _, b := range resp.Content {
 		switch b.Type {
@@ -222,4 +248,25 @@ func (a *Anthropic) post(ctx context.Context, body anthRequest) (*anthResponse, 
 		return nil, fmt.Errorf("decoding response: %w", err)
 	}
 	return &out, nil
+}
+
+// markCache sets the prompt-cache breakpoints: after the tools, which never
+// change in a call, and on the last block of the two newest user messages.
+// Each turn then reads everything up to the previous turn from the cache
+// and writes only what is new. The API allows four breakpoints; this uses
+// three. Compaction rewrites the history, which costs one cache write.
+func markCache(body *anthRequest) {
+	eph := &anthCache{Type: "ephemeral"}
+	if n := len(body.Tools); n > 0 {
+		body.Tools[n-1].CacheControl = eph
+	}
+	marked := 0
+	for i := len(body.Messages) - 1; i >= 0 && marked < 2; i-- {
+		m := &body.Messages[i]
+		if m.Role != "user" || len(m.Content) == 0 {
+			continue
+		}
+		m.Content[len(m.Content)-1].CacheControl = eph
+		marked++
+	}
 }

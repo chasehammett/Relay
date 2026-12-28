@@ -80,6 +80,9 @@ func Run(ctx context.Context, cfg *config.Config, repoDir string, env Env) []Che
 		if h := checkHook(n, cfg.Agents[n], env); h != nil {
 			out = append(out, *h)
 		}
+		if p := checkPrice(n, cfg.Agents[n]); p != nil {
+			out = append(out, *p)
+		}
 	}
 	out = append(out, checkGates(cfg, env)...)
 	if cfg.BudgetUSD == 0 && usesAPI(cfg) {
@@ -192,8 +195,42 @@ func checkAgent(ctx context.Context, name string, a config.AgentSpec, env Env) C
 		c.Status, c.Detail = OK, "credentials found; model "+a.ModelID
 	case "openai":
 		return checkOpenAI(ctx, c, a, env)
+	case "anthropic":
+		return checkAnthropic(c, a, env)
 	}
 	return c
+}
+
+// checkAnthropic checks an Anthropic agent's model and key. The key is not
+// tried against the API: a test call costs money and needs the network.
+func checkAnthropic(c Check, a config.AgentSpec, env Env) Check {
+	if placeholder(a.ModelID) {
+		c.Status, c.Detail, c.Fix = Fail, "model_id is still a placeholder", "set model_id to a Claude model, e.g. claude-sonnet-5-5"
+		return c
+	}
+	keyEnv := a.APIKeyEnv
+	if keyEnv == "" && (a.BaseURL == "" || strings.Contains(a.BaseURL, "anthropic.com")) {
+		keyEnv = "ANTHROPIC_API_KEY"
+	}
+	if keyEnv != "" && env.Getenv(keyEnv) == "" {
+		c.Status, c.Detail, c.Fix = Fail, keyEnv+" is not set", "export "+keyEnv+"=... (relay never reads keys from relay.json)"
+		return c
+	}
+	c.Status, c.Detail = OK, "model "+a.ModelID
+	return c
+}
+
+// checkPrice warns when a paid API agent has no prices: its calls then count
+// as $0, so budget_usd cannot stop them. Local servers are free and exempt.
+func checkPrice(name string, a config.AgentSpec) *Check {
+	if a.Type == "cli" || a.PriceInPerMTok > 0 || a.PriceOutPerMTok > 0 || (a.Harness != "" && a.Harness != config.HarnessRelay) {
+		return nil
+	}
+	if b := strings.ToLower(a.BaseURL); a.Type == "openai" && (strings.Contains(b, "localhost") || strings.Contains(b, "127.0.0.1") || strings.Contains(b, "[::1]")) {
+		return nil
+	}
+	return &Check{Name: "price " + name, Status: Warn, Detail: "no price_in_per_mtok or price_out_per_mtok, so this agent's calls count as $0 against budget_usd",
+		Fix: "copy the model's prices per million tokens from your provider's pricing page; see docs/COST.md"}
 }
 
 func checkOpenAI(ctx context.Context, c Check, a config.AgentSpec, env Env) Check {

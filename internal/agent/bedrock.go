@@ -80,6 +80,6 @@ func (b *Bedrock) Run(ctx context.Context, req Request) (Result, error) {
 	return b.harness().run(ctx, b, req)
 }
 
-func (b *Bedrock) price(in, out int64) float64 {
-	return float64(in)*b.PriceInMTok/1e6 + float64(out)*b.PriceOutMT/1e6
+func (b *Bedrock) price(u usage) float64 {
+	return prices{In: b.PriceInMTok, Out: b.PriceOutMT}.cost(u)
 }

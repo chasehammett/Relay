@@ -1,0 +1,22 @@
+{
+  "agents": {
+    "local":     { "type": "openai", "base_url": "http://localhost:11434/v1", "model_id": "<a coding model you pulled into Ollama>",
+                   "provider": "ollama", "context_tokens": 32768, "max_concurrency": 2 },
+    "deepseek":  { "type": "openai", "base_url": "https://api.deepseek.com/v1", "api_key_env": "DEEPSEEK_API_KEY",
+                   "model_id": "<a DeepSeek model id>", "provider": "deepseek", "context_tokens": 131072,
+                   "price_in_per_mtok": 0, "price_cached_in_per_mtok": 0, "price_out_per_mtok": 0 },
+    "groq":      { "type": "openai", "base_url": "https://api.groq.com/openai/v1", "api_key_env": "GROQ_API_KEY",
+                   "model_id": "<a Groq model id>", "provider": "groq", "context_tokens": 131072,
+                   "price_in_per_mtok": 0, "price_out_per_mtok": 0 },
+    "openrouter": { "type": "openai", "base_url": "https://openrouter.ai/api/v1", "api_key_env": "OPENROUTER_API_KEY",
+                   "model_id": "<provider/model on OpenRouter>", "provider": "openrouter", "context_tokens": 131072,
+                   "price_in_per_mtok": 0, "price_cached_in_per_mtok": 0, "price_out_per_mtok": 0 },
+    "claude":    { "type": "anthropic", "model_id": "claude-sonnet-5-5", "price_in_per_mtok": 0, "price_out_per_mtok": 0 }
+  },
+  "roles": { "planner": "claude", "worker": "local", "escalation": "deepseek", "verifier": "claude" },
+  "routing": { "pool": ["local", "groq"], "rotate_on_retry": true, "by_difficulty": { "hard": "deepseek" } },
+  "gates": [ { "name": "test", "run": "go test ./..." } ],
+  "budget_usd": 5,
+  "max_attempts": 3, "escalation_attempts": 1,
+  "resilience": { "call_retries": 2, "fallbacks": { "groq": "openrouter", "local": "groq" } }
+}

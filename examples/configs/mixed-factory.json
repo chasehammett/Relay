@@ -5,7 +5,7 @@
                      "price_in_per_mtok": 3.0, "price_out_per_mtok": 15.0 },
     "gpt":         { "type": "openai", "model_id": "<an OpenAI model id>" },
     "claude-code": { "type": "cli", "command": ["claude", "-p", "--permission-mode", "acceptEdits", "--output-format", "json", "{prompt}"],
-                     "output": "claude-json", "timeout_minutes": 30 }
+                     "output": "claude-json", "read_only_args": ["--permission-mode", "plan"], "timeout_minutes": 30 }
   },
   "roles": { "planner": "claude", "worker": "local", "escalation": "claude-code", "verifier": "claude" },
   "gates": [ { "name": "build", "run": "go build ./..." }, { "name": "test", "run": "go test ./..." } ],

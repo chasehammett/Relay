@@ -57,10 +57,12 @@ func externalHarness(name string, s AgentSpec) (agent.Agent, error) {
 	switch s.Harness {
 	case HarnessClaudeCode:
 		c.Command = ClaudeCodeCommand(s.ModelID)
+		c.ReadOnlyArgs = []string{"--permission-mode", "plan"}
 		c.Output = agent.OutputClaudeJSON
 		c.Env = ClaudeCodeEnv(s.BaseURL, s.ModelID, key)
 	case HarnessCodex:
 		c.Command = CodexCommand(s.BaseURL, s.ModelID)
+		c.ReadOnlyArgs = []string{"-s", "read-only"} // the command already says -s workspace-write
 		c.Env = []string{codexKeyEnv + "=" + key}
 	}
 	return c, nil

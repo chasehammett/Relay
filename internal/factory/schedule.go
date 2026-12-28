@@ -191,3 +191,30 @@ func (f *Foreman) expireHumans(now time.Time) {
 		}
 	}
 }
+
+// idleState reports whether anything is still moving, and, when the only
+// things left are human stations that will decide by themselves, says which
+// and when, so relay factory run -until-idle does not wait in silence.
+func (f *Foreman) idleState() (busy bool, timedOnly string) {
+	bp := f.config().Factory
+	var next time.Time
+	timed := 0
+	for _, it := range f.Store.List() {
+		if it.Status == Queued || it.Status == Running {
+			return true, ""
+		}
+		// A human stage that decides on its own after a timeout is still
+		// work in progress; one that waits for a person is not.
+		if _, deadline, ok := timedHuman(it, bp); ok {
+			timed++
+			if next.IsZero() || deadline.Before(next) {
+				next = deadline
+			}
+		}
+	}
+	if timed == 0 {
+		return false, ""
+	}
+	return true, fmt.Sprintf("waiting for %d item(s) at timed approvals; the next decides by itself at %s (approve with relay factory approve <id>, or press Ctrl-C)",
+		timed, next.Format("15:04"))
+}

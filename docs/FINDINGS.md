@@ -197,3 +197,45 @@ Each mutant changes one decision in the code; the suite is then run against it. 
 | `run_command` without `WaitDelay` | Equivalent on Linux: killing the process group already stops the background child, so no test can tell the difference. `WaitDelay` stays as a second guard. |
 
 The mutants ran against `internal/pipeline`, `internal/agent`, `internal/redact`, `internal/workspace`, `internal/config` and `cmd/relay`. `internal/eval` was left out for time; its chaos tests exercise the same pipeline code.
+
+## Security test, December 27, 2026
+
+A second pass attacked what an outsider, a malicious repository or a prompt-injected model could reach: the control panel's API, the harness's file tools, hooks and checks. `make pentest` repeats the panel attacks against a live `relay serve`, and CI runs it on every push.
+
+### 14. A symlink into `.git` let the file tools write git hooks
+
+- **Problem.** The file tools refused any path that resolved outside the checkout, but a link inside it that pointed into `.git` (a committed `gitlink -> .git`) resolved inside, so `read_file` read git's config and `write_file` could create `.git/hooks/post-checkout`. A hook runs as the user on relay's next git command, outside every sandbox. Reaching it needs a repository that carries such a link and a model steered into using it, but the result would be code execution.
+- **Fix.** `insideAfterLinks` in `tools.go` now refuses a resolved path inside `.git` as well as outside the checkout.
+- **Test.** `TestToolsResistEscapeAttempts` tries 15 paths through every file tool (relative and absolute escapes, links out, links back up, links into `.git`, `..` after a file name, writes through a linked directory) plus six `find_files` patterns, and checks nothing outside changed and no hook was planted.
+
+### What held
+
+| Attack | Result |
+| --- | --- |
+| Every API route without a token, with a wrong, truncated or Basic token, or the token in the query string | refused (401) |
+| DNS rebinding: Host headers for another domain, `0.0.0.0`, a LAN address | refused (403) |
+| Cross-site writes: foreign `Origin`, `null` origin, `Sec-Fetch-Site: cross-site` or `same-site`, on item, agent, Console and line routes | refused (403); no agent planted, nothing ran |
+| Simple-request CSRF: text/plain, form and multipart bodies | refused (415) |
+| Traversal through `/api/file`, `/api/tree`, item ids, artifact names and skill names: `../`, encoded `%2e%2e`, absolute paths, NUL bytes, `....//` | refused; nothing outside served |
+| Symlinks out of the repository and into `.git`, through the file viewer and search | not served; only regular files git tracks are |
+| A git-ignored `.env` holding a secret | not listed, served or searched |
+| Agent header values in `/api/state` | hidden |
+| A 3 MB body, malformed JSON, a GET to a write route | refused or ignored |
+| Clickjacking and injected script | the page's CSP forbids framing and inline script, and the UI never sets `innerHTML` |
+
+In all, `scripts/pentest` makes 221 attacks; all were refused, after the fix above.
+
+### Static analysis
+
+`govulncheck` finds no known vulnerabilities in either module. `gosec` reports 111 items, and none is a vulnerability. The high-severity ones were each checked by hand:
+- **Path taint.** Every one is a path that `safePath` or the git-tracked check validates first, or a path the operator typed.
+- **Command taint.** Agents and gates are commands by design, and the one in `cmd_view.go` opens a browser on a file relay wrote.
+- **Weak random.** It is retry jitter.
+- **Decompression bomb.** It is relay's own skill bundle, compiled into the binary.
+- **XSS.** It is a text/plain reply with `nosniff`.
+- **The rest.** File modes of 0644 on run files that hold no secrets, and file reads relay exists to do.
+
+### Known limits
+
+- `run_command` and CLI agents run as the user. They are not a sandbox; use a container for repositories you do not trust.
+- The loopback panel without a token trusts every process on the machine, as any local service does. Use `-token` on a shared machine.

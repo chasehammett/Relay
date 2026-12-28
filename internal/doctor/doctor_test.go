@@ -166,3 +166,30 @@ func TestDoctorChecksStationAgentsHooksAndAnthropicBudget(t *testing.T) {
 		t.Errorf("budget: %+v", c)
 	}
 }
+
+// An Anthropic agent's key is checked, and a paid API agent without prices
+// is flagged because budget_usd cannot meter it; a local server is not.
+func TestDoctorChecksAnthropicKeysAndPrices(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(`{"data":[{"id":"m"},{"id":"qwen"}]}`)) }))
+	defer srv.Close()
+	cfg := &config.Config{
+		Agents: map[string]config.AgentSpec{
+			"claude": {Type: "anthropic", ModelID: "claude-sonnet-5-5"},
+			"groq":   {Type: "openai", ModelID: "m", BaseURL: srv.URL + "/v1", APIKeyEnv: "GROQ_API_KEY", PriceInPerMTok: 0.3, PriceOutPerMTok: 0.6},
+			"local":  {Type: "openai", ModelID: "qwen", BaseURL: srv.URL + "/v1"},
+		},
+		Roles: config.Roles{Planner: "claude", Worker: "local", Verifier: "claude", Escalation: "groq"},
+	}
+	cs := Run(context.Background(), cfg, repo(t, true), fakeEnv(map[string]string{"GROQ_API_KEY": "g"}, srv))
+	if c := find(t, cs, "agent claude"); c.Status != Fail || !strings.Contains(c.Detail, "ANTHROPIC_API_KEY") {
+		t.Errorf("anthropic key: %+v", c)
+	}
+	if c := find(t, cs, "price claude"); c.Status != Warn {
+		t.Errorf("unpriced anthropic agent: %+v", c)
+	}
+	for _, c := range cs {
+		if c.Name == "price groq" || c.Name == "price local" {
+			t.Errorf("should not warn: %+v", c)
+		}
+	}
+}
