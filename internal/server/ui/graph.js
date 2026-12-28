@@ -82,36 +82,47 @@ function zoomBar() {
   const b = (label, title, fn, attrs) => h("button", Object.assign({ title, "aria-label": title, onclick: () => v() && fn(v()) }, attrs), label);
   return h("div", { class: "gzoom panel" },
     b("−", "Zoom out (-)", (g) => g.zoomBy(1 / 1.6)),
-    h("div", { class: "seg" }, b("Summary", "Zoom out to a summary of each region", (g) => g.goLevel("summary"), { "data-level": "summary" }),
+    h("div", { class: "seg" }, b("Overview", "Overview of regions", (g) => g.goLevel("summary"), { "data-level": "summary" }),
       b("Map", "Fit the whole map (0)", (g) => g.goLevel("map"), { "data-level": "map" }),
-      b("Detail", "Zoom in until every node shows its details", (g) => g.goLevel("detail"), { "data-level": "detail" })),
+      b("Inspect", "Inspect node names and status", (g) => g.goLevel("inspect"), { "data-level": "inspect" }),
+      b("Detail", "Open full node details", (g) => g.goLevel("detail"), { "data-level": "detail" })),
     b("+", "Zoom in (+)", (g) => g.zoomBy(1.6)));
 }
 
 function viewGraph() {
   const G = X.graph;
   if (!G.data) loadGraph();
-  bar("Graph", { line: "The line: stations, the agents that work them, items, and the files they changed.", notes: "Notes and the links between them, like Obsidian's graph view.", folders: "The folder and file structure." }[G.kind],
+  const description = { line: "Stations, agents, work items and changed files. Hover a node to see its connections.", notes: "Notes and the links between them.", folders: "The folder and file structure." }[G.kind];
+  bar("Graph", description,
     h("button", { class: "ghost", onclick: () => loadGraph() }, "↻ Refresh"));
   const data = graphFiltered();
-  const canvas = h("canvas", { class: "graph" });
+  const canvas = h("canvas", { class: "graph", role: "img", "aria-label": description });
   const seg = (val, opts, key) => h("div", { class: "seg" }, opts.map(([v, l]) => h("button", { class: G[key] === v ? "on" : "", onclick: () => { G[key] = v; G.data = null; G.cam = null; if (G.view) G.view.stop(); G.view = null; paint(); } }, l)));
   const tog = (key, label) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: G[key], onchange: (e) => { G[key] = e.target.checked; repaintGraph(); } }), label);
   const slider = (key, label, min, max, step) => h("div", { class: "sl" }, h("label", {}, label), h("input", { type: "range", min, max, step, value: G[key],
     oninput: (e) => { G[key] = Number(e.target.value); if (G.view) G.view.forces(G); } }));
   const wide = innerWidth > 760; // a phone starts with the panel folded
   const present = new Set(data.nodes.map((n) => n.group));
+  const relations = G.kind === "line" ? ["pass", "rework", "works", "at", ...(G.files ? ["changed"] : [])] :
+    [G.kind === "folders" ? "holds" : "link"];
   const controls = h("div", { class: "gctl panel" },
     seg(G.kind, [["line", "Line"], ["notes", "Notes"], ["folders", "Folders"]], "kind"),
     G.kind !== "line" ? seg(G.root, [["vault", "Vault"], ["repo", "Repository"]], "root") : null,
     h("input", { class: "gsearch", placeholder: "Search nodes…", value: G.q, oninput: (e) => { G.q = e.target.value; later(function gq() { repaintGraph(); const el = document.querySelector(".gsearch"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 200); } }),
     h("details", { open: wide }, h("summary", {}, "Filters"), tog("orphans", "Orphans"), G.kind === "notes" ? tog("ghosts", "Unresolved links") : null, G.kind === "line" ? tog("files", "Changed files") : null),
     h("details", { open: wide }, h("summary", {}, "Groups"), h("div", { class: "legend" }, Object.entries(GROUPS).filter(([k]) => present.has(k)).map(([k, [label]]) => h("span", {}, h("span", { class: "gdot g-" + k }), label)))),
+    h("details", { open: wide }, h("summary", {}, "Connections"),
+      h("div", { class: "graph-edges" }, relations.map((kind) => {
+        const edge = graphRelationships[kind];
+        return h("span", {}, h("i", { class: "graph-edge-key" + (edge.dash ? " dashed" : "") + (edge.arrow ? " direction" : ""),
+          style: `--edge: var(${edge.color})` }), edge.label);
+      }))),
     h("details", {}, h("summary", {}, "Forces"), slider("repel", "Repel", 40, 800, 10), slider("link", "Link distance", 20, 200, 5), slider("center", "Center", 0, 0.2, 0.005), slider("labels", "Label zoom", 0.3, 3, 0.1)),
     h("div", { class: "hint" }, h("span", { class: "gcount" }, countText(data)), G.data && G.data.truncated ? " · truncated" : "", G.data && G.data.error ? " · " + G.data.error : ""));
   const zoom = zoomBar();
   const wrap = h("div", { class: "graphwrap" }, canvas, h("div", { class: "gcard panel", hidden: true }), zoom, controls, G.data ? (data.nodes.length ? null : h("div", { class: "gempty" }, G.kind === "notes" ? "No notes here yet." : "Nothing to draw yet.")) : h("div", { class: "gempty" }, "Loading…"));
   requestAnimationFrame(() => {
+    if (!canvas.isConnected) return;
     if (G.view) G.view.stop();
     G.view = new GraphView(canvas, data, { forces: G, onOpen: openNode, prev: G.positions, cam: G.cam, kind: G.kind, card: wrap.querySelector(".gcard"), onLevel: (l) => zoom.querySelectorAll("[data-level]").forEach((b) => { b.classList.toggle("on", b.dataset.level === l); b.setAttribute("aria-pressed", b.dataset.level === l); }) });
     G.view.work();
@@ -299,7 +310,13 @@ class GraphView {
     this.by = new Map(this.nodes.map((x) => [x.id, x]));
     this.edges = data.edges.map((e) => ({ s: this.by.get(e.from), t: this.by.get(e.to), kind: e.kind })).filter((e) => e.s && e.t);
     this.adj = new Map(this.nodes.map((x) => [x.id, new Set()]));
-    for (const e of this.edges) { e.s.deg++; e.t.deg++; this.adj.get(e.s.id).add(e.t.id); this.adj.get(e.t.id).add(e.s.id); }
+    this.edgesByNode = new Map(this.nodes.map((x) => [x.id, []]));
+    for (const e of this.edges) {
+      e.s.deg++; e.t.deg++;
+      this.adj.get(e.s.id).add(e.t.id); this.adj.get(e.t.id).add(e.s.id);
+      this.edgesByNode.get(e.s.id).push(e);
+      if (e.s !== e.t) this.edgesByNode.get(e.t.id).push(e);
+    }
     for (const n of this.nodes) { n.px = n.x; n.py = n.y; }
     if (had && (fresh || links !== this.edges.length || had !== this.nodes.length)) this.alpha = Math.max(this.alpha, 0.25);
     if (this.hover && !this.by.has(this.hover.id)) this.setHover(null);
@@ -330,6 +347,7 @@ class GraphView {
     const cs = getComputedStyle(document.documentElement);
     this.css = (name) => { const v = cs.getPropertyValue(name).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : name === "--flare" ? this.css("--accent") : "#888888"; };
     this.col = {}; for (const [g, [, c]] of Object.entries(GROUPS)) this.col[g] = this.css(c);
+    this.edgeColors = Object.fromEntries(Object.entries(graphRelationships).map(([kind, edge]) => [kind, this.css(edge.color)]));
     Object.assign(this, { ink: this.css("--ink"), ink2: this.css("--ink2"), muted: this.css("--muted"), line: this.css("--line2"), accent: this.css("--accent"), bad: this.css("--bad"),
       bg: this.css("--bg"), panel: this.css("--panel"), flare: this.css("--flare"), run: this.css("--run"), wait: this.css("--wait") });
   }
@@ -356,14 +374,20 @@ class GraphView {
 
   // ---- camera ----
   detailK() { return Math.max(1.8, Math.min(3.4, (this.fitK || 1) * 1.7)); }
-  level() { return this.o.small ? "map" : this.sum > 0.5 ? "summary" : this.det > 0.5 ? "detail" : "map"; }
+  inspectK() { return (this.fitK || 1) + (this.detailK() - (this.fitK || 1)) * 0.55; }
+  level() {
+    if (this.o.small) return "map";
+    if (this.sum > 0.5) return "summary";
+    if (this.det > 0.7) return "detail";
+    return this.k > this.inspectK() * 0.92 ? "inspect" : "map";
+  }
   bounds(ns) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const n of ns) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
     return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0), ok: isFinite(x0) };
   }
   // room is the part of the canvas the controls leave free.
-  room() { const s = this.o.small, r = !s && this.w > 700 ? 276 : 0, b = s ? 0 : 74, t = !s && !r ? 150 : 0; return { w: this.w - r, h: this.h - b - t, x: -r / 2, y: (t - b) / 2, right: this.w - r }; }
+  room() { const s = this.o.small, r = !s && this.w > 700 ? 276 : 0, b = s ? 0 : 74, t = !s && !r ? 150 : 0; return { w: this.w - r, h: this.h - b - t, x: -r / 2, y: (t - b) / 2, right: this.w - r, top: t, bottom: this.h - b }; }
   frame(k, x, y, now) { const m = this.room(); this.fly({ k, tx: m.x - x * k, ty: m.y - y * k }, now); }
   fly(to, now) { if (now || calm()) { Object.assign(this, to); this.to = null; } else this.to = to; }
   fit(now) {
@@ -387,7 +411,7 @@ class GraphView {
     if (l === "summary") { this.frame(this.fitK * 0.42, b.x, b.y); return; }
     // Detail lands on what matters: the node pointed at, else work in progress, else the best linked.
     const n = this.hover || this.nodes.find((x) => x.busy) || this.nodes.reduce((a, x) => (x.deg > a.deg ? x : a));
-    this.frame(this.detailK() * 1.1, n.x, n.y);
+    this.frame(l === "inspect" ? this.inspectK() : this.detailK() * 1.1, n.x, n.y);
   }
   openRegion(r) {
     const b = this.bounds(r.nodes);
@@ -459,7 +483,7 @@ class GraphView {
   // and a coin on screen, so zooming in makes room for words, not for dots.
   radius(n) {
     const r = (this.o.small ? 3 : 4) + Math.min(14, Math.sqrt(n.deg) * 2.2) + (n.id === this.o.focus ? 3 : 0);
-    const px = this.o.small ? r * this.k : Math.max(2.5, Math.min(24, r * this.k));
+    const px = this.o.small ? r * this.k : Math.max(3, Math.min(15, r * this.k));
     return (px * (1 + 0.45 * (n.grow || 0)) + 5 * (n.grow || 0)) / this.k;
   }
   tick() {
@@ -544,6 +568,34 @@ class GraphView {
     if (!this.facts.has(n.id)) this.facts.set(n.id, nodeFacts(n, this));
     return this.facts.get(n.id);
   }
+  drawEdge(edge, hover, alpha) {
+    const { s, t, kind } = edge, k = this.k, ctx = this.ctx;
+    const relation = graphRelationships[kind];
+    const focused = hover === s || hover === t;
+    const directed = !this.o.small && relation?.arrow;
+    const color = this.edgeColors[kind] || this.muted;
+    ctx.globalAlpha = alpha * (focused ? 1 : hover ? (directed ? 0.52 : 0.2) : directed ? 0.91 : 0.58);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = (focused ? 2.6 : directed ? 1.9 : 1.25) / k;
+    ctx.setLineDash((relation?.dash || []).map((d) => d / k));
+    ctx.beginPath();
+    if (s === t) {
+      const r = this.radius(s) + 7 / k;
+      ctx.arc(s.px, s.py - r, r, Math.PI * 0.68, Math.PI * 2.32);
+      ctx.stroke();
+      if (directed) {
+        const a = Math.PI * 0.32;
+        arrow(ctx, s.px + Math.cos(a) * r, s.py - r + Math.sin(a) * r, a + Math.PI / 2, k);
+      }
+      return;
+    }
+    const path = graphEdgeGeometry(s, t, this.radius(s) + 3 / k, this.radius(t) + 5 / k, k, kind === "rework" ? 1 : 0);
+    if (!path) return;
+    ctx.moveTo(path.x0, path.y0);
+    ctx.quadraticCurveTo(path.cx, path.cy, path.x1, path.y1);
+    ctx.stroke();
+    if (directed) arrow(ctx, path.x1, path.y1, path.angle, k);
+  }
   draw() {
     const ctx = this.ctx, k = this.k, now = calm() ? 0 : performance.now(), sum = this.sum;
     if (performance.now() - this.factsAt > 700) { this.facts.clear(); this.factsAt = performance.now(); this.cardFor = null; }
@@ -554,18 +606,7 @@ class GraphView {
     const ek = 1 - sum;
     if (sum > 0) this.drawRegions(now);
     if (ek > 0.02) {
-      for (const e of this.edges) {
-        const on = hv && (e.s === hv || e.t === hv);
-        ctx.globalAlpha = (hv ? (on ? 0.95 : 0.08) : 0.45) * ek;
-        ctx.strokeStyle = e.kind === "rework" ? this.bad : on ? this.accent : this.line;
-        ctx.lineWidth = (e.kind === "rework" ? 1.6 : on ? 1.4 : 1) / Math.sqrt(k);
-        ctx.setLineDash(e.kind === "rework" ? [5 / k, 4 / k] : []);
-        ctx.beginPath();
-        if (e.s === e.t) { ctx.arc(e.s.px, e.s.py - 14, 10, 0, Math.PI * 2); }
-        else { ctx.moveTo(e.s.px, e.s.py); ctx.lineTo(e.t.px, e.t.py); }
-        ctx.stroke();
-        if (!this.o.small && (e.kind === "pass" || e.kind === "rework") && e.s !== e.t) arrow(ctx, { x: e.s.px, y: e.s.py }, { x: e.t.px, y: e.t.py }, this.radius(e.t), k);
-      }
+      for (const edge of this.edges) this.drawEdge(edge, hv, ek);
       ctx.setLineDash([]);
       this.edges.forEach((e, i) => { if (e.busy) this.beam(e.s, e.t, this.run, i, (hv && e.s !== hv && e.t !== hv ? 0.35 : 1) * ek, now); });
       this.flights = this.flights.filter((f) => performance.now() - f.t0 < 1800);
@@ -573,16 +614,19 @@ class GraphView {
     }
     const beat = now ? 0.5 + 0.5 * Math.sin(now / 420) : 0.6;
     for (const n of this.nodes) {
-      const c = this.col[n.group] || this.muted, r = this.radius(n) * (1 - 0.55 * sum), dim = lit(n) ? 1 : 0.18, x = n.px, y = n.py;
+      const c = this.col[n.group] || this.muted, r = this.radius(n) * (1 - 0.55 * sum), dim = lit(n) ? 1 : 0.58, x = n.px, y = n.py;
       const pop = now && n.born ? Math.max(0, 1 - (now - n.born) / 1200) : 0;
       if (n.group !== "ghost") this.glow(x, y, r * (3.2 + (n.busy ? 1.3 + 0.7 * beat : 0) + 3 * pop), c, (n.busy ? 0.8 + 0.2 * beat : n === hv ? 0.85 : 0.45) * (lit(n) ? 1 : 0.14) * (1 - 0.5 * sum));
       if (n.busy && now && sum < 0.5) for (const o of [0, 0.5]) { // rings travel out from a node at work
         const t = (now / 2600 + o) % 1;
         ctx.globalAlpha = (1 - t) * 0.6 * dim; ctx.strokeStyle = c; ctx.lineWidth = 1.5 / k; ctx.beginPath(); ctx.arc(x, y, r + t * 26 / k, 0, Math.PI * 2); ctx.stroke();
       }
-      ctx.globalAlpha = dim; ctx.fillStyle = c;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      if (n.busy) { ctx.globalAlpha = 0.85 * dim; ctx.fillStyle = this.ink; ctx.beginPath(); ctx.arc(x, y, r * 0.38, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = dim;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = this.panel; ctx.fill();
+      ctx.strokeStyle = c; ctx.lineWidth = (n.busy ? 2 : 1.4) / k; ctx.stroke();
+      ctx.fillStyle = n.busy ? this.ink : c;
+      ctx.beginPath(); ctx.arc(x, y, r * (n.busy ? 0.57 : 0.48), 0, Math.PI * 2); ctx.fill();
       if (n.group === "ghost") { ctx.strokeStyle = this.muted; ctx.lineWidth = 1 / k; ctx.stroke(); }
       if (n.meta === "waiting" && sum < 0.5) { ctx.globalAlpha = dim; ctx.strokeStyle = this.wait; ctx.lineWidth = 2 / k; ctx.beginPath(); ctx.arc(x, y, r + 4 / k, 0, Math.PI * 2); ctx.stroke(); }
       if (n === hv || n.id === this.o.focus) { ctx.globalAlpha = 1; ctx.strokeStyle = n === hv ? this.ink : this.accent; ctx.lineWidth = 2 / k; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); }
@@ -593,57 +637,63 @@ class GraphView {
     const l = this.level(); if (l !== this.shown) { this.shown = l; if (this.o.onLevel) this.o.onLevel(l); }
   }
   screen(x, y) { return [this.w / 2 + this.tx + x * this.k, this.h / 2 + this.ty + y * this.k]; }
-  // drawWords writes labels, and the cards of a close zoom, in screen pixels.
-  // Boxes are placed in order of importance and never overlap.
+  // Each node gets one label or card, in screen space, outside every glyph.
   drawWords(lit, near) {
-    const ctx = this.ctx, k = this.k, hv = this.hover, taken = [], ek = 1 - ramp(this.sum, 0, 0.6);
-    if (ek <= 0.02) return;
-    const free = (b) => !taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
-    const showAll = k >= this.f.labels, rank = (n) => (n === hv ? 1e6 : 0) + (n.busy ? 1e5 : 0) + (n.meta === "waiting" ? 1e4 : 0) + (n.group === "stage" ? 1e3 : 0) + n.deg;
-    const seen = [];
-    for (const n of this.nodes) { const [x, y] = this.screen(n.px, n.py); if (x > -120 && x < this.w + 120 && y > -90 && y < this.h + 40) seen.push([n, x, y, this.radius(n) * k]); }
-    seen.sort((a, b) => rank(b[0]) - rank(a[0]));
-    if (this.det > 0.02) for (const [, x, y, r] of seen) taken.push([x - r, y - r, x + r, y + r]);
-    ctx.textBaseline = "top";
-    let cards = 0;
+    const ctx = this.ctx, k = this.k, hover = this.hover, room = this.room();
+    if (this.sum > 0.5) return;
+    const level = this.level(), area = [8, room.top + 8, room.right - 8, room.bottom - 6];
+    const seen = this.nodes.map((n) => [n, ...this.screen(n.px, n.py), this.radius(n) * k])
+      .filter(([, x, y, r]) => x + r >= area[0] && x - r <= area[2] && y + r >= area[1] && y - r <= area[3]);
+    const taken = seen.map(([, x, y, r]) => graphBox(x, y, r + 2));
+    const priority = (n) => (n === hover || n.id === this.o.focus ? 1e5 : 0) + (n.busy ? 1e4 : 0)
+      + (n.group === "stage" ? 1000 : n.group === "agent" ? 800 : 0) + n.deg;
+    seen.sort((a, b) => priority(b[0]) - priority(a[0]));
+    let labels = 0;
     for (const [n, x, y, r] of seen) {
-      if (n === hv && this.o.card) continue; // its card carries the name
-      const top = y + r + 5;
-      if (this.det > 0.02 && n !== hv && cards < 40) {
-        const f = this.factsOf(n), rows = f.rows.filter(([l]) => l !== "Path" || n.group === "file").slice(0, 3), sn = ["note", "visit", "catalog", "item", "stage", "agent"].includes(n.group) && n.path ? snippet(n) : "";
-        const lines = sn && rows.length < 3 ? this.wrap(sn, 178, 3) : [];
-        const w = 200, hh = 30 + (f.state ? 16 : 0) + rows.length * 16 + (lines.length ? lines.length * 15 + 4 : 0) + 6, b = [x - w / 2, top, x + w / 2, top + hh];
-        if (free(b)) { cards++; taken.push(b); this.wordCard(n, f, rows, lines, b, this.det * (lit(n) ? 1 : 0.2)); if (this.det > 0.98) continue; }
-      }
-      const big = n.deg >= 6 || n.group === "stage" || n.busy;
-      if (!(n === hv || (hv && near.has(n.id)) || showAll || (big && k > this.f.labels * 0.55) || n.id === this.o.focus)) continue;
-      ctx.font = `${n === hv ? 600 : 400} ${n === hv ? 13 : 12}px ${FONT}`; ctx.textAlign = "center";
-      const text = trunc(n.label, 32), w = ctx.measureText(text).width / 2 + 3, b = [x - w, top, x + w, top + 14];
-      if (!this.o.small && n !== hv && !free(b)) continue;
-      if (!this.o.small) taken.push(b);
-      ctx.globalAlpha = (lit(n) ? (n === hv || n.busy ? 1 : 0.85) : 0.15) * ek; ctx.fillStyle = this.ink;
-      ctx.fillText(text, x, top);
+      if (n === hover && this.o.card) continue;
+      const named = priority(n) >= 800 || (hover && near.has(n.id));
+      if (level === "map" && !named && k < this.f.labels) continue;
+      if (labels >= 90) break;
+      if (this.drawNodeLabel(n, x, y, r, area, taken, level, lit(n))) labels++;
     }
+    ctx.globalAlpha = 1;
   }
-  wrap(text, w, max) {
-    const ctx = this.ctx, out = []; let l = "";
-    ctx.font = `400 11.5px ${FONT}`;
-    for (const word of text.split(/\s+/)) {
-      if (l && ctx.measureText(l + " " + word).width > w) { out.push(l); l = word; if (out.length === max) { out[max - 1] = out[max - 1].replace(/[.,;:]?$/, "…"); return out; } } else l = l ? l + " " + word : word;
-    }
-    if (l) out.push(l);
-    return out;
+  drawNodeLabel(n, x, y, r, area, taken, level, focused) {
+    const ctx = this.ctx, details = level === "detail", f = this.factsOf(n);
+    const rows = details ? f.rows.slice(0, 2) : [];
+    const state = level === "map" ? "" : f.state || f.kind;
+    ctx.font = `600 12px ${FONT}`;
+    const title = this.clip(f.title, details ? 180 : 148);
+    const width = details ? 204 : Math.max(56, ctx.measureText(title).width + 22);
+    const height = 26 + (state ? 17 : 0) + rows.length * 16;
+    let box = placeGraphLabel(x, y, r, width, height, area, taken);
+    if (!box && (state || rows.length)) box = placeGraphLabel(x, y, r, Math.min(width, ctx.measureText(title).width + 22), 26, area, taken);
+    if (!box) return false;
+    if (!this.o.small) this.labelStem(x, y, r, box);
+    this.wordCard(n, title, box[3] - box[1] > 26 ? state : "", box[3] - box[1] > 26 ? rows : [], f.dot, box, focused);
+    return true;
+  }
+  labelStem(x, y, r, box) {
+    const ctx = this.ctx;
+    const mx = Math.max(box[0], Math.min(x, box[2])), my = Math.max(box[1], Math.min(y, box[3]));
+    const angle = Math.atan2(my - y, mx - x);
+    ctx.globalAlpha = 0.72; ctx.strokeStyle = this.muted; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x + Math.cos(angle) * (r + 2), y + Math.sin(angle) * (r + 2)); ctx.lineTo(mx, my); ctx.stroke();
   }
   clip(text, w) { const ctx = this.ctx; if (ctx.measureText(text).width <= w) return text; while (text.length > 1 && ctx.measureText(text + "…").width > w) text = text.slice(0, -1); return text + "…"; }
-  wordCard(n, f, rows, lines, b, a) {
-    const ctx = this.ctx, c = n.busy ? this.run : n.meta === "waiting" ? this.wait : this.line, x = b[0] + 11, w = b[2] - b[0] - 22;
-    ctx.globalAlpha = 0.93 * a; ctx.fillStyle = this.panel; ctx.beginPath(); ctx.roundRect(b[0], b[1], b[2] - b[0], b[3] - b[1], 9); ctx.fill();
-    ctx.globalAlpha = a; ctx.strokeStyle = c; ctx.lineWidth = 1; ctx.stroke();
-    ctx.textAlign = "left"; ctx.fillStyle = this.ink; ctx.font = `600 12.5px ${FONT}`; ctx.fillText(this.clip(f.title, w), x, b[1] + 9);
-    let y = b[1] + 27; ctx.font = `400 11.5px ${FONT}`;
-    if (f.state) { ctx.fillStyle = { running: this.run, waiting: this.wait, failed: this.bad }[f.dot] || this.ink2; ctx.fillText(this.clip(f.state, w), x, y); y += 16; }
-    for (const [label, v] of rows) { ctx.fillStyle = this.muted; ctx.fillText(label, x, y); const lw = ctx.measureText(label).width + 8; ctx.fillStyle = this.ink2; ctx.fillText(this.clip(v, w - lw), x + lw, y); y += 16; }
-    y += 3; ctx.fillStyle = this.ink2; for (const l of lines) { ctx.fillText(l, x, y); y += 15; }
+  wordCard(n, title, state, rows, dot, b, focused) {
+    const ctx = this.ctx, c = this.col[n.group] || this.muted, x = b[0] + 11, w = b[2] - b[0] - 22;
+    ctx.globalAlpha = 1; ctx.fillStyle = this.panel; ctx.beginPath(); ctx.roundRect(b[0], b[1], b[2] - b[0], b[3] - b[1], 7); ctx.fill();
+    ctx.strokeStyle = focused ? c : this.line; ctx.lineWidth = 1; ctx.stroke();
+    ctx.textBaseline = "top"; ctx.textAlign = "left"; ctx.fillStyle = this.ink; ctx.font = `600 12px ${FONT}`;
+    ctx.fillText(this.clip(title, w), x, b[1] + 7);
+    let y = b[1] + 25; ctx.font = `400 11px ${FONT}`;
+    if (state) { ctx.fillStyle = { running: this.run, waiting: this.wait, failed: this.bad }[dot] || this.ink2; ctx.fillText(this.clip(state, w), x, y); y += 16; }
+    for (const [label, value] of rows) {
+      ctx.fillStyle = this.muted; ctx.fillText(label, x, y);
+      const offset = ctx.measureText(label).width + 7;
+      ctx.fillStyle = this.ink2; ctx.fillText(this.clip(value, w - offset), x + offset, y); y += 16;
+    }
   }
   drawRegions(now) {
     const ctx = this.ctx, k = this.k, a = ramp(this.sum, 0.35, 1), of = new Map();
@@ -681,8 +731,13 @@ class GraphView {
     if (!el || !n) return;
     if (this.cardFor !== n) {
       const f = this.factsOf(n), sn = n.path ? snippet(n) : "";
+      const related = (this.edgesByNode.get(n.id) || []).slice(0, 6).map((edge) => {
+        const outgoing = edge.s === n, other = outgoing ? edge.t : edge.s;
+        const text = graphRelationships[edge.kind]?.direction[outgoing ? 0 : 1] || "Connected to";
+        return h("li", {}, h("span", {}, text), " ", other.label);
+      });
       el.replaceChildren(...[h("div", { class: "gk" }, h("span", { class: "gdot g-" + n.group }), f.kind, f.state ? h("span", { class: "gs " + f.dot }, f.state) : null), h("div", { class: "gt" }, f.title),
-        f.rows.length ? h("dl", {}, f.rows.map(([a, b]) => [h("dt", {}, a), h("dd", {}, b)])) : null, sn ? h("p", {}, sn) : null, f.live ? h("div", { class: "tick" }, "› " + f.live) : null].filter(Boolean));
+        f.rows.length ? h("dl", {}, f.rows.map(([a, b]) => [h("dt", {}, a), h("dd", {}, b)])) : null, related.length ? h("ul", { class: "graph-related" }, related) : null, sn ? h("p", {}, sn) : null, f.live ? h("div", { class: "tick" }, "› " + f.live) : null].filter(Boolean));
       this.cardFor = n;
       if (sn === "" && n.path) setTimeout(() => { if (this.hover === n) this.cardFor = null; }, 250);
     }
@@ -691,13 +746,15 @@ class GraphView {
     const edge = this.room().right, right = x + r + w < edge - 10, left = x - r - w > 10;
     const cx = right ? x + r : left ? x - r - w : Math.max(10, Math.min(edge - w - 10, x - w / 2)), cy = right || left ? y - hh / 2 : y + r + hh < this.h ? y + r : y - r - hh;
     el.style.transform = `translate(${Math.round(cx)}px, ${Math.round(Math.max(10, Math.min(this.h - hh - 10, cy)))}px) scale(${(0.7 + 0.3 * n.grow).toFixed(3)})`;
-    el.style.transformOrigin = right ? "left center" : left ? "right center" : "center top"; el.style.opacity = Math.min(1, n.grow * 1.3).toFixed(2);
+    el.style.transformOrigin = right ? "left center" : left ? "right center" : "center top"; el.style.opacity = "1";
   }
 }
-function arrow(ctx, s, t, r, k) {
-  const a = Math.atan2(t.y - s.y, t.x - s.x), x = t.x - Math.cos(a) * (r + 2), y = t.y - Math.sin(a) * (r + 2), L = 7 / Math.sqrt(k);
-  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - L * Math.cos(a - 0.4), y - L * Math.sin(a - 0.4)); ctx.lineTo(x - L * Math.cos(a + 0.4), y - L * Math.sin(a + 0.4)); ctx.closePath();
-  ctx.fillStyle = ctx.strokeStyle; ctx.fill();
+function arrow(ctx, x, y, angle, k) {
+  const length = 10 / k;
+  ctx.beginPath(); ctx.moveTo(x, y);
+  ctx.lineTo(x - length * Math.cos(angle - 0.47), y - length * Math.sin(angle - 0.47));
+  ctx.lineTo(x - length * Math.cos(angle + 0.47), y - length * Math.sin(angle + 0.47));
+  ctx.closePath(); ctx.fillStyle = ctx.strokeStyle; ctx.fill();
 }
 // quad builds a Barnes-Hut quadtree of the nodes.
 function quad(ns) {

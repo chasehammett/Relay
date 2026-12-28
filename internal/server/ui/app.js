@@ -169,6 +169,8 @@ function renderShell() {
     icon(id), label, id === "line" && waiting ? h("span", { class: "badge" }, waiting) : null))));
   add($("#nav"), h("button", { class: "navbtn cmdk", onclick: () => palette("commands"), title: "Command palette (⌘K)" }, icon("search"), "⌘K"));
   add($("#nav"), h("button", { class: "navbtn", onclick: () => palette("themes"), title: "Change the theme" }, icon("theme"), "Theme"));
+  add($("#nav"), h("button", { class: "navbtn", onclick: showStartGuide, title: "Relay walkthrough" },
+    h("span", { class: "guide-rail-icon", "aria-hidden": "true" }, "?"), "Start here"));
   const lamp = $("#lamp");
   if (!st) { lamp.replaceChildren(h("div", { class: "bulb" }), S.err ? "offline" : "…"); return; }
   const running = st.items.filter((i) => i.status === "running").length;
@@ -237,6 +239,7 @@ function viewLine() {
   const running = st.items.filter((i) => i.status === "running");
   const today = st.items.filter((i) => i.status === "done" && new Date(i.updated).toDateString() === new Date().toDateString());
   bar("Line", `${bp.stages.length} stations · ${st.config_path}`,
+    h("button", { class: "ghost", onclick: showStartGuide }, "Start here"),
     h("span", { class: "muted", style: "font-size:12px" }, h("kbd", {}, "N"), " new item"),
     h("button", { class: "primary", onclick: newItem }, "New work item"));
   const kpi = (v, l, c, alert) => h("div", { class: "panel kpi" + (alert ? " alert" : ""), style: `--c: var(${c})` }, h("div", { class: "v" }, v), h("div", { class: "l" }, l));
@@ -254,8 +257,9 @@ function viewLine() {
     waiting.map((i) => h("span", { class: "chip", onclick: () => openItem(i.id) }, h("span", { class: "dot waiting" }), `${trunc(i.title, 40)} · ${i.stage}`))));
   if (!st.items.length) {
     add(wrap, h("div", { class: "panel section" }, h("h2", {}, "The line is ready"),
-      h("p", { class: "muted" }, `Add a work item and it walks through ${bp.stages.length} stations: ${bp.stages.map((x) => x.name).join(" → ")}. Shape the stations on Blueprint, pick models on Models, or try one agent on the Console.`),
-      h("button", { class: "primary", onclick: newItem }, "New work item")));
+      h("p", { class: "muted" }, "Give Relay a brief and watch it move through your stations. Try Console if you want to work with just one agent."),
+      h("div", { class: "chips" }, h("button", { class: "primary", onclick: newItem }, "New work item"),
+        h("button", { onclick: () => go("console") }, "Try one agent"))));
   }
   const board = h("div", { class: "board" });
   const byStage = Object.fromEntries(stats.stages.map((x) => [x.stage, x]));
@@ -692,34 +696,6 @@ function paintConsoleRight() {
 // KIND_NAME is what the panel calls each kind of station in relay.json.
 const KIND_NAME = { agent: "agent", relay: "build", gate: "check", human: "approval", publish: "publish" };
 const KIND_COLOR = { agent: "--run", relay: "--accent", gate: "--gate", human: "--human", publish: "--flare" };
-function flowDiagram(bp) {
-  const W = 150, H = 58, G = 40, top = 64, n = bp.stages.length;
-  const width = n * W + (n - 1) * G + 20, height = top + H + 24;
-  const svg = s("svg", { width: "100%", viewBox: `0 0 ${width} ${height}`, style: `max-width: ${width}px` },
-    s("defs", {}, s("marker", { id: "ah", viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" },
-      s("path", { d: "M0 0L10 5L0 10z", fill: "var(--muted)" })),
-      s("marker", { id: "ahr", viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" },
-        s("path", { d: "M0 0L10 5L0 10z", fill: "var(--accent)" }))));
-  const x = (i) => 10 + i * (W + G);
-  bp.stages.forEach((st, i) => {
-    const j = bp.stages.findIndex((o) => o.name === st.on_fail);
-    if (j >= 0) {
-      const x1 = x(i) + W / 2 - 10, x2 = x(j) + W / 2 + 10, lift = Math.min(54, 22 + (i - j) * 10);
-      svg.append(s("path", { d: `M${x1} ${top} C ${x1} ${top - lift}, ${x2} ${top - lift}, ${x2} ${top - 2}`, fill: "none", stroke: "var(--accent)", "stroke-width": "1.6", "stroke-dasharray": "5 4", "marker-end": "url(#ahr)", opacity: ".85" }));
-      svg.append(s("text", { x: x1 + 6, y: top - 8, "font-size": "10.5", fill: "var(--accent)" }, `fail ↩ ×${st.max_rework || 2}`));
-    }
-    if (i < n - 1) svg.append(s("line", { x1: x(i) + W + 2, y1: top + H / 2, x2: x(i + 1) - 4, y2: top + H / 2, stroke: "var(--muted)", "stroke-width": "1.6", "marker-end": "url(#ah)" }),
-      s("line", { class: "feedline", "data-stage": bp.stages[i + 1].name, x1: x(i) + W + 2, y1: top + H / 2, x2: x(i + 1) - 4, y2: top + H / 2 }));
-    const col = `var(${KIND_COLOR[st.kind] || "--muted"})`;
-    svg.append(s("g", { class: "fstation", "data-stage": st.name, style: `--c: ${col}` },
-      s("rect", { x: x(i), y: top, width: W, height: H, rx: 11, fill: "var(--panel2)", stroke: col, "stroke-width": "1.4" }),
-      s("rect", { x: x(i), y: top, width: 4, height: H, rx: 2, fill: col }),
-      s("text", { x: x(i) + 14, y: top + 23, "font-size": "13", "font-weight": "700", fill: "var(--ink)" }, trunc(st.name || "(unnamed)", 17)),
-      s("text", { x: x(i) + 14, y: top + 41, "font-size": "11", fill: "var(--muted)" }, trunc(KIND_NAME[st.kind] + " · " + who(st), 22))));
-  });
-  requestAnimationFrame(lightFlow);
-  return h("div", { class: "flowwrap" }, svg);
-}
 // lightFlow lights the stations at work and the links that feed them. It only
 // touches classes, so a form being edited below is left alone.
 function lightFlow() {
@@ -816,7 +792,8 @@ function viewBlueprint() {
     (st.lint || []).length && !dirty ? h("div", { class: "callout c-warning lint" }, h("div", { class: "ctitle" }, h("span", { class: "cicon" }, "⚠"), `Blueprint check: ${st.lint.length} warning${st.lint.length > 1 ? "s" : ""}`),
       h("ul", {}, st.lint.map((w) => h("li", {}, w)))) : null,
     h("div", { class: "panel section" }, errBox, flowDiagram(bp),
-      h("div", { class: "chips", style: "margin-top: 8px" }, Object.entries(KIND_COLOR).map(([k]) => h("span", { class: "tag k-" + k }, KIND_NAME[k])), h("span", { class: "hint", style: "margin:0" }, "dashed arcs: where a failure sends the item back"))),
+      h("div", { class: "chips", style: "margin-top: 8px" }, Object.entries(KIND_COLOR).map(([k]) => h("span", { class: "tag k-" + k }, KIND_NAME[k])), h("span", { class: "flow-key" }, h("i", { class: "graph-edge-key direction", style: "--edge:var(--run)" }), "Next station"),
+        h("span", { class: "flow-key" }, h("i", { class: "graph-edge-key dashed direction", style: "--edge:var(--wait)" }), "Send back on failure"))),
     h("div", { class: "panel section" }, h("h2", { style: "margin-bottom: 12px" }, "Line"),
       h("div", { class: "grid" },
         field("Items at once", text(bp, "wip", "2", true), "per station"),

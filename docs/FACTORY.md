@@ -310,6 +310,12 @@ The panel is laid out like Obsidian, with a left ribbon, tabs and a graph view. 
 
 While `relay serve` runs, it owns the line (`.relay/factory/lock`). `relay factory ... -server URL` sends commands to it, and `RELAY_TOKEN` supplies the token when one is set.
 
+## Start with the Line
+
+Open **Start here** in the panel for a walkthrough. Use **New work item** on the Line to give the orchestrator a brief and acceptance criteria. In **Console**, a single selected agent takes a task in its own worktree.
+
+Use **Blueprint** for station order and failure routes. In **Graph**, switch between Overview, Map, Inspect and Detail. Hover a node for its relationships. Blue arrows show the next station, dashed amber arrows show where failures go back, and dotted teal links show which agents work at which stations.
+
 ## Use a signed-in coding CLI
 
 In the local app, open a repository and choose **Models → Codex login** or **Claude login**. Relay checks the installed CLI’s sign-in and adds a named agent to that repository. Sign in through the CLI first with `codex login` or `claude auth login`. Relay leaves existing agents, roles and stations as configured.
