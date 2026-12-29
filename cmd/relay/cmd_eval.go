@@ -36,6 +36,7 @@ func cmdEval(ctx context.Context, args []string) error {
 	tasks := fs.String("tasks", "tasks.jsonl", "dataset from relay mine")
 	out := fs.String("out", "results.jsonl", "results file (appended; reruns resume)")
 	seeds := fs.Int("seeds", 1, "repeat each task/solver pair this many times")
+	cases := fs.String("cases", "", "directory of case files from relay qualify: run and score only qualified cases")
 	var sel solverSelection
 	fs.StringVar(&sel.ablate, "ablate", "", "relay.json: run the pipeline, each feature switched off, and single-agent baselines")
 	fs.StringVar(&sel.chaos, "chaos", "", "relay.json: run the pipeline with each agent broken on purpose (planner blip, worker flaky/down/no-op, verifier down)")
@@ -46,6 +47,24 @@ func cmdEval(ctx context.Context, args []string) error {
 	insts, err := eval.ReadJSONL[eval.Instance](*tasks)
 	if err != nil {
 		return err
+	}
+	var caseSet map[string]*eval.Case
+	if *cases != "" {
+		if caseSet, err = eval.LoadCases(*cases, insts); err != nil {
+			return err
+		}
+		var keep []eval.Instance
+		for _, in := range insts {
+			if c := caseSet[in.InstanceID]; c != nil && c.Effective() == eval.Qualified {
+				keep = append(keep, in)
+			} else {
+				fmt.Fprintf(os.Stderr, "skipping %s: case is not qualified\n", in.InstanceID)
+			}
+		}
+		if len(keep) == 0 {
+			return errors.New("no qualified cases; run relay qualify")
+		}
+		insts = keep
 	}
 	solvers, err := sel.build(ctx)
 	if err != nil {
@@ -63,7 +82,11 @@ func cmdEval(ctx context.Context, args []string) error {
 
 	recs, err := eval.Run(ctx, insts, solvers, eval.Options{Seeds: *seeds, Out: *out, Log: os.Stderr})
 	fmt.Println()
-	fmt.Print(eval.Report(recs, len(insts)))
+	if caseSet != nil {
+		fmt.Print(eval.ReportCases(recs, caseSet))
+	} else {
+		fmt.Print(eval.Report(recs, len(insts)))
+	}
 	return err
 }
 
@@ -172,6 +195,8 @@ func cmdReport(args []string) error {
 	fs := flag.NewFlagSet("report", flag.ExitOnError)
 	results := fs.String("results", "results.jsonl", "results file from relay eval")
 	out := fs.String("out", "", "also write the report to this file")
+	tasks := fs.String("tasks", "tasks.jsonl", "dataset, used with -cases to find each case file")
+	cases := fs.String("cases", "", "directory of case files: score only qualified cases and list the rest")
 	_ = fs.Parse(args)
 	recs, err := eval.ReadJSONL[eval.Record](*results)
 	if err != nil {
@@ -181,7 +206,20 @@ func cmdReport(args []string) error {
 	for _, r := range recs {
 		ids[r.InstanceID] = true
 	}
-	rep := eval.Report(recs, len(ids))
+	rep := ""
+	if *cases != "" {
+		insts, err := eval.ReadJSONL[eval.Instance](*tasks)
+		if err != nil {
+			return err
+		}
+		set, err := eval.LoadCases(*cases, insts)
+		if err != nil {
+			return err
+		}
+		rep = eval.ReportCases(recs, set)
+	} else {
+		rep = eval.Report(recs, len(ids))
+	}
 	fmt.Print(rep)
 	if *out != "" {
 		return os.WriteFile(*out, []byte(rep), 0o644)

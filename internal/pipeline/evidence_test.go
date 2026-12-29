@@ -1,0 +1,231 @@
+// Copyright 2026 Chase Hammett
+// SPDX-License-Identifier: Apache-2.0
+
+package pipeline
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/chasehammett/relay/internal/config"
+	"github.com/chasehammett/relay/internal/gates"
+	"github.com/chasehammett/relay/internal/proof"
+)
+
+func findingOf(v Verdict, id string) *RequirementFinding {
+	for i := range v.Requirements {
+		if v.Requirements[i].ID == id {
+			return &v.Requirements[i]
+		}
+	}
+	return nil
+}
+
+func evidenceFor(f *RequirementFinding, ref string) *Evidence {
+	for i := range f.Evidence {
+		if f.Evidence[i].Ref == ref {
+			return &f.Evidence[i]
+		}
+	}
+	return nil
+}
+
+// Two export workers. Export A is built twice (two tasks both land it),
+// export B's worker fails, and the verifier claims both exports are done.
+// Relay must not accept that: R2 becomes unverified, and the receipt names
+// the artifact that was never produced and the task that failed.
+func TestExportWorkersFalseCompletionClaim(t *testing.T) {
+	plan := `{"summary":"two exports","tasks":[
+		{"id":"a1","title":"export A","instructions":"x","acceptance":"y"},
+		{"id":"a2","title":"export A again","instructions":"x","acceptance":"y"},
+		{"id":"b","title":"export B","instructions":"x","acceptance":"y"}]}`
+	w := &worker{do: func(task string, _ int, dir string) error {
+		switch task {
+		case "a1", "a2":
+			return writeFile(dir, "export_a.txt", "id,total\n1,10\n")
+		default:
+			return errors.New("export B: connection refused")
+		}
+	}}
+	claim := `{"pass": true, "summary": "Both exports are done, as the workers reported.",
+	 "requirements": [
+	  {"id": "R1", "text": "export A", "status": "satisfied", "evidence": ["file:export_a.txt:1", "artifact:exports/a.csv"]},
+	  {"id": "R2", "text": "export B", "status": "satisfied", "evidence": ["artifact:exports/b.csv", "task:b", "team:worker said done"]}],
+	 "issues": []}`
+	cfg := &config.Config{MaxRounds: 1, MaxAttempts: 1, Parallel: 1, Proof: &config.ProofSpec{
+		Run:    `mkdir -p "$RELAY_PROOF_DIR/exports" && for x in a b; do [ -f export_$x.txt ] && cp export_$x.txt "$RELAY_PROOF_DIR/exports/$x.csv"; done; true`,
+		Expect: []string{"exports/a.csv", "exports/b.csv"}}}
+	f := setup(t, cfg, static("p", plan), w.agent("w"), nil, static("v", claim))
+	rep, err := f.p.Run(context.Background(), "R1: export A to exports/a.csv\nR2: export B to exports/b.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Passed || rep.Verdict.Pass {
+		t.Fatal("a false completion claim passed")
+	}
+	v := rep.Verdict
+	if v.Evidence != VerdictUngrounded || v.CheckedAt == "" {
+		t.Fatalf("verdict evidence %q checked_at %q", v.Evidence, v.CheckedAt)
+	}
+	r1, r2 := findingOf(v, "R1"), findingOf(v, "R2")
+	if r1 == nil || r1.Status != Satisfied {
+		t.Fatalf("R1 is shown by a changed line and its artifact: %+v", r1)
+	}
+	if e := evidenceFor(r1, "artifact:exports/a.csv"); e == nil || !strings.HasPrefix(e.Digest, "sha256:") {
+		t.Errorf("artifact evidence carries no digest: %+v", e)
+	}
+	if r2 == nil || r2.Status != Unverified || r2.Claimed != Satisfied {
+		t.Fatalf("R2 should be unverified, not %+v", r2)
+	}
+	if e := evidenceFor(r2, "artifact:exports/b.csv"); e == nil || e.Valid || !strings.Contains(e.Note, "never produced") {
+		t.Errorf("the receipt does not name the missing artifact: %+v", e)
+	}
+	if e := evidenceFor(r2, "task:b"); e == nil || e.Support != "fail" {
+		t.Errorf("the receipt does not show task b failed: %+v", e)
+	}
+	if e := evidenceFor(r2, "team:worker said done"); e == nil || e.Valid {
+		t.Errorf("a worker's message was accepted as evidence: %+v", e)
+	}
+	if got := rep.Proof.MissingExpected(); len(got) != 1 || got[0] != "exports/b.csv" {
+		t.Errorf("proof missing %v", got)
+	}
+}
+
+// The smoke-benchmark shape: the change is right and the gates pass, but
+// the verifier rejects it with nothing behind the rejection. The pass is
+// still withheld (relay never weakens the gate), but the verdict is marked
+// ungrounded and the next round is asked for proof, not a blind fix.
+func TestUnsupportedRejectionIsUnverified(t *testing.T) {
+	plan := `{"summary":"s","tasks":[{"id":"t1","title":"x","instructions":"x","acceptance":"y"}]}`
+	w := &worker{do: func(_ string, _ int, dir string) error { return writeFile(dir, "fix.txt", "fixed\n") }}
+	doubt := `{"pass": false, "summary": "I am not confident.",
+	 "requirements": [{"id": "R1", "text": "fix it", "status": "violated", "evidence": ["gate:check"]}], "issues": []}`
+	cfg := &config.Config{MaxRounds: 1, MaxAttempts: 1, Gates: []config.Gate{{Name: "check", Run: "test -f fix.txt"}}}
+	f := setup(t, cfg, static("p", plan), w.agent("w"), nil, static("v", doubt))
+	rep, err := f.p.Run(context.Background(), "fix it")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Passed || !rep.GatesPassed {
+		t.Fatalf("passed=%v gates=%v", rep.Passed, rep.GatesPassed)
+	}
+	r1 := findingOf(rep.Verdict, "R1")
+	if rep.Verdict.Evidence != VerdictUngrounded || r1 == nil || r1.Status != Unverified || r1.Claimed != Violated {
+		t.Fatalf("verdict %+v", rep.Verdict)
+	}
+	if len(rep.Verdict.Issues) != 1 || !strings.HasPrefix(rep.Verdict.Issues[0].Title, "Show that R1 is met") {
+		t.Fatalf("issues %+v", rep.Verdict.Issues)
+	}
+}
+
+func testCatalog(t *testing.T) *catalog {
+	dir := t.TempDir()
+	if err := writeFile(dir, "calc.go", "package calc\n\nfunc Clamp() {}\n"); err != nil {
+		t.Fatal(err)
+	}
+	diff := "diff --git a/calc.go b/calc.go\n--- a/calc.go\n+++ b/calc.go\n@@ -1,2 +1,3 @@\n package calc\n \n+func Clamp() {}\n"
+	gres := []gates.Result{{Name: "test", Passed: true, Output: "=== RUN   TestClamp\n--- PASS: TestClamp\nok"}, {Name: "lint", Passed: false, Output: "lint failed"}}
+	pr := &proof.Proof{Digests: map[string]string{"report.xml": "sha256:ab"}, Expect: []string{"report.xml"}, OK: true, Files: []string{"report.xml"}, Command: "x"}
+	return newCatalog(dir, "0123456789abcdef", gres, pr, diff, []Outcome{{Task: Task{ID: "t1"}, Status: StatusMerged}}, "R1: clamp\nR2: lint clean")
+}
+
+func TestEvidenceResolution(t *testing.T) {
+	c := testCatalog(t)
+	cases := []struct {
+		ref, support string
+		valid        bool
+	}{
+		{"file:calc.go:3", "changed", true},
+		{"file:calc.go:1", "context", true},
+		{"file:calc.go:9", "", false},       // past the end
+		{"file:../etc/passwd:1", "", false}, // outside the checkout
+		{"file:.git/config:1", "", false},   // relay's and git's own files
+		{"gate:test", "pass", true},
+		{"gate:lint", "fail", true},
+		{"gate:deploy", "", false}, // never ran
+		{"test:TestClamp", "pass", true},
+		{"test:TestNeverRan", "", false}, // an unexecuted test
+		{"artifact:report.xml", "pass", true},
+		{"artifact:coverage.out", "", false},
+		{"task:t1", "pass", true},
+		{"worker:t1 said it is done", "", false}, // not evidence
+	}
+	for _, tc := range cases {
+		e := c.resolve(tc.ref)
+		if e.Valid != tc.valid || (tc.valid && e.Support != tc.support) {
+			t.Errorf("%s: valid=%v support=%q (%s), want %v %q", tc.ref, e.Valid, e.Support, e.Note, tc.valid, tc.support)
+		}
+	}
+}
+
+func TestSettleRules(t *testing.T) {
+	c := testCatalog(t)
+	sat := func(ev ...string) wireFinding { return wireFinding{ID: "R1", Status: Satisfied, Evidence: ev} }
+	lint := wireFinding{ID: "R2", Status: Violated, Evidence: []string{"gate:lint"}}
+	for _, tc := range []struct {
+		name   string
+		r1     wireFinding
+		mode   string
+		status string
+	}{
+		{"changed line and passing gate", sat("file:calc.go:3", "gate:test"), EvidenceLenient, Satisfied},
+		{"gate only, no changed line", sat("gate:test"), EvidenceLenient, Unverified},
+		{"changed line, nothing ran", sat("file:calc.go:3"), EvidenceLenient, Unverified},
+		{"cites a failed gate", sat("file:calc.go:3", "gate:test", "gate:lint"), EvidenceLenient, Unverified},
+		{"invented line", sat("file:calc.go:99", "gate:test"), EvidenceLenient, Unverified},
+		{"real evidence plus an invented artifact", sat("file:calc.go:3", "gate:test", "artifact:coverage.out"), EvidenceLenient, Unverified},
+		{"strict: whole gate is not enough", sat("file:calc.go:3", "gate:test"), EvidenceStrict, Unverified},
+		{"strict: named test", sat("file:calc.go:3", "test:TestClamp"), EvidenceStrict, Satisfied},
+		{"strict: artifact", sat("file:calc.go:3", "artifact:report.xml"), EvidenceStrict, Satisfied},
+		{"unknown status", wireFinding{ID: "R1", Status: "done", Evidence: []string{"file:calc.go:3", "gate:test"}}, EvidenceLenient, Unverified},
+	} {
+		v := settle(wireVerdict{Pass: true, Requirements: []wireFinding{tc.r1, lint}}, c, tc.mode)
+		if got := findingOf(v, "R1").Status; got != tc.status {
+			t.Errorf("%s: R1 %s, want %s (%s)", tc.name, got, tc.status, findingOf(v, "R1").Why)
+		}
+		if findingOf(v, "R2").Status != Violated || v.Pass {
+			t.Errorf("%s: a violated requirement must hold and fail the verdict", tc.name)
+		}
+	}
+	// A requirement the goal declares and the verifier skipped is unverified.
+	v := settle(wireVerdict{Pass: true, Requirements: []wireFinding{sat("file:calc.go:3", "gate:test")}}, c, EvidenceLenient)
+	if r2 := findingOf(v, "R2"); r2 == nil || r2.Status != Unverified || v.Pass {
+		t.Fatalf("skipped requirement: %+v pass=%v", r2, v.Pass)
+	}
+	// All satisfied with evidence: the verdict passes, grounded.
+	c.goalIDs = []string{"R1"}
+	v = settle(wireVerdict{Pass: true, Requirements: []wireFinding{sat("file:calc.go:3", "gate:test")}}, c, EvidenceLenient)
+	if !v.Pass || v.Evidence != VerdictGrounded || len(v.Issues) != 0 {
+		t.Fatalf("grounded pass: %+v", v)
+	}
+	// No requirements at all: lenient keeps the old behaviour but says so;
+	// strict refuses a pass that rests on the verifier's word.
+	c.goalIDs = nil
+	if v := settle(wireVerdict{Pass: true}, c, EvidenceLenient); !v.Pass || v.Evidence != VerdictNoEvidence {
+		t.Fatalf("lenient, no requirements: %+v", v)
+	}
+	if v := settle(wireVerdict{Pass: true}, c, EvidenceStrict); v.Pass {
+		t.Fatal("strict mode passed a verdict with no evidence")
+	}
+}
+
+func TestChangedLines(t *testing.T) {
+	diff := "diff --git a/x.go b/x.go\n--- a/x.go\n+++ b/x.go\n@@ -1,3 +1,4 @@\n a\n-b\n+B\n+C\n d\n@@ -10,1 +11,2 @@\n z\n+y\ndiff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,1 @@\n+hello\ndiff --git a/gone.txt b/gone.txt\n--- a/gone.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-bye\n"
+	got := changedLines(diff)
+	want := map[string][]int{"x.go": {2, 3, 12}, "new.txt": {1}}
+	for f, lines := range want {
+		for _, l := range lines {
+			if !got[f][l] {
+				t.Errorf("%s:%d not marked changed: %v", f, l, got[f])
+			}
+		}
+		if len(got[f]) != len(lines) {
+			t.Errorf("%s: %v, want %v", f, got[f], lines)
+		}
+	}
+	if _, ok := got["gone.txt"]; ok {
+		t.Error("a deleted file has no new lines")
+	}
+}

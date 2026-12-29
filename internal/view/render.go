@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/chasehammett/relay/internal/pipeline"
@@ -17,6 +18,13 @@ var funcs = template.FuncMap{
 	"money": func(f float64) string { return fmt.Sprintf("$%.4f", f) },
 	"dur":   func(d time.Duration) string { return d.Round(time.Millisecond).String() },
 	"short": func(s string) string {
+		if len(s) > 12 {
+			return s[:12]
+		}
+		return s
+	},
+	"digest": func(s string) string {
+		s = strings.TrimPrefix(s, "sha256:")
 		if len(s) > 12 {
 			return s[:12]
 		}
@@ -38,14 +46,8 @@ var page = template.Must(template.New("run").Funcs(funcs).Parse(tmpl))
 // Render writes the page as one self-contained HTML document.
 func Render(w io.Writer, p *Page) error { return page.Execute(w, p) }
 
-const tmpl = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>relay run {{.Report.RunID}}</title>
-<style>
-:root {
+// pageCSS is shared by the run page and the case review page.
+const pageCSS = `:root {
   --bg: #fafaf9; --card: #ffffff; --text: #1c1917; --muted: #78716c; --line: #e7e5e4;
   --agent: #6366f1; --agent-error: #d97706; --pass: #16a34a; --fail: #dc2626; --phase: #f5f5f4;
   --good-bg: #dcfce7; --good: #166534; --bad-bg: #fee2e2; --bad: #991b1b;
@@ -97,7 +99,26 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .err { color: var(--muted); font-size: 12px; white-space: pre-wrap; }
 footer { color: var(--muted); font-size: 12px; margin-top: 32px; }
 code { font-size: 12px; }
-</style>
+.req { margin: 6px 0 0; padding-left: 18px; }
+.req li { margin: 2px 0; }
+.ev-bad { color: var(--fail); }
+.ev-ok { color: var(--muted); }
+.chip.warn { background: #fef3c7; color: #92400e; }
+details { margin-top: 8px; }
+summary { cursor: pointer; color: var(--muted); }
+pre.diff { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; font-size: 12px; }
+.secret { border-left: 3px solid var(--fail); padding-left: 10px; }
+.note { color: var(--muted); font-size: 12px; }
+`
+
+const tmpl = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>relay run {{.Report.RunID}}</title>
+<style>
+` + pageCSS + `</style>
 </head>
 <body>
 <main>
@@ -114,6 +135,22 @@ code { font-size: 12px; }
   <div class="card"><div class="k">retries · fallbacks · breaker trips</div><div class="v">{{.Report.Resilience.CallRetries}} · {{.Report.Resilience.Fallbacks}} · {{.Report.Resilience.BreakerTrips}}</div></div>
 </div>
 {{with .Report.Verdict.Summary}}<div class="verdict"><strong>Verifier:</strong> {{.}}</div>{{end}}
+{{with .Report.Verdict}}{{if .Requirements}}
+<h2>Requirements <span class="note">checked by relay against <code>{{short .CheckedAt}}</code>; verdict evidence: {{.Evidence}}</span></h2>
+<table>
+<tr><th>id</th><th>status</th><th>requirement and evidence</th></tr>
+{{range .Requirements}}
+<tr>
+  <td><strong>{{.ID}}</strong></td>
+  <td>{{if eq .Status "satisfied"}}<span class="chip good">satisfied</span>{{else if eq .Status "violated"}}<span class="chip bad">violated</span>{{else}}<span class="chip warn">unverified</span>{{end}}
+    {{if .Claimed}}<div class="note">verifier said {{.Claimed}}</div>{{end}}</td>
+  <td>{{.Text}}{{if .Why}}<div class="err">{{.Why}}</div>{{end}}
+    <ul class="req">{{range .Evidence}}<li class="{{if .Valid}}ev-ok{{else}}ev-bad{{end}}"><code>{{.Ref}}</code> {{if .Valid}}&#10003;{{else}}&#10007;{{end}} {{.Note}}{{with .Digest}} <code>{{digest .}}</code>{{end}}</li>{{end}}</ul>
+    {{if and .Missing (ne .Status "satisfied")}}<div class="note">missing: {{.Missing}}</div>{{end}}</td>
+</tr>
+{{end}}
+</table>
+{{else if eq .Evidence "none"}}<div class="verdict note">The verifier judged no requirement against evidence; its verdict rests on its word and the gates.</div>{{end}}{{end}}
 
 {{if .Rows}}
 <h2>Timeline</h2>

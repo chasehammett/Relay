@@ -309,6 +309,12 @@ func failedRun(rep *pipeline.Report, o *RunOutcome, runErr error) (string, strin
 		return VerifiedRegression, "the gates fail at " + short(rep.ChecksAt)
 	case g.EmptyDiff || g.Landed == 0:
 		return ModelToolFailure, firstOf(firstTaskError(rep), errText(runErr), "no task's change landed")
+	case l.Gates.Result == "pass" && l.Verifier.Result == "fail" && len(rep.Verdict.Unverified()) > 0:
+		var ids []string
+		for _, f := range rep.Verdict.Unverified() {
+			ids = append(ids, f.ID)
+		}
+		return Unknown, "the gates passed; requirement(s) " + strings.Join(ids, ", ") + " could not be confirmed with evidence: " + rep.Verdict.Summary
 	case l.Gates.Result == "pass" && l.Verifier.Result == "fail":
 		return Unknown, "the gates passed but the verifier withheld a pass: " + rep.Verdict.Summary
 	}

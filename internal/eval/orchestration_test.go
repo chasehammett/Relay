@@ -147,3 +147,39 @@ func TestFalseAcceptIsMeasured(t *testing.T) {
 		t.Fatalf("summary %+v", sum)
 	}
 }
+
+// The smoke-benchmark shape: the worker's patch resolves the hidden tests
+// and passes the gates, but the verifier rejects it without evidence. It
+// must be counted as a verifier false reject, apart from gate rejects, and
+// the hidden-test score must stay honest: resolved, not hidden by relay's
+// own failure.
+func TestVerifierFalseRejectIsMeasuredSeparately(t *testing.T) {
+	in := clampInstance(t)
+	rightFix := agent.Func{ID: "good", F: func(_ context.Context, r agent.Request) (agent.Result, error) {
+		p := filepath.Join(r.Dir, "calc.go")
+		b, _ := os.ReadFile(p)
+		src := strings.Replace(string(b), "return lo // bug: should be hi", "return hi", 1)
+		return agent.Result{Output: "done"}, os.WriteFile(p, []byte(src), 0o644)
+	}}
+	cfg := &config.Config{MaxAttempts: 1, Parallel: 1, MaxRounds: 1,
+		Gates: []config.Gate{{Name: "test", Run: "go test ./..."}}}
+	s := &RelaySolver{ID: "relay-doubter", Cfg: cfg, Roles: func(context.Context) (config.RoleAgents, error) {
+		return config.RoleAgents{Planner: scripted("p", clampPlan), Worker: rightFix,
+			Verifier: scripted("v", `{"pass":false,"summary":"I am not confident this is correct.","issues":[]}`)}, nil
+	}}
+	recs, err := Run(context.Background(), []Instance{in}, []Solver{s}, Options{Out: filepath.Join(t.TempDir(), "r.jsonl")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := recs[0]
+	if !r.Resolved || r.Orchestration.SelfPass || !r.Orchestration.GatesPass {
+		t.Fatalf("want resolved, gates green, relay rejecting; got resolved=%v %+v", r.Resolved, r.Orchestration)
+	}
+	sum := SummarizeOrchestration(recs)[0]
+	if sum.FalseReject != 1 || sum.RejectByVerifier != 1 || sum.RejectByGates != 0 || sum.UnsupportedRejects != 1 {
+		t.Fatalf("summary %+v", sum)
+	}
+	if !strings.Contains(Report(recs, 1), "1 (verifier 1, of which unsupported 1; gates 0, other 0)") {
+		t.Error("report does not split the false reject")
+	}
+}

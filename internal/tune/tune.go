@@ -84,7 +84,7 @@ func Suggest(recs []eval.Record, minPairs int) (*Suggestion, error) {
 // rank orders agents strongest first and compares each with the strongest.
 func (s *Suggestion) rank(solo []eval.Record, sums []eval.SolverSummary, minPairs int) {
 	for _, x := range sums {
-		s.Agents = append(s.Agents, AgentStat{Agent: strings.TrimPrefix(x.Solver, "solo-"), Attempts: x.Attempts,
+		s.Agents = append(s.Agents, AgentStat{Agent: strings.TrimPrefix(x.Solver, "solo-"), Attempts: x.Graded,
 			Resolved: x.Resolved, Rate: x.Rate, Lo: x.Lo, Hi: x.Hi, CostPerResolved: x.CostPerResolved})
 	}
 	sort.Slice(s.Agents, func(i, j int) bool {

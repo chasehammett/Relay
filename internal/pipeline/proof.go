@@ -32,7 +32,7 @@ func (p *Pipeline) prove(ctx context.Context, rep *Report, round int, gatesOK bo
 		return "", ""
 	}
 	p.logf("round %d: proving it works: %s", round, spec.Run)
-	pr := proof.Collect(ctx, proof.Spec{Run: spec.Run, Required: spec.Required, Env: spec.Env,
+	pr := proof.Collect(ctx, proof.Spec{Run: spec.Run, Required: spec.Required, Env: spec.Env, Expect: spec.Expect,
 		Timeout: time.Duration(spec.TimeoutMinutes) * time.Minute},
 		p.Repo.IntegDir, filepath.Join(p.Repo.RunDir(), "proof", fmt.Sprintf("round-%d", round)))
 	rep.Proof = &pr

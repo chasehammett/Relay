@@ -22,9 +22,26 @@ import (
 //  5. Paired comparisons: exact McNemar between every pair of agent solvers,
 //     which is how ablations show what each orchestration feature contributes.
 func Report(recs []Record, nInstances int) string {
+	return report(recs, nInstances, "")
+}
+
+// ReportCases is Report scored only on qualified cases. Attempts on any
+// other case (rejected, inconclusive, or never qualified) are left out of
+// every number below the case section, which lists them and why.
+func ReportCases(recs []Record, cases map[string]*Case) string {
+	scored, section := scoreQualified(recs, cases)
+	ids := map[string]bool{}
+	for _, r := range scored {
+		ids[r.InstanceID] = true
+	}
+	return report(scored, len(ids), section)
+}
+
+func report(recs []Record, nInstances int, caseSection string) string {
 	var b strings.Builder
 	sums := Summarize(recs)
 	fmt.Fprintf(&b, "# relay eval report\n\n%d instances, %d graded attempts\n\n", nInstances, len(recs))
+	b.WriteString(caseSection)
 	writeHarnessChecks(&b, sums)
 	agents := writeSolverTable(&b, sums)
 	writeOrchestration(&b, recs)
@@ -77,8 +94,11 @@ func writeSolverTable(b *strings.Builder, sums []SolverSummary) []string {
 		if s.Aborted > 0 {
 			outcomes += fmt.Sprintf("; aborted %d", s.Aborted)
 		}
+		if s.Infra > 0 {
+			outcomes += fmt.Sprintf("; %d ungraded (harness), not counted", s.Infra)
+		}
 		fmt.Fprintf(b, "| %s | %d/%d | %.1f%% | %.1f–%.1f%% | $%.4f | %s | %s | %s |\n",
-			s.Solver, s.Resolved, s.Attempts, 100*s.Rate, 100*s.Lo, 100*s.Hi, s.CostUSD, cpr,
+			s.Solver, s.Resolved, s.Graded, 100*s.Rate, 100*s.Lo, 100*s.Hi, s.CostUSD, cpr,
 			s.MedianSolve.Round(time.Second), outcomes)
 	}
 	if len(agents) == 0 {

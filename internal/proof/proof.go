@@ -14,10 +14,13 @@ package proof
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -40,6 +43,10 @@ type Spec struct {
 	Required bool
 	Timeout  time.Duration // default 15 minutes
 	Env      []string      // extra variable names the command may see
+	// Expect names evidence that must exist, as paths or path.Match
+	// patterns under the evidence directory: one per thing the change must
+	// produce, so a missing one is named instead of hidden by the others.
+	Expect []string
 }
 
 // Proof is what a proof command left behind.
@@ -50,11 +57,15 @@ type Proof struct {
 	Files   []string `json:"files"` // evidence, relative to Dir
 	Output  string   `json:"output,omitempty"`
 	Error   string   `json:"error,omitempty"`
+	// Expect is the spec's expected evidence; Digests are the sha256 of
+	// each evidence file, so a receipt can name exactly what was judged.
+	Expect  []string          `json:"expect,omitempty"`
+	Digests map[string]string `json:"digests,omitempty"`
 }
 
 // Collect runs spec.Run in workDir with an emptied outDir as RELAY_PROOF_DIR.
 func Collect(ctx context.Context, spec Spec, workDir, outDir string) Proof {
-	p := Proof{Command: spec.Run, Dir: outDir}
+	p := Proof{Command: spec.Run, Dir: outDir, Expect: spec.Expect}
 	_ = os.RemoveAll(outDir)
 	if err := os.MkdirAll(outDir, 0o750); err != nil {
 		p.Error = err.Error()
@@ -77,6 +88,7 @@ func Collect(ctx context.Context, spec Spec, workDir, outDir string) Proof {
 		p.Error = err.Error()
 	}
 	p.Files = Files(outDir)
+	p.Digests = digests(outDir, p.Files)
 	if err := os.WriteFile(filepath.Join(outDir, "output.txt"), []byte(p.Output), 0o600); err == nil {
 		p.Files = append(p.Files, "output.txt")
 	}
@@ -117,7 +129,44 @@ func (p Proof) Missing() string {
 	case len(p.Evidence()) == 0:
 		return "the proof command succeeded but wrote no evidence to $" + EnvDir + " (a test report or log)"
 	}
+	if m := p.MissingExpected(); len(m) > 0 {
+		return "expected evidence is missing: " + strings.Join(m, ", ")
+	}
 	return ""
+}
+
+// MissingExpected lists the expected evidence no file matches.
+func (p Proof) MissingExpected() []string {
+	var out []string
+	for _, want := range p.Expect {
+		found := false
+		for _, f := range p.Evidence() {
+			if ok, _ := path.Match(want, f); ok || f == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			out = append(out, want)
+		}
+	}
+	return out
+}
+
+func digests(dir string, files []string) map[string]string {
+	if len(files) == 0 {
+		return nil
+	}
+	out := map[string]string{}
+	for _, f := range files {
+		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f)))
+		if err != nil {
+			continue
+		}
+		sum := sha256.Sum256(b)
+		out[f] = "sha256:" + hex.EncodeToString(sum[:])
+	}
+	return out
 }
 
 // Evidence is the files the command wrote, without relay's output.txt.
@@ -158,6 +207,9 @@ func (p Proof) Summary(max int) string {
 		}
 	}
 	fmt.Fprintf(&b, "$ %s\n%s; evidence files: %s\n", p.Command, status, orNone(p.Evidence()))
+	if m := p.MissingExpected(); len(m) > 0 {
+		fmt.Fprintf(&b, "EXPECTED BUT MISSING: %s\n", strings.Join(m, ", "))
+	}
 	for _, f := range p.Evidence() {
 		if b.Len() >= max {
 			break

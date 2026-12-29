@@ -289,3 +289,27 @@ func TestRunViewSaysWhereTheRunIsAndWhatIsNext(t *testing.T) {
 		t.Fatalf("report.json: %v %+v", err, back)
 	}
 }
+
+// RUN.md shows each requirement as relay checked it: the citation, whether
+// it held up, and what is missing.
+func TestRunViewShowsCheckedRequirements(t *testing.T) {
+	f := newFixture(t)
+	rep := f.report()
+	rep.Verdict = pipeline.Verdict{Evidence: pipeline.VerdictUngrounded, CheckedAt: "0123456789abcdef",
+		Requirements: []pipeline.RequirementFinding{
+			{ID: "R1", Text: "export A", Status: pipeline.Satisfied,
+				Evidence: []pipeline.Evidence{{Ref: "artifact:exports/a.csv", Valid: true, Note: "proof file present"}}},
+			{ID: "R2", Text: "export B", Status: pipeline.Unverified, Claimed: pipeline.Satisfied, Why: "cites evidence that does not exist",
+				Missing: "exports/b.csv", Evidence: []pipeline.Evidence{{Ref: "artifact:exports/b.csv", Note: "expected artifact was never produced"}}},
+		}}
+	if err := f.w.Checkpoint(rep); err != nil {
+		t.Fatal(err)
+	}
+	view, _ := os.ReadFile(filepath.Join(f.w.Dir(), ViewFile))
+	for _, want := range []string{"## Requirements", "verdict evidence: **ungrounded**", "**R2** unverified: export B (verifier said satisfied",
+		"`artifact:exports/b.csv` does not check out: expected artifact was never produced", "missing: exports/b.csv"} {
+		if !strings.Contains(string(view), want) {
+			t.Errorf("RUN.md lacks %q:\n%s", want, view)
+		}
+	}
+}

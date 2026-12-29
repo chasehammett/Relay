@@ -121,6 +121,9 @@ func (c *Config) validateTeam() error {
 	if c.Sandbox != nil && c.Sandbox.Kind != "bwrap" {
 		return fmt.Errorf("sandbox.kind %q is not supported; use \"bwrap\" (bubblewrap, Linux)", c.Sandbox.Kind)
 	}
+	if c.VerifierEvidence != "" && c.VerifierEvidence != "strict" {
+		return fmt.Errorf("verifier_evidence %q: leave it empty or set \"strict\"", c.VerifierEvidence)
+	}
 	if c.Proof != nil && strings.TrimSpace(c.Proof.Run) == "" {
 		return fmt.Errorf("proof.run is empty: give the command that shows the change works")
 	}

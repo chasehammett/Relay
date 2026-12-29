@@ -153,6 +153,11 @@ type Config struct {
 	// Proof is the command that shows the merged change works, run after the
 	// gates pass and shown to the verifier. See ProofSpec.
 	Proof *ProofSpec `json:"proof,omitempty"`
+	// VerifierEvidence sets how much evidence a verifier's "satisfied" needs.
+	// Empty: a line the merged change made plus any check that passed.
+	// "strict": a named test or proof artifact instead of a whole gate, and
+	// a verdict that judges no requirement cannot pass.
+	VerifierEvidence string `json:"verifier_evidence,omitempty"`
 	// Sandbox confines the commands that run agent-written code: gates,
 	// proof, check stations and run_command. See SandboxSpec.
 	Sandbox *SandboxSpec `json:"sandbox,omitempty"`
@@ -170,6 +175,10 @@ type ProofSpec struct {
 	Required       bool     `json:"required,omitempty"`
 	TimeoutMinutes int      `json:"timeout_minutes,omitempty"`
 	Env            []string `json:"env,omitempty"`
+	// Expect lists evidence the change must produce, as paths or patterns
+	// under RELAY_PROOF_DIR, such as "exports/a.csv". Each missing one is
+	// named, and a run that requires proof does not pass without them.
+	Expect []string `json:"expect,omitempty"`
 }
 
 // SandboxSpec confines commands on agent-written code with bubblewrap

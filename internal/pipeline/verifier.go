@@ -8,25 +8,23 @@ package pipeline
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/chasehammett/relay/internal/gates"
 	"github.com/chasehammett/relay/internal/redact"
 )
 
-func (p *Pipeline) verify(ctx context.Context, round int, goal string, plan Plan, outs []Outcome, gateReport, diff, evidence string) (Verdict, error) {
-	prompt := verifierPrompt(goal, plan, outs, gateReport, diffForReview(diff, 80000), p.teamLog(6000), evidence)
+func (p *Pipeline) verify(ctx context.Context, round int, goal string, plan Plan, outs []Outcome, gateReport, diff, evidence string, cat *catalog) (Verdict, error) {
+	prompt := verifierPrompt(goal, plan, outs, gateReport, diffForReview(diff, 80000), p.teamLog(6000), evidence, cat.prompt())
 	var lastErr error
 	for attempt := 1; attempt <= 2; attempt++ {
 		res, err := p.call(ctx, p.Verifier, "verifier", fmt.Sprintf("round%d", round), attempt, prompt, p.Repo.IntegDir)
 		if err != nil {
 			return Verdict{}, err
 		}
-		var v Verdict
-		if err := decodeJSON(res.Output, &v); err == nil {
-			if v.Pass {
-				v.Issues = nil
-			}
-			return v, nil
+		var w wireVerdict
+		if err := decodeJSON(res.Output, &w); err == nil {
+			return settle(w, cat, p.Cfg.VerifierEvidence), nil
 		} else {
 			lastErr = err
 		}
@@ -99,4 +97,117 @@ type Verdict struct {
 	Pass    bool    `json:"pass"`
 	Summary string  `json:"summary"`
 	Issues  []Issue `json:"issues"`
+	// Requirements are the verifier's judgements after relay checked their
+	// evidence. Evidence says how the verdict stands: "grounded" (every
+	// judgement held up), "ungrounded" (relay changed at least one to
+	// unverified), or "none" (the verifier judged no requirement, so its
+	// verdict rests on its word and the gates). CheckedAt is the
+	// integration commit the citations refer to.
+	Requirements []RequirementFinding `json:"requirements,omitempty"`
+	Evidence     string               `json:"evidence,omitempty"`
+	CheckedAt    string               `json:"checked_at,omitempty"`
+}
+
+// Evidence states of a verdict.
+const (
+	VerdictGrounded   = "grounded"
+	VerdictUngrounded = "ungrounded"
+	VerdictNoEvidence = "none"
+)
+
+// Unverified lists the requirements relay could not confirm either way.
+func (v Verdict) Unverified() []RequirementFinding {
+	var out []RequirementFinding
+	for _, f := range v.Requirements {
+		if f.Status == Unverified {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// wireVerdict is the verdict as the verifier writes it.
+type wireVerdict struct {
+	Pass         bool          `json:"pass"`
+	Summary      string        `json:"summary"`
+	Issues       []Issue       `json:"issues"`
+	Requirements []wireFinding `json:"requirements"`
+}
+
+// settle checks the verifier's evidence and decides the verdict. A pass
+// needs every requirement satisfied with evidence that checks out; a
+// requirement relay cannot confirm becomes a fix task asking for proof.
+func settle(w wireVerdict, cat *catalog, mode string) Verdict {
+	v := Verdict{Pass: w.Pass, Summary: w.Summary, Issues: w.Issues, CheckedAt: cat.commit}
+	if len(w.Requirements) == 0 && len(cat.goalIDs) == 0 {
+		v.Evidence = VerdictNoEvidence
+		if v.Pass && mode == EvidenceStrict {
+			v.Pass = false
+			v.Issues = append(v.Issues, Issue{Title: "Show the change meets the goal",
+				Instructions: "The verifier passed the change without judging any requirement against evidence. Make each part of the goal checked by a test the gates run."})
+		}
+		if v.Pass {
+			v.Issues = nil
+		}
+		return v
+	}
+	reqs, grounded := cat.ground(w.Requirements, mode)
+	v.Requirements = reqs
+	v.Evidence = VerdictGrounded
+	if !grounded {
+		v.Evidence = VerdictUngrounded
+	}
+	all := true
+	for _, f := range reqs {
+		if f.Status != Satisfied {
+			all = false
+		}
+	}
+	v.Pass = v.Pass && all
+	if v.Pass {
+		v.Issues = nil
+		return v
+	}
+	v.Issues = append(v.Issues, findingIssues(reqs, len(v.Issues) > 0)...)
+	return v
+}
+
+// findingIssues turns unmet requirements into fix tasks. When the verifier
+// wrote its own issues, only the judgements relay changed get one.
+func findingIssues(reqs []RequirementFinding, modelIssues bool) []Issue {
+	var out []Issue
+	for _, f := range reqs {
+		switch {
+		case f.Status == Satisfied:
+		case modelIssues && f.Claimed == "":
+		case f.Status == Violated:
+			out = append(out, Issue{Title: f.ID + " is not met: " + clipText(f.Text, 80),
+				Instructions: fmt.Sprintf("The verifier found %s violated. Evidence: %s", f.ID, citeLine(f.Evidence))})
+		default:
+			out = append(out, Issue{Title: "Show that " + f.ID + " is met",
+				Instructions: fmt.Sprintf("Relay could not confirm %s (%s): %s. Do not argue that it is met: make it checkable, with a test the gates run or the expected proof artifact.", f.ID, clipText(f.Text, 120), f.Missing)})
+		}
+	}
+	return out
+}
+
+func citeLine(ev []Evidence) string {
+	var parts []string
+	for _, e := range ev {
+		if e.Valid {
+			parts = append(parts, e.Ref+" ("+e.Note+")")
+		}
+	}
+	if len(parts) == 0 {
+		return "none that checks out"
+	}
+	return strings.Join(parts, "; ")
+}
+
+func clipText(s string, n int) string {
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\n", " "))
+	if len(s) > n {
+		return s[:n] + "..."
+	}
+	return s
 }

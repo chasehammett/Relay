@@ -42,8 +42,16 @@ type Orchestration struct {
 	SelfPass    bool `json:"self_pass"` // relay's own final verdict: gates and verifier both passed
 
 	VerifierSummary string `json:"verifier_summary,omitempty"`
-	VerifierSkipped bool   `json:"verifier_skipped,omitempty"`
-	HeldCandidates  int    `json:"held_candidates,omitempty"`
+	// VerifierEvidence is how the final verdict stood after relay checked
+	// its citations (grounded, ungrounded, none); Unverified counts the
+	// requirements it could not confirm either way.
+	VerifierEvidence string `json:"verifier_evidence,omitempty"`
+	Unverified       int    `json:"unverified_requirements,omitempty"`
+	// VerifierRequirements are the final verdict's checked judgements, with
+	// their citations, so a reviewer sees exactly what relay relied on.
+	VerifierRequirements []pipeline.RequirementFinding `json:"verifier_requirements,omitempty"`
+	VerifierSkipped      bool                          `json:"verifier_skipped,omitempty"`
+	HeldCandidates       int                           `json:"held_candidates,omitempty"`
 	// StrayDiscarded counts uncommitted paths cleared from the integration
 	// checkout before merges. TaskErrors holds each task that did not land's
 	// error, redacted and clipped, such as a merge Git refused.
@@ -62,6 +70,23 @@ type Orchestration struct {
 	Routed   int            `json:"routed_by_difficulty"`
 }
 
+// sanitizedRequirements copies a verdict's judgements for the results file,
+// redacted and clipped, without touching the report they came from.
+func sanitizedRequirements(in []pipeline.RequirementFinding) []pipeline.RequirementFinding {
+	var out []pipeline.RequirementFinding
+	for _, f := range in {
+		f.Text, f.Why, f.Missing = clip.Text(redact.String(f.Text), 300), redact.String(f.Why), clip.Text(redact.String(f.Missing), 300)
+		ev := make([]pipeline.Evidence, len(f.Evidence))
+		for i, e := range f.Evidence {
+			e.Ref, e.Note = clip.Text(redact.String(e.Ref), 200), redact.String(e.Note)
+			ev[i] = e
+		}
+		f.Evidence = ev
+		out = append(out, f)
+	}
+	return out
+}
+
 func orchestrationFrom(rep *pipeline.Report) *Orchestration {
 	o := &Orchestration{Rounds: rep.Rounds, Planned: len(rep.Plan.Tasks), GatesPass: rep.GatesPassed,
 		VerdictPass: rep.Verdict.Pass, SelfPass: rep.Passed, CallRetries: rep.Resilience.CallRetries,
@@ -71,6 +96,8 @@ func orchestrationFrom(rep *pipeline.Report) *Orchestration {
 		summary = append(summary[:600], '…')
 	}
 	o.VerifierSummary, o.VerifierSkipped, o.TeamTookOver = string(summary), rep.VerifierSkipped, rep.TeamTookOver
+	o.VerifierEvidence, o.Unverified = rep.Verdict.Evidence, len(rep.Verdict.Unverified())
+	o.VerifierRequirements = sanitizedRequirements(rep.Verdict.Requirements)
 	for _, t := range rep.Outcomes {
 		if t.Candidate != nil {
 			o.HeldCandidates++

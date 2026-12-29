@@ -15,7 +15,7 @@ For README.md and every file under docs/, it verifies:
   - every TestXxx name is a real test function
   - every `relay <command>` named in a doc is a real command, and every
     -flag written after it is one that command defines
-  - every "key": in a JSON example is a field relay's config reads
+  - every "key": in a JSON example is a field relay reads (config or case file)
 
 Exits non-zero and lists every broken reference, so a doc can't silently
 drift away from the code it explains.
@@ -77,6 +77,8 @@ cmd_flags = {c: (flags_of(fn) if fn else set()) | {"h", "help"} for c, fn in com
 config_keys = set()
 for f in (ROOT / "internal" / "config").glob("*.go"):
     config_keys.update(re.findall(r'json:"([a-z_0-9]+)', f.read_text()))
+# Other files relay reads that docs show as JSON: case files (relay qualify).
+config_keys.update(re.findall(r'json:"([a-z_0-9]+)', (ROOT / "internal" / "eval" / "case.go").read_text()))
 
 def check_command_line(rel, line):
     m = re.search(r"\brelay ([a-z][a-z-]*)\b(.*)", line)

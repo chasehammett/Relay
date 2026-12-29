@@ -48,6 +48,7 @@ func renderView(rep *pipeline.Report, m Meta, repo *workspace.Repo, tip string, 
 	line("")
 
 	writeVerified(&b, rep, m, tip, last)
+	writeRequirements(&b, rep, san)
 	writeTasks(&b, rep)
 	if blockers := blockersOf(rep, san); len(blockers) > 0 {
 		line("## Blockers")
@@ -83,6 +84,37 @@ func writeVerified(b *strings.Builder, rep *pipeline.Report, m Meta, tip string,
 	}
 	if last != nil && last.Checkpoint != "" {
 		fmt.Fprintf(b, "- outcome: **%s**, `%s/%s.json`\n", last.Disposition, OutcomesDir, last.ID)
+	}
+	fmt.Fprintf(b, "\n")
+}
+
+// writeRequirements lists the verifier's judgements as relay checked them,
+// with each citation and what relay found behind it.
+func writeRequirements(b *strings.Builder, rep *pipeline.Report, san sanitizer) {
+	v := rep.Verdict
+	if len(v.Requirements) == 0 {
+		if v.Evidence == pipeline.VerdictNoEvidence {
+			fmt.Fprintf(b, "## Requirements\n\nThe verifier judged no requirement against evidence: its verdict rests on its word and the gates.\n\n")
+		}
+		return
+	}
+	fmt.Fprintf(b, "## Requirements\n\nChecked against `%s`; verdict evidence: **%s**.\n\n", short(v.CheckedAt), v.Evidence)
+	for _, f := range v.Requirements {
+		claim := ""
+		if f.Claimed != "" {
+			claim = fmt.Sprintf(" (verifier said %s; %s)", f.Claimed, san.text(f.Why, 120))
+		}
+		fmt.Fprintf(b, "- **%s** %s: %s%s\n", f.ID, f.Status, san.text(f.Text, 120), claim)
+		for _, e := range f.Evidence {
+			mark := "ok"
+			if !e.Valid {
+				mark = "does not check out"
+			}
+			fmt.Fprintf(b, "  - `%s` %s: %s\n", san.text(e.Ref, 120), mark, san.text(e.Note, 120))
+		}
+		if f.Status != pipeline.Satisfied && f.Missing != "" {
+			fmt.Fprintf(b, "  - missing: %s\n", san.text(f.Missing, 160))
+		}
 	}
 	fmt.Fprintf(b, "\n")
 }

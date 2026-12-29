@@ -51,8 +51,11 @@ Describe it:
 
 Measure it:
   relay mine   -repo dir -since 2026-06-01 -out tasks.jsonl
-  relay eval   -tasks tasks.jsonl -ablate relay.json -chaos relay.json
-  relay report -results results.jsonl
+  relay qualify -tasks tasks.jsonl -cases cases           can each task's tests tell right from wrong?
+  relay review -cases cases -case id -note "..."          record a person's verdict on a case
+  relay cases  -cases cases [-results results.jsonl] -open  review page: requirements, gold, probes, verdicts
+  relay eval   -tasks tasks.jsonl -cases cases -ablate relay.json -chaos relay.json
+  relay report -results results.jsonl [-cases cases]
   relay export -results results.jsonl -solver relay      (SWE-bench predictions)
   relay skills [-pack pstack] [name]                     the skill library; a name prints that skill
   relay tune   -results results.jsonl -c relay.json -o tuned.json   routing advice from solo baselines
@@ -93,6 +96,9 @@ var commands = map[string]func(ctx context.Context, args []string) error{
 	"spec":    func(_ context.Context, a []string) error { return cmdSpec(a) },
 	"mine":    cmdMine,
 	"eval":    cmdEval,
+	"qualify": cmdQualify,
+	"review":  func(_ context.Context, a []string) error { return cmdReview(a) },
+	"cases":   cmdCases,
 	"report":  func(_ context.Context, a []string) error { return cmdReport(a) },
 	"export":  func(_ context.Context, a []string) error { return cmdExport(a) },
 	"skills":  func(_ context.Context, a []string) error { return cmdSkills(a) },

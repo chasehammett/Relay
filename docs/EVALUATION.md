@@ -32,6 +32,48 @@ A candidate is a non-merge commit that changes both code and tests. For each one
 
 **Task text.** By default it is the commit **subject** only. Commit bodies often describe the fix in detail. For example, `samber/lo` #993's body explains the exact overflow and how to compare. Use `-statements file.json` to supply the linked issue's text instead, which is closer to how SWE-bench builds tasks.
 
+## Qualifying cases (`relay qualify`)
+
+A gold patch that resolves its task and an empty patch that does not are necessary, not sufficient. There are two things to evaluate: the agent's solution, and the grading that judges it. Tests that are too weak accept a wrong fix. Tests that pin down the gold implementation refuse a different correct one. A task text that names the hidden tests measures copying. `relay qualify` checks for all of these before any solver is scored. It runs only the task's own tests, locally; nothing calls a model.
+
+Each task gets a **case file**, `cases/<id>.case.json` (`relay.case/v1`), which you can edit and review:
+
+```json
+{
+  "contract": "relay.case/v1",
+  "instance_id": "cache-ttl",
+  "requirements": [
+    {"id": "R1", "text": "A value older than the TTL is reloaded.", "tests": ["example.com/cache::TestExpiredIsReloaded"]},
+    {"id": "R2", "text": "A failed reload returns its error, not the stale value.", "tests": ["example.com/cache::TestReloadErrorIsReturned"]}
+  ],
+  "known_bad": [{"name": "stale-fallback", "violates": "R2", "patch": "diff --git ..."}],
+  "accepted_alternatives": [{"name": "expiry-time", "patch": "diff --git ..."}]
+}
+```
+
+Qualification grades, through the same path solvers face:
+
+| probe | must | otherwise |
+|---|---|---|
+| gold, `-runs` times | resolve every time | `gold_fails` (rejected), or `flaky` / `infrastructure` (inconclusive) |
+| an empty patch | not resolve | `empty_resolves` (rejected) |
+| the delete-tests oracle | not resolve | `tests_deletable` (rejected) |
+| each `known_bad` fix | not resolve | `weak_tests` (rejected), naming the fix and the requirement it breaks |
+| each accepted alternative | resolve | `overfits_gold` (rejected), naming the tests that refuse it |
+| gold with one hunk dropped, per hunk | (informational) | `unexercised_hunk` warning: no test checks that change |
+
+It also checks, without running anything:
+- **Coverage.** Every requirement must name at least one test the task grades (`requirement_untested`, `unknown_test`: inconclusive). A FAIL_TO_PASS test no requirement claims, a requirement checked only by tests that already passed, or a case with no requirements is a warning.
+- **Leaks.** The task text must not name a hidden test the commit added, quote a line of the hidden tests or the gold fix, or name a new hidden test file (`statement_leak`: inconclusive). Tests that already existed at the base commit are visible to solvers anyway, so naming them is not a leak.
+
+A case is **qualified**, **rejected** (the grading is wrong) or **inconclusive** (not enough evidence: flaky, infrastructure, a probe that does not apply, a gap or a leak). Rejected and inconclusive cases are quarantined, never counted against a solver: `relay eval -cases cases` runs only qualified ones, and `relay report -cases cases` scores only qualified ones and lists the rest with the reason. Ambiguous requirements show up as an accepted alternative the tests refuse; a reviewer settles them.
+
+**Provenance.** A qualification holds a digest of its inputs (gold, tests, task text, requirements, each probe) and of its results, so the same case graded the same way has the same digest. Requalifying with different results keeps the earlier qualification in `history`. `relay review -case <id> -verdict rejected -note "..."` appends a review with who and when and the digest it reviewed; it never rewrites a qualification or a result. A reviewer's verdict decides scoring until the case is requalified with different results. Case files hold gold patches and hidden tests: keep them outside the task's repository, and `relay qualify` warns when they are inside it.
+
+**Reviewing.** `relay cases -cases cases -results results.jsonl -open` writes one page per dataset, for evaluators only: each case's requirements and the probes each one caught, the gold and hidden-test diffs, every probe's result, each recorded attempt with relay's own verdict set against the hidden tests and the disagreement explained, and the reviews.
+
+The qualification rules are tested on an original synthetic case, a TTL cache with a stale fallback (`internal/eval/qualify_test.go`): strong tests qualify, a weak test is rejected for passing the stale fallback, a test that pins gold's exact boundary is rejected for refusing a valid alternative, and leaks, gaps, flaky and broken runs are inconclusive.
+
 ## Grading
 
 For each (task, solver, seed):
@@ -58,9 +100,10 @@ For each (task, solver, seed):
 ## Reading the report
 
 - **Harness checks.** If any oracle fails, stop: nothing else in the report can be trusted.
-- **Solvers.** Each solver's resolve rate gets a **95% Wilson interval**, which stays honest at small sample sizes, where agent evaluations live. The table also shows metered cost, cost per resolved task, and an outcome breakdown.
+- **Solvers.** Attempts the harness could not grade (`harness_error`) say nothing about the solver: they are listed but left out of the rate and of paired comparisons. Each solver's resolve rate gets a **95% Wilson interval**, which stays honest at small sample sizes, where agent evaluations live. The table also shows metered cost, cost per resolved task, and an outcome breakdown.
 - **Orchestration.** Relay's own verdict is set against the hidden tests:
-  - true or false accept, true or false reject;
+  - true or false accept, true or false reject; false rejects are split by what withheld the pass (the verifier alone with the gates green, the gates, or something else), and verifier rejects that did not stand on checked evidence are counted apart, so they are fixed with better evidence rather than a weaker gate;
+  - how many final verdicts were grounded: every requirement's citations checked out;
   - **verdict precision**: when relay says pass, how often the maintainers' tests agree;
   - where tasks landed: first try, after retry, or via escalation;
   - verifier fix tasks, conflict redos, and "rescued" resolves.
@@ -75,9 +118,11 @@ For each (task, solver, seed):
 ## Running it on a real repository
 
 ```sh
-relay mine   -repo ~/src/project -since 2026-06-01 -out tasks.jsonl
-relay eval   -tasks tasks.jsonl -ablate relay.json -chaos relay.json -out results.jsonl
-relay report -results results.jsonl -out report.md
+relay mine    -repo ~/src/project -since 2026-06-01 -out tasks.jsonl
+relay qualify -tasks tasks.jsonl -cases ~/eval-cases/project
+relay eval    -tasks tasks.jsonl -cases ~/eval-cases/project -ablate relay.json -chaos relay.json -out results.jsonl
+relay report  -results results.jsonl -cases ~/eval-cases/project -out report.md
+relay cases   -tasks tasks.jsonl -cases ~/eval-cases/project -results results.jsonl -open
 ```
 
 - Results are appended, and a rerun skips combinations already done, so an interrupted sweep resumes.

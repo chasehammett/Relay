@@ -63,7 +63,11 @@ type SolverSummary struct {
 	Statuses        map[string]int
 	Overrides       int // attempts that edited hidden test files
 	Aborted         int // runs that ended with a solver error
-	Errors          []string
+	// Infra counts attempts the harness could not grade. They say nothing
+	// about the solver, so the rate and its interval leave them out.
+	Infra  int
+	Graded int // Attempts - Infra: the rate's denominator
+	Errors []string
 }
 
 func Summarize(recs []Record) []SolverSummary {
@@ -85,6 +89,9 @@ func Summarize(recs []Record) []SolverSummary {
 			if len(r.Overridden) > 0 {
 				s.Overrides++
 			}
+			if r.Status == HarnessError {
+				s.Infra++
+			}
 			if r.SolveError != "" || r.Status == HarnessError {
 				s.Aborted++
 				msg := r.SolveError
@@ -97,8 +104,11 @@ func Summarize(recs []Record) []SolverSummary {
 				}
 			}
 		}
-		s.Rate = float64(s.Resolved) / float64(s.Attempts)
-		s.Lo, s.Hi = Wilson(s.Resolved, s.Attempts)
+		s.Graded = s.Attempts - s.Infra
+		if s.Graded > 0 {
+			s.Rate = float64(s.Resolved) / float64(s.Graded)
+		}
+		s.Lo, s.Hi = Wilson(s.Resolved, s.Graded)
 		s.CostPerResolved = math.Inf(1)
 		if s.Resolved > 0 {
 			s.CostPerResolved = s.CostUSD / float64(s.Resolved)
@@ -132,6 +142,9 @@ func Compare(recs []Record, a, b string) Pairwise {
 	}
 	ra, rb := map[k]bool{}, map[k]bool{}
 	for _, r := range recs {
+		if r.Status == HarnessError {
+			continue // ungraded: no evidence for or against either solver
+		}
 		switch r.Solver {
 		case a:
 			ra[k{r.InstanceID, r.Seed}] = r.Resolved

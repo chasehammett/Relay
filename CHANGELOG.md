@@ -2,6 +2,22 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.12.0 (December 29, 2026)
+
+Two things are evaluated now: the agent's solution, and the grading that judges it.
+
+### Added
+- **`relay qualify` and case files** (`relay.case/v1`). Each task gets numbered requirements linked to its hidden tests, fixes known to be wrong, and other correct fixes. Qualification grades gold (several runs), an empty patch, the delete-tests oracle, every known-bad fix, every accepted alternative, and gold with each hunk dropped. It checks requirement coverage and whether the task text leaks hidden test names, hidden assertions or gold lines. A case is qualified, rejected (`weak_tests`, `overfits_gold`, `gold_fails`, `empty_resolves`, `tests_deletable`) or inconclusive (`flaky`, `infrastructure`, `statement_leak`, `requirement_untested`, `unknown_test`, `bad_probe`). No model is called.
+- **Only qualified cases are scored** with `relay eval -cases` and `relay report -cases`. The report lists every excluded case and why.
+- **`relay review`** appends a person's verdict with who, when and the qualification digest reviewed. Qualifications carry input and result digests; a changed requalification keeps the old one in `history`.
+- **`relay cases`**, a review page for evaluators: requirements and the probes each caught, gold and hidden-test diffs, probe results, each attempt with relay's verdict against the hidden tests and the disagreement explained, and reviews.
+- **Evidence-grounded verifier.** The verifier judges each requirement satisfied, violated or unverified and cites gate, task, file line, proof artifact or test evidence. Relay checks every citation against what the pipeline recorded. A judgement whose evidence does not check out becomes unverified; a pass needs every requirement satisfied; worker messages, unexecuted tests, failed gates and missing artifacts cannot establish success. Verdicts record the commit judged and artifact digests. RUN.md, `relay view` and eval records show the checked requirements. `"verifier_evidence": "strict"` demands a named test or artifact.
+- **`proof.expect`** names the evidence files a change must produce; each missing one is reported. Proof records each file's sha256.
+
+### Changed
+- Attempts the harness could not grade (`harness_error`) no longer count against a solver's rate or in paired comparisons; the report lists them.
+- Verifier false rejects are reported apart from gate rejects, and unsupported ones (no checked evidence) are counted on their own.
+
 ## v0.11.0 (December 29, 2026)
 
 ### Added

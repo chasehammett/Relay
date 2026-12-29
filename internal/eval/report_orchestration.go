@@ -18,6 +18,15 @@ type OrchestrationSummary struct {
 
 	// Relay's own verdict against the hidden tests.
 	TrueAccept, FalseAccept, FalseReject, TrueReject int
+	// FalseReject split by what withheld the pass on work the hidden tests
+	// accept: the verifier alone (the gates passed), the gates, or something
+	// else (missing proof, a task that never landed, no verifier verdict).
+	// They are kept apart because the fixes differ: a verifier rejecting
+	// good work needs better evidence, not weaker gates.
+	RejectByVerifier, RejectByGates, RejectOther int
+	// UnsupportedRejects are verifier false rejects whose verdict did not
+	// stand on checked evidence. Grounded counts verdicts that did.
+	UnsupportedRejects, Grounded int
 
 	// Where landed tasks came from.
 	Landed, FirstTry, AfterRetry, Escalated, Failed, Skipped int
@@ -55,13 +64,16 @@ func SummarizeOrchestration(recs []Record) []OrchestrationSummary {
 func (s *OrchestrationSummary) add(r Record) {
 	o := r.Orchestration
 	s.Attempts++
+	if o.VerifierEvidence == "grounded" {
+		s.Grounded++
+	}
 	switch {
 	case o.SelfPass && r.Resolved:
 		s.TrueAccept++
 	case o.SelfPass:
 		s.FalseAccept++
 	case r.Resolved:
-		s.FalseReject++
+		s.falseReject(o)
 	default:
 		s.TrueReject++
 	}
@@ -85,6 +97,22 @@ func (s *OrchestrationSummary) add(r Record) {
 	}
 }
 
+// falseReject files a false reject under what withheld the pass.
+func (s *OrchestrationSummary) falseReject(o *Orchestration) {
+	s.FalseReject++
+	switch {
+	case o.GatesPass && !o.VerdictPass && !o.VerifierSkipped:
+		s.RejectByVerifier++
+		if o.VerifierEvidence != "grounded" {
+			s.UnsupportedRejects++
+		}
+	case !o.GatesPass:
+		s.RejectByGates++
+	default:
+		s.RejectOther++
+	}
+}
+
 func writeOrchestration(b *strings.Builder, recs []Record) {
 	sums := SummarizeOrchestration(recs)
 	if len(sums) == 0 {
@@ -98,9 +126,18 @@ func writeOrchestration(b *strings.Builder, recs []Record) {
 		if s.TrueAccept+s.FalseAccept > 0 {
 			prec = fmt.Sprintf("%.0f%%", 100*float64(s.TrueAccept)/float64(s.TrueAccept+s.FalseAccept))
 		}
-		fmt.Fprintf(b, "| %s | %d | %d | %d | %d | %d | %s |\n",
-			s.Solver, s.Attempts, s.TrueAccept, s.FalseAccept, s.FalseReject, s.TrueReject, prec)
+		fr := fmt.Sprint(s.FalseReject)
+		if s.FalseReject > 0 {
+			fr = fmt.Sprintf("%d (verifier %d, of which unsupported %d; gates %d, other %d)", s.FalseReject, s.RejectByVerifier, s.UnsupportedRejects, s.RejectByGates, s.RejectOther)
+		}
+		fmt.Fprintf(b, "| %s | %d | %d | %d | %s | %d | %s |\n",
+			s.Solver, s.Attempts, s.TrueAccept, s.FalseAccept, fr, s.TrueReject, prec)
 	}
+	for _, s := range sums {
+		fmt.Fprintf(b, "\n%s: %d of %d final verdicts stood on evidence relay checked (every requirement's citations held up).", s.Solver, s.Grounded, s.Attempts)
+	}
+	b.WriteString("\n")
+	b.WriteString("\nA false reject by the verifier means the gates passed, the hidden tests pass, and the verifier still withheld the pass. It costs a fix round or a lost result; it is measured on its own so that it is fixed with better evidence, not by weakening the gate.\n")
 	b.WriteString("\nHow tasks landed. \"Rescued\" counts resolved attempts that needed a retry, an escalation or a verifier round; the ablation comparisons below say whether those rescues were causal.\n\n")
 	b.WriteString("| solver | tasks landed | first try | after retry | via escalation | failed | skipped | verifier fix tasks | multi-round attempts | conflict redos | rescued resolves |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, s := range sums {
