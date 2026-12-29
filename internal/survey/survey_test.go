@@ -200,3 +200,56 @@ func TestPlanGoals(t *testing.T) {
 		t.Error("no findings, no call")
 	}
 }
+
+// A status entry that points at a plan section carries that section's text.
+func TestLinkedPlanText(t *testing.T) {
+	dir := repo(t, map[string]string{
+		"docs/status.md": "# Status\n\n## Payouts\n\nNot yet implemented; see the [payout amendment](plan.md#2026-12-10-payouts-amendment) and [the intro](#status).\n",
+		"docs/plan.md":   "# Plan\n\n## 2026-12-10 payouts amendment\n\nSellers get a weekly payout. A payout lists every settled invoice.\n\n## Other\n\nx\n",
+	})
+	s, _ := Scan(context.Background(), Options{Root: dir, SkipChecks: true})
+	var f *Finding
+	for i := range s.Findings {
+		if strings.Contains(s.Findings[i].Title, "Payouts") {
+			f = &s.Findings[i]
+		}
+	}
+	if f == nil || !strings.Contains(f.Detail, "Linked plan text: docs/plan.md#2026-12-10-payouts-amendment: Sellers get a weekly payout.") {
+		t.Fatalf("finding: %+v", f)
+	}
+	if slug("2026-12-10 General wholesale, deterministic outcomes") != "2026-12-10-general-wholesale-deterministic-outcomes" {
+		t.Error("slug")
+	}
+	if linkedSections(dir, "docs/status.md", "[x](../outside.md#a) [y](none.md#b)", 100) != "" {
+		t.Error("links outside the repository or to missing files")
+	}
+}
+
+// The planner is told an environment failure is not a goal, and a large
+// goal goes to the team.
+func TestPlannerSeesEnvironmentAndSize(t *testing.T) {
+	s := &Survey{Root: t.TempDir(), Findings: []Finding{{ID: "f-1", Kind: KindPlan, Title: "x"}},
+		Checks: []Check{{Name: "smoke", Environment: "Executable doesn't exist"}, {Name: "ui", TimedOut: true}}}
+	p := s.goalPrompt(GoalOptions{})
+	if !strings.Contains(p, "smoke (): fails here for want of a tool or service (Executable doesn't exist): not a code problem, never a goal") ||
+		!strings.Contains(p, "did not finish in the survey's time limit") {
+		t.Errorf("prompt: %s", p)
+	}
+	got := s.keep([]Goal{{Title: "big", Goal: "R1: x", Route: "solo", Size: "l"}}, 5)
+	if got[0].Route != "team" {
+		t.Errorf("a large goal: %+v", got[0])
+	}
+}
+
+func TestRunnableCheck(t *testing.T) {
+	s := &Survey{Checks: []Check{{Name: "lint", Command: "npm run lint", Passed: true}, {Name: "smoke", Command: "npm run test:smoke", Environment: "x"}, {Name: "unit", Command: "npm run test:unit", Passed: true}}}
+	if got := s.runnableCheck("npm test"); got != "npm run lint && npm run test:unit" {
+		t.Errorf("whole suite with a broken step: %q", got)
+	}
+	if got := s.runnableCheck("npx vitest run tests/a.test.ts"); got != "npx vitest run tests/a.test.ts" {
+		t.Errorf("a narrowed check stays: %q", got)
+	}
+	if got := (&Survey{}).runnableCheck("npm test"); got != "npm test" {
+		t.Errorf("no checks ran: %q", got)
+	}
+}

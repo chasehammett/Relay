@@ -103,6 +103,10 @@ func (s *Survey) keep(gs []Goal, max int) []Goal {
 		if g.Route != "team" {
 			g.Route = "solo"
 		}
+		if g.Size == "l" {
+			g.Route = "team" // too much for one worker in one call
+		}
+		g.Check = s.runnableCheck(g.Check)
 		var ids []string
 		for _, id := range g.Findings {
 			if known[id] {
@@ -118,6 +122,30 @@ func (s *Survey) keep(gs []Goal, max int) []Goal {
 	return out
 }
 
+// runnableCheck keeps a goal's check from sending a worker after a failure
+// this machine causes. When the check is the project's whole test command
+// and one of its steps failed here for want of a tool, or did not finish,
+// it becomes the steps that ran and passed, joined in order.
+func (s *Survey) runnableCheck(check string) string {
+	if check != "npm test" && check != "npm run test" {
+		return check
+	}
+	var ok []string
+	broken := false
+	for _, c := range s.Checks {
+		switch {
+		case c.Environment != "" || c.TimedOut:
+			broken = true
+		case c.Passed:
+			ok = append(ok, c.Command)
+		}
+	}
+	if !broken || len(ok) == 0 {
+		return check
+	}
+	return strings.Join(ok, " && ")
+}
+
 func (s *Survey) goalPrompt(o GoalOptions) string {
 	var b strings.Builder
 	b.WriteString("You are planning the next work on a software project. Relay, a coding-agent orchestrator, will run each goal you write: workers change the code in a checkout and the project's checks and a verifier judge the result.\n\n")
@@ -129,7 +157,12 @@ func (s *Survey) goalPrompt(o GoalOptions) string {
 	}
 	for _, c := range s.Checks {
 		status := "passes"
-		if !c.Passed {
+		switch {
+		case c.Environment != "":
+			status = "fails here for want of a tool or service (" + c.Environment + "): not a code problem, never a goal"
+		case c.TimedOut:
+			status = "did not finish in the survey's time limit: not a code problem, never a goal"
+		case !c.Passed:
 			status = "FAILS"
 		}
 		fmt.Fprintf(&b, "Check %s (%s): %s\n", c.Name, c.Command, status)
@@ -157,13 +190,13 @@ func (s *Survey) goalPrompt(o GoalOptions) string {
 Write at most %d goals, the most valuable first: a failing check first (the project is broken), then correctness and security, then open plan items that are clearly scoped, then markers. Merge findings that are one piece of work. Each goal must be doable by changing this repository alone: work that needs a person (an owner's token or account, a vendor, a deployment, an outside test, a decision) goes in needs_a_person instead, one line each.
 For each goal:
 - title: a short imperative
-- goal: what to change and why, then numbered requirements on separate lines (R1: ..., R2: ...), each an observable behaviour a test can check. Mark existing behaviour that must keep working as "R3 [regression]: ...". Do not invent requirements the findings do not support.
-- check: a shell command that shows it is done, preferably one of the project's checks or test commands
+- goal: what to change and why, then numbered requirements on separate lines (R1: ..., R2: ...). Each requirement names one concrete, observable behaviour a test can check: the route, screen, function or table, the input and the expected result. "Complete the remaining steps" or "use the tables" is not a requirement. Mark existing behaviour that must keep working as "R3 [regression]: ...". Do not invent requirements the findings and the documents do not support.
+- check: a shell command that runs the tests for this goal, narrowed to them (a test file or a name filter), including a test file the goal itself adds; not a whole unrelated suite
 - route: "solo" when one worker can do it in one area (most goals); "team" only for several independent parts
-- size: s, m or l
+- size: s, m or l. Prefer s and m: split a large piece of work into goals one worker can finish; a goal that stays l goes to the team
 - findings: the ids it covers
 - files: the files it most likely touches
-Use the read-only tools only to confirm that a finding is still open when the finding alone does not say; do not explore the repository.
+Before writing a goal, read the plan section it comes from (and a linked section, if the finding points at one) with the read-only tools, so its requirements are the document's, stated concretely; look at a file only to name it or to confirm the work is still open. Do not explore beyond that.
 Reply with ONLY this JSON:
 {"goals": [{"title": "", "goal": "", "check": "", "route": "solo", "size": "s", "findings": ["f-..."], "files": [""]}], "needs_a_person": [""]}
 `, o.Max)

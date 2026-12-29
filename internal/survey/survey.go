@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/gates"
@@ -60,6 +61,9 @@ type Check struct {
 	// TimedOut: the check ran out of time. That says the survey's limit is
 	// too low, not that the code is wrong, so it is not a failing check.
 	TimedOut bool `json:"timed_out,omitempty"`
+	// Environment names what this machine lacks when the check failed for
+	// that (a browser, a server, a credential) rather than for the code.
+	Environment string `json:"environment,omitempty"`
 }
 
 // Survey is what was found in one repository at one commit.
@@ -199,13 +203,16 @@ func (s *Survey) runChecks(ctx context.Context, root string, checks []config.Gat
 			c.Failure = lastLines(r.Output, 15)
 		}
 		c.TimedOut = !c.Passed && timedOut
+		if !c.Passed && !c.TimedOut {
+			c.Environment = envCue.FindString(r.Output + "\n" + c.Failure)
+		}
 		s.Checks = append(s.Checks, c)
 		if c.TimedOut {
 			s.add(Finding{Kind: KindEnvironment, Title: fmt.Sprintf("check %q did not finish in %s; raise -check-timeout to see its result", g.Name, limit),
 				Where: g.Run, Weight: 5})
 			continue
 		}
-		if cue := envCue.FindString(r.Output + "\n" + c.Failure); !c.Passed && cue != "" {
+		if cue := c.Environment; cue != "" {
 			s.add(Finding{Kind: KindEnvironment, Title: fmt.Sprintf("check %q fails for want of a tool or service here (%s); run it where the project's checks normally run", g.Name, cue),
 				Detail: clipText(c.Failure, 800), Where: g.Run, Weight: 8})
 			continue
@@ -324,7 +331,11 @@ func planItems(root string, files []string) []Finding {
 				continue
 			}
 			w := 40 + recency(sec.heading) + docWeight(f)
-			fd := Finding{Kind: KindPlan, Title: f + ": " + sec.heading, Detail: clipText(strings.Join(cues, " "), 700),
+			detail := clipText(strings.Join(cues, " "), 700)
+			if linked := linkedSections(root, f, sec.body, 900); linked != "" {
+				detail += "\nLinked plan text: " + linked
+			}
+			fd := Finding{Kind: KindPlan, Title: f + ": " + sec.heading, Detail: detail,
 				Where: f + ":" + strconv.Itoa(sec.line), Weight: w}
 			fd.ID = findingID(fd)
 			out = append(out, fd)
@@ -375,6 +386,54 @@ func recency(heading string) int {
 		return 0
 	}
 	return 20 - days/3
+}
+
+// mdLink is a markdown link to a local markdown file's section.
+var mdLink = regexp.MustCompile(`\]\(([^)\s#]*\.md)?#([^)\s]+)\)`)
+
+// linkedSections follows body's links to sections of local markdown files
+// (a status entry pointing at "the 2026-12-10 amendment" of the plan) and
+// returns the start of each linked section, at most max characters in all,
+// so a finding carries what the work actually is, not only a pointer.
+func linkedSections(root, from, body string, max int) string {
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range mdLink.FindAllStringSubmatch(body, 4) {
+		file := from
+		if m[1] != "" {
+			file = filepath.ToSlash(filepath.Join(filepath.Dir(from), m[1]))
+		}
+		key := file + "#" + m[2]
+		if seen[key] || strings.HasPrefix(file, "../") {
+			continue
+		}
+		seen[key] = true
+		b, err := os.ReadFile(filepath.Join(root, file))
+		if err != nil {
+			continue
+		}
+		for _, sec := range sections(string(b)) {
+			if slug(sec.heading) == m[2] {
+				out = append(out, key+": "+clipText(strings.Join(strings.Fields(sec.body), " "), max/2))
+				break
+			}
+		}
+	}
+	return clipText(strings.Join(out, " | "), max)
+}
+
+// slug is a heading's anchor as GitHub and most renderers make it.
+func slug(heading string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(heading) {
+		switch {
+		case r == ' ':
+			b.WriteRune('-')
+		case r == '-' || r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r):
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 type section struct {
