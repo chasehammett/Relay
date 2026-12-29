@@ -103,7 +103,20 @@ const (
 	CodeNoRequirements  = "no_requirements"      // nothing is numbered, so coverage cannot be checked
 	CodeStatementLeak   = "statement_leak"       // the task text reveals hidden tests or the gold fix
 	CodeUnexercisedHunk = "unexercised_hunk"     // dropping part of the gold fix still passes
+	CodeStateDrift      = "state_drift"          // a test no longer behaves as it did when the task was mined
 )
+
+// TestState is one graded test across the three states mining uses: the
+// base commit with its own tests, the base plus the hidden tests (pre), and
+// the base plus gold and the hidden tests (post). "absent" means the test
+// did not run in that state.
+type TestState struct {
+	Test string `json:"test"`
+	Kind string `json:"kind"` // FAIL_TO_PASS or PASS_TO_PASS
+	Base string `json:"base"`
+	Pre  string `json:"pre"`
+	Post string `json:"post"`
+}
 
 // PatchRun is one patch qualification graded, and how.
 type PatchRun struct {
@@ -124,10 +137,11 @@ const (
 
 // Qualification is the evidence and verdict for a case at one point.
 type Qualification struct {
-	Verdict  string     `json:"verdict"`
-	Reasons  []Finding  `json:"reasons,omitempty"`  // why it is not qualified
-	Warnings []Finding  `json:"warnings,omitempty"` // worth a reviewer's look, not disqualifying
-	Runs     []PatchRun `json:"runs"`
+	Verdict  string      `json:"verdict"`
+	Reasons  []Finding   `json:"reasons,omitempty"`  // why it is not qualified
+	Warnings []Finding   `json:"warnings,omitempty"` // worth a reviewer's look, not disqualifying
+	Runs     []PatchRun  `json:"runs"`
+	States   []TestState `json:"states,omitempty"`
 	// Inputs are digests of what was graded; Digest covers inputs and
 	// results, so the same case graded the same way has the same digest.
 	Inputs map[string]string `json:"inputs"`
@@ -144,7 +158,13 @@ type Review struct {
 	// Verdict is the reviewer's verdict for the case; empty agrees with the
 	// qualification.
 	Verdict string `json:"verdict,omitempty"`
-	Note    string `json:"note"`
+	// Note is the justification: what the reviewer checked and concluded,
+	// citing the requirement and the line of the record it rests on.
+	Note string `json:"note"`
+	// Confidence is the reviewer's: high, medium or low. Link points at a
+	// recording or document of the review, if there is one.
+	Confidence string `json:"confidence,omitempty"`
+	Link       string `json:"link,omitempty"`
 	// Reviewed is the digest of the qualification the reviewer looked at.
 	Reviewed string `json:"reviewed"`
 }
@@ -167,6 +187,24 @@ func (c *Case) Effective() string {
 
 // AddReview appends a review of the current qualification.
 func (c *Case) AddReview(reviewer, verdict, note string, at time.Time) error {
+	return c.AddReviewWith(Review{Reviewer: reviewer, Verdict: verdict, Note: note, At: at})
+}
+
+// AddReviewWith appends a review with its confidence and link.
+func (c *Case) AddReviewWith(r Review) error {
+	switch r.Confidence {
+	case "", "high", "medium", "low":
+	default:
+		return fmt.Errorf("confidence %q: want high, medium or low", r.Confidence)
+	}
+	if r.Link != "" && !strings.HasPrefix(r.Link, "https://") && !strings.HasPrefix(r.Link, "http://") {
+		return fmt.Errorf("link %q: want an http(s) URL", r.Link)
+	}
+	return c.addReview(r)
+}
+
+func (c *Case) addReview(in Review) error {
+	reviewer, verdict, note, at := in.Reviewer, in.Verdict, in.Note, in.At
 	if c.Qualification == nil {
 		return errors.New("the case has not been qualified; run relay qualify first")
 	}
@@ -178,7 +216,8 @@ func (c *Case) AddReview(reviewer, verdict, note string, at time.Time) error {
 	if strings.TrimSpace(reviewer) == "" || strings.TrimSpace(note) == "" {
 		return errors.New("a review needs a reviewer and a note")
 	}
-	c.Reviews = append(c.Reviews, Review{At: at.UTC(), Reviewer: reviewer, Verdict: verdict, Note: note, Reviewed: c.Qualification.Digest})
+	c.Reviews = append(c.Reviews, Review{At: at.UTC(), Reviewer: reviewer, Verdict: verdict, Note: note,
+		Confidence: in.Confidence, Link: in.Link, Reviewed: c.Qualification.Digest})
 	return nil
 }
 
@@ -294,7 +333,8 @@ func qualDigest(q *Qualification) string {
 		Reasons  []Finding
 		Warnings []Finding
 		Runs     []run
+		States   []TestState
 		Inputs   []string
-	}{CaseContract, q.Verdict, q.Reasons, q.Warnings, runs, in})
+	}{CaseContract, q.Verdict, q.Reasons, q.Warnings, runs, q.States, in})
 	return digestOf(string(b))
 }

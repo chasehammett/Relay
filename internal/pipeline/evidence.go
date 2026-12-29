@@ -43,14 +43,15 @@ const (
 
 // Evidence is one citation, as the verifier wrote it and as relay found it.
 type Evidence struct {
-	Ref    string `json:"ref"` // gate:<name> test:<name> task:<id> file:<path>:<line>[-<line>] artifact:<path>
+	Ref    string `json:"ref"` // gate:<name> test:<name> task:<id> event:<id> file:<path>:<line>[-<line>] artifact:<path>
 	Kind   string `json:"kind"`
 	Valid  bool   `json:"valid"`
 	Note   string `json:"note,omitempty"`   // what relay found, or why the citation failed
 	Digest string `json:"digest,omitempty"` // for artifacts: the file's sha256 when judged
 	// support: what the citation can show. "changed" (a line the merged diff
 	// changed), "pass" (a check that ran and passed), "fail" (a check or task
-	// that failed), "context" (an existing, unchanged line).
+	// that failed), "near" (an unchanged line within two lines of a change),
+	// "context" (an existing, unchanged line).
 	Support string `json:"support,omitempty"`
 }
 
@@ -85,16 +86,27 @@ type catalog struct {
 	gateOrder []string
 	tasks     map[string]string       // task id -> status
 	changed   map[string]map[int]bool // path -> new-side lines the diff added
-	artifacts map[string]string       // proof file -> digest
-	expected  []string                // expected proof evidence that is missing
-	goalIDs   []string                // requirement ids the goal itself declares
+	text      map[string]map[int]string
+	artifacts map[string]string // proof file -> digest
+	expected  []string          // expected proof evidence that is missing
+	goalIDs   []string          // requirement ids the goal itself declares
+	goalText  map[string]string // and the goal's own words for each
+	events    map[string]Event  // task events this run recorded, by id
+	eventList []Event
 }
 
-var goalReq = regexp.MustCompile(`(?m)^\s*[-*]?\s*\**(R\d+)\**\s*[:.)]`)
+var goalReq = regexp.MustCompile(`(?m)^\s*[-*]?\s*\**(R\d+)\**\s*[:.)]\s*(.*)$`)
 
-func newCatalog(dir, commit string, gres []gates.Result, pr *proof.Proof, diff string, outs []Outcome, goal string) *catalog {
+func newCatalog(dir, commit string, gres []gates.Result, pr *proof.Proof, diff string, outs []Outcome, goal string, events []Event) *catalog {
 	c := &catalog{dir: dir, commit: commit, gates: map[string]gates.Result{}, tasks: map[string]string{},
-		changed: changedLines(diff), artifacts: map[string]string{}}
+		artifacts: map[string]string{}, goalText: map[string]string{}, events: map[string]Event{}}
+	c.changed, c.text = changedLinesWithText(diff)
+	for _, e := range events {
+		if e.Kind == "task" && e.ID != "" {
+			c.events[e.ID] = e
+			c.eventList = append(c.eventList, e)
+		}
+	}
 	for _, g := range gres {
 		c.gates[g.Name] = g
 		c.gateOrder = append(c.gateOrder, g.Name)
@@ -113,6 +125,7 @@ func newCatalog(dir, commit string, gres []gates.Result, pr *proof.Proof, diff s
 	for _, m := range goalReq.FindAllStringSubmatch(goal, -1) {
 		if !containsStr(c.goalIDs, m[1]) {
 			c.goalIDs = append(c.goalIDs, m[1])
+			c.goalText[m[1]] = strings.TrimSpace(m[2])
 		}
 	}
 	return c
@@ -138,8 +151,16 @@ func (c *catalog) prompt() string {
 		files = append(files, f)
 	}
 	sort.Strings(files)
+	shown := 0
 	for _, f := range files {
 		fmt.Fprintf(&b, "- file:%s:<line>  (changed lines %s)\n", f, lineRanges(c.changed[f]))
+		for _, n := range sortedLines(c.changed[f]) {
+			if shown >= 30 {
+				break
+			}
+			shown++
+			fmt.Fprintf(&b, "    file:%s:%d  %s\n", f, n, clipText(c.text[f][n], 70))
+		}
 	}
 	arts := make([]string, 0, len(c.artifacts))
 	for f := range c.artifacts {
@@ -151,6 +172,13 @@ func (c *catalog) prompt() string {
 	}
 	for _, f := range c.expected {
 		fmt.Fprintf(&b, "- EXPECTED ARTIFACT MISSING: %s\n", f)
+	}
+	list := c.eventList
+	if len(list) > 40 {
+		list = list[len(list)-40:]
+	}
+	for _, e := range list {
+		fmt.Fprintf(&b, "- event:%s  (task %s: %s -> %s)\n", e.ID, e.Task, e.From, e.To)
 	}
 	b.WriteString("- test:<name>  (a test whose name appears in a gate's output; a test that did not run cannot be cited)\n")
 	b.WriteString("- file:<path>:<line> may also point at an unchanged line of the merged code\n")
@@ -185,6 +213,8 @@ func (c *catalog) resolve(ref string) Evidence {
 		c.resolveArtifact(&e, rest)
 	case "file":
 		c.resolveFile(&e, rest)
+	case "event":
+		c.resolveEvent(&e, rest)
 	default:
 		e.Note = "unknown kind of evidence; worker messages and the team channel are not evidence"
 	}
@@ -234,6 +264,22 @@ func (c *catalog) resolveTask(e *Evidence, id string) {
 	}
 }
 
+func (c *catalog) resolveEvent(e *Evidence, id string) {
+	ev, ok := c.events[id]
+	if !ok {
+		e.Note = "no task event " + id + " was recorded in this run"
+		return
+	}
+	e.Valid, e.Support = true, "context"
+	e.Note = fmt.Sprintf("task %s went %s -> %s at %s", ev.Task, ev.From, ev.To, ev.Time.Format("15:04:05"))
+	switch ev.To {
+	case StatusMerged:
+		e.Support = "pass"
+	case StatusFailed, StatusSkipped:
+		e.Support = "fail"
+	}
+}
+
 func (c *catalog) resolveArtifact(e *Evidence, p string) {
 	d, ok := c.artifacts[p]
 	switch {
@@ -247,31 +293,9 @@ func (c *catalog) resolveArtifact(e *Evidence, p string) {
 }
 
 func (c *catalog) resolveFile(e *Evidence, rest string) {
-	m := lineRef.FindStringSubmatch(rest)
-	if m == nil {
-		e.Note = "want file:<path>:<line>"
-		return
-	}
-	p := path.Clean(filepath.ToSlash(m[1]))
-	if strings.HasPrefix(p, "../") || p == ".." || path.IsAbs(p) || strings.HasPrefix(p, ".git/") || strings.HasPrefix(p, ".relay/") {
-		e.Note = "path outside the checkout"
-		return
-	}
-	lo, _ := strconv.Atoi(m[2])
-	hi := lo
-	if m[3] != "" {
-		hi, _ = strconv.Atoi(m[3])
-	}
-	n, err := countLines(filepath.Join(c.dir, filepath.FromSlash(p)))
-	switch {
-	case lo < 1 || hi < lo:
-		e.Note = "bad line range"
-		return
-	case err != nil:
-		e.Note = "no such file in the merged checkout"
-		return
-	case hi > n:
-		e.Note = fmt.Sprintf("the file has %d lines", n)
+	p, lo, hi, why := c.fileRange(rest)
+	if why != "" {
+		e.Note = why
 		return
 	}
 	e.Valid, e.Support, e.Note = true, "context", "unchanged line of the merged code"
@@ -281,6 +305,53 @@ func (c *catalog) resolveFile(e *Evidence, rest string) {
 			return
 		}
 	}
+	for l := lo - nearLines; l <= hi+nearLines; l++ {
+		if c.changed[p][l] {
+			e.Support, e.Note = "near", fmt.Sprintf("unchanged line, %d line(s) from a change at line %d", absInt(l-lo), l)
+			return
+		}
+	}
+}
+
+// fileRange parses <path>:<line>[-<line>] and checks it names lines that
+// exist in the merged checkout. why is non-empty when it does not.
+func (c *catalog) fileRange(rest string) (p string, lo, hi int, why string) {
+	m := lineRef.FindStringSubmatch(rest)
+	if m == nil {
+		return "", 0, 0, "want file:<path>:<line>"
+	}
+	p = path.Clean(filepath.ToSlash(m[1]))
+	if strings.HasPrefix(p, "../") || p == ".." || path.IsAbs(p) || strings.HasPrefix(p, ".git/") || strings.HasPrefix(p, ".relay/") {
+		return "", 0, 0, "path outside the checkout"
+	}
+	lo, _ = strconv.Atoi(m[2])
+	hi = lo
+	if m[3] != "" {
+		hi, _ = strconv.Atoi(m[3])
+	}
+	if lo < 1 || hi < lo {
+		return "", 0, 0, "bad line range"
+	}
+	n, err := countLines(filepath.Join(c.dir, filepath.FromSlash(p)))
+	switch {
+	case err != nil:
+		return "", 0, 0, "no such file in the merged checkout"
+	case hi > n:
+		return "", 0, 0, fmt.Sprintf("the file has %d lines", n)
+	}
+	return p, lo, hi, ""
+}
+
+// nearLines is how far from a changed line a citation may land and still
+// count as pointing at the change in the default mode: models miscount line
+// numbers by one or two. Strict mode wants the line itself.
+const nearLines = 2
+
+func absInt(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
 
 // ground checks a verifier's findings and settles the verdict. It returns
@@ -294,6 +365,9 @@ func (c *catalog) ground(in []wireFinding, mode string) ([]RequirementFinding, b
 			Confidence: w.Confidence, Missing: w.Missing}
 		if f.ID == "" {
 			f.ID = fmt.Sprintf("R%d", i+1)
+		}
+		if t, ok := c.goalText[f.ID]; ok && t != "" {
+			f.Text = t // the instruction as the goal states it, not a paraphrase
 		}
 		seen[f.ID] = true
 		for _, r := range w.Evidence {
@@ -320,7 +394,7 @@ func (c *catalog) ground(in []wireFinding, mode string) ([]RequirementFinding, b
 	}
 	for _, id := range c.goalIDs {
 		if !seen[id] {
-			out = append(out, RequirementFinding{ID: id, Status: Unverified, Why: "the verifier did not judge this requirement",
+			out = append(out, RequirementFinding{ID: id, Text: c.goalText[id], Status: Unverified, Why: "the verifier did not judge this requirement",
 				Missing: "a judgement of " + id + " with evidence"})
 			grounded = false
 		}
@@ -332,19 +406,7 @@ func (c *catalog) ground(in []wireFinding, mode string) ([]RequirementFinding, b
 // a line the merged diff changed, a check that ran and passed, and nothing
 // cited that failed.
 func (c *catalog) satisfiedGap(ev []Evidence, mode string) string {
-	var changed, ran, failed, invalid bool
-	for _, e := range ev {
-		switch {
-		case !e.Valid:
-			invalid = true
-		case e.Support == "changed":
-			changed = true
-		case e.Support == "fail":
-			failed = true
-		case e.Support == "pass" && (mode != EvidenceStrict || e.Kind == "test" || e.Kind == "artifact"):
-			ran = true
-		}
-	}
+	changed, ran, failed, invalid := support(ev, mode)
 	switch {
 	case invalid:
 		return "cites evidence that does not exist"
@@ -358,6 +420,23 @@ func (c *catalog) satisfiedGap(ev []Evidence, mode string) string {
 		return "cites no check that ran and passed"
 	}
 	return ""
+}
+
+// support sums up what a judgement's citations show.
+func support(ev []Evidence, mode string) (changed, ran, failed, invalid bool) {
+	for _, e := range ev {
+		switch {
+		case !e.Valid:
+			invalid = true
+		case e.Support == "changed", e.Support == "near" && mode != EvidenceStrict:
+			changed = true
+		case e.Support == "fail":
+			failed = true
+		case e.Support == "pass" && (mode != EvidenceStrict || e.Kind == "test" || e.Kind == "artifact"):
+			ran = true
+		}
+	}
+	return changed, ran, failed, invalid
 }
 
 // violatedGap says what a "violated" judgement lacks, or "" if it holds: at
@@ -378,7 +457,23 @@ func violatedGap(ev []Evidence) string {
 // changedLines reads a unified diff and returns, per file, the new-side
 // line numbers of added lines.
 func changedLines(diff string) map[string]map[int]bool {
+	out, _ := changedLinesWithText(diff)
+	return out
+}
+
+func sortedLines(m map[int]bool) []int {
+	var ns []int
+	for n := range m {
+		ns = append(ns, n)
+	}
+	sort.Ints(ns)
+	return ns
+}
+
+// changedLinesWithText is changedLines plus each added line's text.
+func changedLinesWithText(diff string) (map[string]map[int]bool, map[string]map[int]string) {
 	out := map[string]map[int]bool{}
+	text := map[string]map[int]string{}
 	var file string
 	n := 0
 	sc := bufio.NewScanner(strings.NewReader(diff))
@@ -398,15 +493,15 @@ func changedLines(diff string) map[string]map[int]bool {
 		case file == "" || strings.HasPrefix(l, "diff --git") || strings.HasPrefix(l, "--- "):
 		case strings.HasPrefix(l, "+"):
 			if out[file] == nil {
-				out[file] = map[int]bool{}
+				out[file], text[file] = map[int]bool{}, map[int]string{}
 			}
-			out[file][n] = true
+			out[file][n], text[file][n] = true, strings.TrimSpace(l[1:])
 			n++
 		case strings.HasPrefix(l, " "):
 			n++
 		}
 	}
-	return out
+	return out, text
 }
 
 func lineRanges(lines map[int]bool) string {

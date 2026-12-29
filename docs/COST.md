@@ -14,7 +14,7 @@ relay spends tokens in three places: planning and judging, which a strong model 
 | **Fix inside the call** | The gates run inside a worker's call before it may finish, so most broken attempts are fixed in the same conversation instead of costing a new attempt. | [HARNESS.md](HARNESS.md#what-it-does) |
 | **One agent first, the team on evidence** | With `solo_first`, round 1 skips the planner: one worker takes the whole goal, the gates run inside its call, and the verifier checks the merged result as usual. Only if it does not pass does the planner plan round 2 for the team, seeing the code as it is and the verifier's reasons. On three small Go bugs it solved all 45 runs at 41% to 87% of full relay's cost (see [benchmark results](benchmark-results/README.md)). | `firstPlan` and `teamTakesOver` in `planner.go` |
 | **Cheap first, strong on evidence** | A station's `cascade` gives the first visit to the cheapest model and a rework to the next. A worker `pool` spreads tasks, and `by_difficulty` sends only hard tasks to the strong model. | [FACTORY.md](FACTORY.md#the-blueprint) |
-| **Let the results pick** | `relay tune` makes the worker the cheapest agent per resolved task that is not significantly worse than the strongest. | [README](../README.md#use-it) |
+| **Let the results pick** | `relay tune` makes the worker the cheapest agent per resolved task that is not significantly worse than the strongest. | [USAGE.md](USAGE.md#let-the-results-pick-the-routing) |
 | **Limits** | `budget_usd` is checked after every model turn, counting calls still in flight. `max_concurrency` keeps a local server's batch full without queueing past it. | [DESIGN.md](DESIGN.md#configuration-reference) |
 
 ## Cheaper inference

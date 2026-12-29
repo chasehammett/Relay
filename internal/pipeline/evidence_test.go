@@ -128,17 +128,21 @@ func testCatalog(t *testing.T) *catalog {
 	diff := "diff --git a/calc.go b/calc.go\n--- a/calc.go\n+++ b/calc.go\n@@ -1,2 +1,3 @@\n package calc\n \n+func Clamp() {}\n"
 	gres := []gates.Result{{Name: "test", Passed: true, Output: "=== RUN   TestClamp\n--- PASS: TestClamp\nok"}, {Name: "lint", Passed: false, Output: "lint failed"}}
 	pr := &proof.Proof{Digests: map[string]string{"report.xml": "sha256:ab"}, Expect: []string{"report.xml"}, OK: true, Files: []string{"report.xml"}, Command: "x"}
-	return newCatalog(dir, "0123456789abcdef", gres, pr, diff, []Outcome{{Task: Task{ID: "t1"}, Status: StatusMerged}}, "R1: clamp\nR2: lint clean")
+	return newCatalog(dir, "0123456789abcdef", gres, pr, diff, []Outcome{{Task: Task{ID: "t1"}, Status: StatusMerged}}, "R1: clamp\nR2: lint clean",
+		[]Event{{ID: "e1a2b3c4d5e6", Kind: "task", Task: "t1", From: TaskRunning, To: StatusMerged}, {ID: "f00000000000", Kind: "task", Task: "t2", From: TaskRunning, To: StatusFailed}})
 }
 
 func TestEvidenceResolution(t *testing.T) {
 	c := testCatalog(t)
+	if err := writeFile(c.dir, "other.go", "package calc\n\n// untouched\n"); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		ref, support string
 		valid        bool
 	}{
 		{"file:calc.go:3", "changed", true},
-		{"file:calc.go:1", "context", true},
+		{"file:calc.go:1", "near", true},    // two lines above the change
 		{"file:calc.go:9", "", false},       // past the end
 		{"file:../etc/passwd:1", "", false}, // outside the checkout
 		{"file:.git/config:1", "", false},   // relay's and git's own files
@@ -150,6 +154,9 @@ func TestEvidenceResolution(t *testing.T) {
 		{"artifact:report.xml", "pass", true},
 		{"artifact:coverage.out", "", false},
 		{"task:t1", "pass", true},
+		{"event:e1a2b3c4d5e6", "pass", true},
+		{"event:f00000000000", "fail", true},
+		{"event:000000000000", "", false},        // never recorded
 		{"worker:t1 said it is done", "", false}, // not evidence
 	}
 	for _, tc := range cases {
@@ -177,6 +184,8 @@ func TestSettleRules(t *testing.T) {
 		{"invented line", sat("file:calc.go:99", "gate:test"), EvidenceLenient, Unverified},
 		{"real evidence plus an invented artifact", sat("file:calc.go:3", "gate:test", "artifact:coverage.out"), EvidenceLenient, Unverified},
 		{"strict: whole gate is not enough", sat("file:calc.go:3", "gate:test"), EvidenceStrict, Unverified},
+		{"a line next to the change", sat("file:calc.go:2", "gate:test"), EvidenceLenient, Satisfied},
+		{"strict: a line next to the change is not the change", sat("file:calc.go:2", "test:TestClamp"), EvidenceStrict, Unverified},
 		{"strict: named test", sat("file:calc.go:3", "test:TestClamp"), EvidenceStrict, Satisfied},
 		{"strict: artifact", sat("file:calc.go:3", "artifact:report.xml"), EvidenceStrict, Satisfied},
 		{"unknown status", wireFinding{ID: "R1", Status: "done", Evidence: []string{"file:calc.go:3", "gate:test"}}, EvidenceLenient, Unverified},
@@ -227,5 +236,36 @@ func TestChangedLines(t *testing.T) {
 	}
 	if _, ok := got["gone.txt"]; ok {
 		t.Error("a deleted file has no new lines")
+	}
+}
+
+// A requirement the goal numbers is judged in the goal's words, so the
+// verdict cites the exact instruction, not the verifier's paraphrase; and
+// every task event a run emits carries a content id a verdict can cite.
+func TestGoalWordsAndEventIDs(t *testing.T) {
+	c := testCatalog(t)
+	v := settle(wireVerdict{Pass: true, Requirements: []wireFinding{{ID: "R1", Text: "make clamping work, roughly", Status: Satisfied,
+		Evidence: []string{"file:calc.go:3", "gate:test"}}}}, c, EvidenceLenient)
+	if r1 := findingOf(v, "R1"); r1.Text != "clamp" {
+		t.Errorf("R1 text %q, want the goal's own words", r1.Text)
+	}
+	if r2 := findingOf(v, "R2"); r2.Text != "lint clean" {
+		t.Errorf("skipped R2 should still carry the goal's words, got %q", r2.Text)
+	}
+	plan := `{"summary":"s","tasks":[{"id":"t1","title":"x","instructions":"x","acceptance":"y"}]}`
+	w := &worker{do: func(_ string, _ int, dir string) error { return writeFile(dir, "f.txt", "x\n") }}
+	f := setup(t, &config.Config{MaxRounds: 1}, static("p", plan), w.agent("w"), nil, static("v", pass))
+	if _, err := f.p.Run(context.Background(), "goal"); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]bool{}
+	for _, e := range f.p.recordedEvents() {
+		if len(e.ID) != 12 || ids[e.ID] {
+			t.Fatalf("event id %q missing or repeated", e.ID)
+		}
+		ids[e.ID] = true
+	}
+	if len(ids) == 0 {
+		t.Fatal("no events recorded")
 	}
 }

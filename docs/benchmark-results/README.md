@@ -2,6 +2,28 @@
 
 The harness fixes are on `codex/line-verification` at `eb9ebef`. They preserve private candidate patches when workers exhaust their turns, stop identical retries, skip the verifier for empty integration diffs, and record tool outcomes. The full Go test suite passed before that push.
 
+## v0.13: grounded verifier and qualified cases
+
+December 29, through OpenRouter, one seed per arm, $0.75 in all. Records: [v013-grounded.json](v013-grounded.json).
+
+**Qualification first (local, free).**
+- The three calc bugs got case files with requirements, a realistic wrong fix and a valid alternative each. Every realistic wrong fix was caught (dropping the lower bound, widening the upper end, rounding down) and every alternative accepted.
+- Two of the three tasks are **rejected**: a hardcoded answer passes, because each hidden test checks one value. Only `calc-03badfa31630` (InRange) qualifies.
+- Ten tasks mined from a private Next.js and TypeScript app all qualify under the default probes, with no authored requirements yet. Many of their gold hunks (CSS, docs, UI copy) are checked by no test.
+
+**Calc, Gemma 4 31B, Nemotron 3.5 Super, gpt-oss-20b, relay / solo_first / solo:** 26 of 27 resolved. 17 of 18 relay verdicts were grounded: every citation checked out.
+- One correct Gemma fix was refused because the verifier cited the line after the change. The verifier prompt now shows each changed line's text, and the default mode accepts a citation within two lines of a change (strict mode still wants the line). A rerun cited the exact line and passed.
+- gpt-oss's planner returned an empty plan twice on one task, so relay changed nothing. solo_first, which skips the planner, solved it.
+
+**Private TypeScript app, Gemma 4 31B, commit subject as the task text:**
+
+| arm | resolved | relay's own pass | hidden tests agree | cost |
+|---|---|---|---|---|
+| solo | 0/10 | n/a | n/a | $0.20 |
+| solo_first | 1/10 | 8/10 | 1/8 | $0.48 |
+
+The finding that matters: **relay passed 8 attempts and the hidden tests reject 7 of them, every one with a grounded verdict.** The verifier cited real changed lines and a gate that passed, but the gate (Vitest on tests related to the changed files) never ran the behavior the task asked for. That is the "green unrelated gate" a verdict must not rest on. In the default evidence mode a passing gate counts as a check that ran; with `"verifier_evidence": "strict"`, only a named test seen in a gate's output or a proof artifact counts, so these passes would have been unverified. One-line task texts also leave the models guessing what the hidden tests check. Next: strict mode on this app, a gate that prints test names, and statements with the linked issue or written requirements.
+
 ## OpenRouter runs, December 29
 
 Three open models from three labs, each pinned to one host through OpenRouter (Gemma 4 31B and gpt-oss-20b on Amazon Bedrock, Nemotron 3.5 Super on Together). Every role used the same model. The three synthetic Go bugs (upper-bound clamp, inclusive singleton range, already-aligned round-up) were rebuilt as fix commits and mined with `relay mine`, one hidden failing test each. Each model ran every bug 5 times per arm: 135 graded attempts for about $0.27, and $0.56 for the whole session with the diagnostic runs. Relay's own metering came within 2% of what OpenRouter billed ($0.548 against $0.556). Relay revision `b5cf2531e617`.

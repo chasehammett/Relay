@@ -138,6 +138,13 @@ rewrites them. Change the line in relay.json instead.
 	if err := writeNote(filepath.Join(dir, "AGENTS.md"), entry.String()); err != nil {
 		return err
 	}
+	// ICM naming: tools that look for another entry file get a one-line
+	// pointer to AGENTS.md, never a second copy.
+	for name, body := range map[string]string{"CLAUDE.md": "@AGENTS.md\n", "GEMINI.md": "@./AGENTS.md\n"} {
+		if err := writeNote(filepath.Join(dir, name), body); err != nil {
+			return err
+		}
+	}
 
 	var line strings.Builder
 	line.WriteString("---\ntags: [relay/catalog]\n---\n# The line\n\nBack to [[AGENTS]].\n\n")
@@ -176,6 +183,8 @@ func stageBody(bp *config.Factory, i int, s config.Stage) string {
 	}
 	fmt.Fprintf(&b, "pass: %s\n---\n# %s\n\n", s.PassRule(), s.Name)
 	fmt.Fprintf(&b, "Station %d of %d on the [[line]]. Kind: **%s**.\n\n", i+1, len(bp.Stages), s.Kind)
+	b.WriteString(stageInputs(bp, i, s))
+	b.WriteString("## Process\n\n")
 	switch {
 	case s.TestProof != nil:
 		fmt.Fprintf(&b, "Required offline proof: `%s` fails with `%s` on base and passes on the fix.\n\n", s.TestProof.Test, s.TestProof.ExpectedFailure)
@@ -209,6 +218,8 @@ func stageBody(bp *config.Factory, i int, s config.Stage) string {
 		}
 		b.WriteString("\n")
 	}
+	fmt.Fprintf(&b, "## Outputs\n\n- One numbered document per visit in the item's folder: `items/<item>/NN-%s-<visit>.md`, with the result in its frontmatter.\n\n", safeName(s.Name))
+	fmt.Fprintf(&b, "## Check\n\n%s\n\n", stageCheck(s))
 	if i+1 < len(bp.Stages) {
 		fmt.Fprintf(&b, "On pass: [[%s]].\n", stageNote(bp, bp.Stages[i+1].Name))
 	} else {
@@ -218,6 +229,47 @@ func stageBody(bp *config.Factory, i int, s config.Stage) string {
 		fmt.Fprintf(&b, "On fail: back to [[%s]], at most %d times.\n", stageNote(bp, s.OnFail), s.Rework())
 	}
 	return b.String()
+}
+
+// stageInputs is the station's contract inputs: what a visit works on (this
+// item, this run) and what it is held to (the same every run).
+func stageInputs(bp *config.Factory, i int, s config.Stage) string {
+	var b strings.Builder
+	b.WriteString("## Inputs\n\n")
+	b.WriteString("- Working (this item): its title and description")
+	if i > 0 {
+		fmt.Fprintf(&b, ", and the document the previous station wrote ([[%s]])", stageNote(bp, bp.Stages[i-1].Name))
+	}
+	b.WriteString("; on a rework, the feedback that sent it back.\n")
+	if s.Playbook != "" {
+		fmt.Fprintf(&b, "- Reference (every item): the playbook `%s`.\n", s.Playbook)
+	} else if s.Kind == config.StageAgent {
+		b.WriteString("- Reference (every item): relay's built-in playbook for this station.\n")
+	}
+	if bp.Lessons {
+		b.WriteString("- Reference (every item): recent [[LESSONS]] for this station.\n")
+	}
+	b.WriteString("\nNothing else: a visit does not load other items or other stations' playbooks.\n\n")
+	return b.String()
+}
+
+// stageCheck is the one check that decides whether a visit passes.
+func stageCheck(s config.Stage) string {
+	switch {
+	case s.TestProof != nil:
+		return "A script: the named test fails on the base and passes on the item's branch."
+	case s.Kind == config.StageGate:
+		return fmt.Sprintf("A script: `%s` exits 0 on the item's branch.", s.Run)
+	case s.Kind == config.StageHuman:
+		return "A person: an operator approves or rejects on the panel."
+	case s.Kind == config.StagePublish:
+		return "A script: CI passes on the pull or merge request."
+	case len(s.Panel) > 0:
+		return fmt.Sprintf("A panel of models: each answer ends `VERDICT: PASS` or `VERDICT: FAIL`, combined by quorum **%s**.", s.QuorumRule())
+	case s.PassRule() == config.PassVerdict:
+		return "A model: the answer must end `VERDICT: PASS`."
+	}
+	return "A model: any non-empty answer passes; the next station judges it."
 }
 
 func writeAgentNotes(cfg *config.Config, dir string, works map[string][]string) error {
@@ -309,6 +361,9 @@ func (f *Foreman) visitBody(bp *config.Factory, it *Item, i int, s Step) string 
 	if s.Harness != "" {
 		fmt.Fprintf(&b, "harness: %s\n", s.Harness)
 	}
+	if s.Result != "" {
+		fmt.Fprintf(&b, "check: %s\n", yamlStr(visitCheck(s)))
+	}
 	fmt.Fprintf(&b, "cost_usd: %.4f\ntokens: %d\nstarted: %s\n", s.CostUSD, s.Tokens, s.Started.Format(time.RFC3339))
 	if !s.Ended.IsZero() {
 		fmt.Fprintf(&b, "ended: %s\n", s.Ended.Format(time.RFC3339))
@@ -332,6 +387,18 @@ func (f *Foreman) visitBody(bp *config.Factory, it *Item, i int, s Step) string 
 		fmt.Fprintf(&b, "\n%s\n", s.Summary)
 	}
 	return b.String()
+}
+
+// visitCheck is ICM's check line: "pass", or "fail: <why>".
+func visitCheck(s Step) string {
+	if s.Result == "pass" {
+		return "pass"
+	}
+	why := firstLine(s.Summary)
+	if why == "" {
+		why = "no reason recorded"
+	}
+	return s.Result + ": " + clip.Line(why, 160)
 }
 
 func nonEmptyStr(s, def string) string {

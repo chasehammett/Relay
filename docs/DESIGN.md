@@ -90,7 +90,7 @@ relay reports a run as passed only when all four hold:
 
 Points 3 and 4 were added after the evaluation harness caught relay passing runs that violated them (see [Bugs the evaluation found](#bugs-the-evaluation-found)). The verifier and the gates only see what was merged. They cannot notice work that is missing.
 
-**The verifier's pass must stand on evidence.** The verifier splits the goal into numbered requirements (or uses the goal's own `R1:`, `R2:` lines) and judges each one satisfied, violated or unverified, citing evidence from a list the pipeline builds: `gate:<name>`, `task:<id>`, `file:<path>:<line>` in the merged checkout, `artifact:<path>` from the proof directory, and `test:<name>` for a test named in a gate's output. Relay checks every citation itself. "Satisfied" needs a line the merged change made plus a check that ran and passed, and nothing cited that failed; with `"verifier_evidence": "strict"`, the check must be a named test or proof artifact rather than a whole gate. "Violated" needs a citation that can show a fault. A judgement whose evidence does not check out becomes **unverified**, whichever way the verifier leaned: a worker's message, the team channel, a test that never ran, an artifact that was never produced or an invented line cannot establish anything. A pass needs every requirement satisfied. An unverified requirement becomes a fix task asking for proof (a test or the expected artifact), not a blind fix, and the gate is never weakened to turn a rejection into a pass. The verdict records the integration commit its citations refer to and each artifact's sha256, and `RUN.md` and `relay view` show each requirement with its citations. A verifier that judges no requirement is marked `"evidence": "none"`: in the default mode its verdict counts as before, and in strict mode it cannot pass. (`TestExportWorkersFalseCompletionClaim`, `TestUnsupportedRejectionIsUnverified`, `TestSettleRules`, `TestEvidenceResolution`)
+**The verifier's pass must stand on evidence.** The verifier splits the goal into numbered requirements (or uses the goal's own `R1:`, `R2:` lines, in which case each finding carries the goal's exact words, not the verifier's paraphrase) and judges each one satisfied, violated or unverified, citing evidence from a list the pipeline builds: `gate:<name>`, `task:<id>`, `event:<id>` (a recorded task state change, named by a digest of its content), `file:<path>:<line>` in the merged checkout, `artifact:<path>` from the proof directory, and `test:<name>` for a test named in a gate's output. Relay checks every citation itself. "Satisfied" needs a line the merged change made plus a check that ran and passed, and nothing cited that failed; with `"verifier_evidence": "strict"`, the check must be a named test or proof artifact rather than a whole gate. "Violated" needs a citation that can show a fault. A judgement whose evidence does not check out becomes **unverified**, whichever way the verifier leaned: a worker's message, the team channel, a test that never ran, an artifact that was never produced or an invented line cannot establish anything. A pass needs every requirement satisfied. An unverified requirement becomes a fix task asking for proof (a test or the expected artifact), not a blind fix, and the gate is never weakened to turn a rejection into a pass. The verdict records the integration commit its citations refer to and each artifact's sha256, and `RUN.md` and `relay view` show each requirement with its citations. A verifier that judges no requirement is marked `"evidence": "none"`: in the default mode its verdict counts as before, and in strict mode it cannot pass. (`TestExportWorkersFalseCompletionClaim`, `TestUnsupportedRejectionIsUnverified`, `TestSettleRules`, `TestEvidenceResolution`)
 
 ### 3. One git worktree per task, one integration branch per run
 
@@ -367,3 +367,27 @@ NVIDIA's NOCA puts this rule at the center of computer-use agents, and relay's r
 - The MCP server runs one relay run at a time.
 - The mining test parser understands `go test -json`. Other languages use the whole-suite `exit` parser, which is coarser.
 - Agent CLI flags were checked against installed versions (Claude Code 2.1.334, Codex 0.173.0, OpenCode 1.19.6): each parses its flags, runs headless in a git worktree, and exits non-zero when not logged in, so relay retries or falls back. Codex dropped `--full-auto`; relay's example uses `--sandbox workspace-write`. These CLIs change often, so recheck after upgrading.
+
+## How relay compares
+
+Several open-source projects coordinate coding agents. Each does something relay now borrows:
+
+| project | what relay took from it | where in relay |
+| --- | --- | --- |
+| [OpenHands Agent Canvas](https://github.com/OpenHands/OpenHands) | agents that run on a schedule | factory `schedules` |
+| [Gas Town](https://github.com/gastownhall/gastown) and [Gas City](https://github.com/gastownhall/gascity) | convoys of related work; orders that run formulas on a timetable | `split` stations and `after` order; `schedules` |
+| [BMAD Method](https://github.com/bmad-code-org/BMAD-METHOD) | sharding a large spec into stories a builder can finish | `split` stations |
+| [GSD Core](https://github.com/open-gsd/gsd-core) | discuss, plan, execute in parallel waves with fresh context, verify, ship | relay already worked this way: planner, waves of workers in their own worktrees, verifier, `relay pr` |
+| [OpenCode](https://github.com/anomalyco/opencode) | a read-only plan mode beside the build mode | `relay agent -plan`, `/plan` and `/build` |
+| [Goose](https://github.com/aaif-goose/goose) | recipes and scheduled runs | `schedules`; the skill library covers reusable instructions |
+| [StrongDM Attractor](https://github.com/strongdm/attractor) | a pre-tool hook that can veto a call; a human gate with a default on timeout; the pipeline as a checked graph | `pre_tool_hook`; `on_timeout`; `relay factory lint` |
+
+What relay keeps that most of these leave to the model: deterministic gates decide what passes, every claim of success is checked against hidden tests (`relay eval`), and failures are classified, retried, fallen back and broken out of the run so a fault never becomes a reported success.
+
+## Standards it follows
+
+| standard | where |
+|---|---|
+| [OpenTelemetry GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai) | every run emits `invoke_workflow` / `plan` / `invoke_agent` spans to `.relay/runs/<id>/trace.jsonl`, and to any OTLP backend when `OTEL_EXPORTER_OTLP_ENDPOINT` is set |
+| [Oracle Open Agent Specification](https://blogs.oracle.com/ai-and-datascience/post/introducing-open-agent-specification) | `relay spec` exports the pipeline as an Agent Spec Flow; CI checks that Oracle's `pyagentspec` SDK loads it |
+| [SWE-bench](https://www.swebench.com) task and prediction formats | `relay mine` writes SWE-bench-shaped instances; `relay export` writes predictions the official harness can grade |

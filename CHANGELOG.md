@@ -2,6 +2,23 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.13.0 (December 29, 2026)
+
+### Added
+- Case files record every graded test at base, pre and post. Qualification reruns the base state and marks a case `state_drift` (inconclusive) when a FAIL_TO_PASS test passes without the fix or a PASS_TO_PASS test fails at base.
+- Events carry a content-digest `id`, and a verdict can cite `event:<id>`; relay checks it against the events the run recorded.
+- When the goal numbers its requirements (`R1:`), each finding carries the goal's exact words, so a verdict cites the instruction itself.
+- Reviews take `-confidence high|medium|low` and `-link` to a recording, beside the justification.
+- **The vault follows ICM more closely.** Every station note is a contract (Inputs, Process, Outputs, Check), every finished visit has a `check:` line (`pass` or `fail: <why>`), and `CLAUDE.md` and `GEMINI.md` point at `AGENTS.md`.
+- **The repository is an ICM workspace.** A root `AGENTS.md` routes each kind of task to a folder, `CLAUDE.md` points at it, and nine working folders carry a `CONTEXT.md` contract. The docs check enforces the structure.
+
+### Changed
+- The verifier prompt shows the text of each changed line, and the default evidence mode accepts a citation within two lines of a change (strict mode still wants the line). A benchmark verdict had cited the line after the fix.
+- The README is short: what relay does, a quick start, the demo and the docs. Status and benchmark history moved to `docs/STATUS.md`, usage and configuration to `docs/USAGE.md`, layout and testing to `CONTRIBUTING.md`, the comparison and standards to `docs/DESIGN.md`, and agent handoffs to `docs/handoffs/`.
+
+### Fixed
+- An attempt interrupted by Ctrl-C was saved as a `harness_error`, so a resumed `relay eval` skipped it. It is no longer saved.
+
 ## v0.12.0 (December 29, 2026)
 
 Two things are evaluated now: the agent's solution, and the grading that judges it.

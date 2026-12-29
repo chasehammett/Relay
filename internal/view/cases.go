@@ -252,14 +252,14 @@ const casesHTML = `<!DOCTYPE html>
 
 <h2>5. Reviews</h2>
 {{with .Case}}
-{{if .Reviews}}<table><tr><th>when</th><th>reviewer</th><th>verdict</th><th>note</th><th>reviewed</th></tr>
-{{range .Reviews}}<tr><td>{{when .At}}</td><td>{{.Reviewer}}</td><td>{{if .Verdict}}{{verdictChip .Verdict}}{{else}}agrees{{end}}</td><td>{{.Note}}</td><td><code>{{digest .Reviewed}}</code></td></tr>{{end}}
+{{if .Reviews}}<table><tr><th>when</th><th>reviewer</th><th>verdict</th><th>justification</th><th>confidence</th><th>reviewed</th></tr>
+{{range .Reviews}}<tr><td>{{when .At}}</td><td>{{.Reviewer}}</td><td>{{if .Verdict}}{{verdictChip .Verdict}}{{else}}agrees{{end}}</td><td>{{.Note}}{{with .Link}} <a href="{{.}}" rel="noopener noreferrer">recording</a>{{end}}</td><td>{{.Confidence}}</td><td><code>{{digest .Reviewed}}</code></td></tr>{{end}}
 </table>{{else}}<div class="verdict note">No reviews yet.</div>{{end}}
 {{if .History}}<details><summary>{{len .History}} earlier qualification(s), kept unchanged</summary><table>
 {{range .History}}<tr><td><code>{{digest .Digest}}</code></td><td>{{when .At}}</td><td>{{.Verdict}}</td><td>{{range .Reasons}}{{.Code}} {{end}}</td></tr>{{end}}
 </table></details>{{end}}
 {{end}}
-<p class="note">Record a review: <code>relay review -cases {{$.CasesDir}} -case {{.In.InstanceID}} -verdict qualified|rejected|inconclusive -note "what you checked"</code>. Reviews are appended with who and when; they never rewrite a qualification or a result.</p>
+<p class="note">Record a review: <code>relay review -cases {{$.CasesDir}} -case {{.In.InstanceID}} -verdict qualified|rejected|inconclusive -confidence high|medium|low -note "what you checked, citing the requirement and the line"</code>. Reviews are appended with who and when; they never rewrite a qualification or a result.</p>
 </section>
 {{end}}
 

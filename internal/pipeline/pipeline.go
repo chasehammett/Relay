@@ -166,6 +166,7 @@ type Pipeline struct {
 	stateMu       sync.Mutex
 	taskState     map[string]string // "round/id" -> state
 	eventMu       sync.Mutex
+	events        []Event
 	board         *team.Board // the run's team channel; nil when the team is off
 	team          teamState
 }
@@ -426,7 +427,7 @@ func (p *Pipeline) verifyRound(ctx context.Context, rep *Report) (bool, []Task, 
 	rep.GatesPassed = ok
 	evidence, missing := p.prove(vctx, rep, round, ok)
 	p.logf("round %d: verifying with %s", round, p.Verifier.Name())
-	cat := newCatalog(p.Repo.IntegDir, rep.ChecksAt, gres, rep.Proof, diff, rep.Outcomes, rep.Goal)
+	cat := newCatalog(p.Repo.IntegDir, rep.ChecksAt, gres, rep.Proof, diff, rep.Outcomes, rep.Goal, p.recordedEvents())
 	verdict, err := p.verify(vctx, round, rep.Goal, rep.Plan, rep.Outcomes, redact.String(gates.Report(gres)), diff, evidence, cat)
 	vspan.SetAttributes(attribute.Bool("relay.verifier.pass", verdict.Pass), telemetry.GatePass.Bool(ok))
 	if err != nil {

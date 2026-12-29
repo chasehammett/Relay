@@ -85,6 +85,11 @@ func Run(ctx context.Context, insts []Instance, solvers []Solver, o Options) (al
 					continue
 				}
 				rec := runOne(ctx, &insts[i], s, seed, o.Timeout)
+				if err := ctx.Err(); err != nil {
+					// Interrupted mid-attempt: the record says nothing about
+					// the solver, and saving it would make a resume skip it.
+					return all, err
+				}
 				o.logRecord(rec)
 				if err := enc.Encode(rec); err != nil {
 					return all, err

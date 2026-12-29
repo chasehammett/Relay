@@ -4,6 +4,10 @@
 package eval
 
 import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -28,5 +32,21 @@ func TestOrchestrationRecordsStrayAndTaskErrors(t *testing.T) {
 	}
 	if strings.Contains(o.TaskErrors[0], "ghp_abcdefghijklmnopqrstuvwxyz0123456789") || len([]rune(o.TaskErrors[0])) > 320 {
 		t.Fatalf("error not redacted or clipped: %q", o.TaskErrors[0])
+	}
+}
+
+// An attempt cut off by Ctrl-C is not recorded, so a resumed sweep runs it
+// again instead of keeping a bogus harness error.
+func TestInterruptedAttemptIsNotRecorded(t *testing.T) {
+	in := clampInstance(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	stop := fnSolver{name: "interrupted", fn: func(*Instance, string) Attempt { cancel(); return Attempt{} }}
+	out := filepath.Join(t.TempDir(), "r.jsonl")
+	recs, err := Run(ctx, []Instance{in}, []Solver{stop}, Options{Out: out})
+	if !errors.Is(err, context.Canceled) || len(recs) != 0 {
+		t.Fatalf("err %v, records %d", err, len(recs))
+	}
+	if b, _ := os.ReadFile(out); len(b) != 0 {
+		t.Fatalf("an interrupted attempt was saved: %s", b)
 	}
 }

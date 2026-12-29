@@ -5,8 +5,8 @@ package pipeline
 
 // Run and task state machines.
 //
-// Every state change goes through transition(), which checks it against the
-// table below and emits an Event. Events are written to events.jsonl, one per
+// Every state change goes through runTo or taskTo, which check it against the
+// table below and emit an Event. Events are written to events.jsonl, one per
 // line, each with the run ID and the trace and span IDs current at the time,
 // so a run can be rebuilt from its events alone and joined to its trace and
 // ledger. An illegal transition is a bug in relay: it is still recorded
@@ -24,6 +24,8 @@ package pipeline
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -65,6 +67,9 @@ var taskTransitions = map[string][]string{
 
 // Event is one recorded state change.
 type Event struct {
+	// ID is a digest of the event's content: a stable name a verdict can
+	// cite (event:<id>) and relay can check against what it recorded.
+	ID      string    `json:"id,omitempty"`
 	Time    time.Time `json:"time"`
 	RunID   string    `json:"run_id"`
 	Kind    string    `json:"kind"` // run or task
@@ -128,11 +133,26 @@ func (p *Pipeline) emit(ctx context.Context, e Event) {
 			p.OnInvalidTransition(e)
 		}
 	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%d\x00%s\x00%s\x00%s", e.Time.Format(time.RFC3339Nano), e.RunID, e.Kind, e.Task, e.Round, e.From, e.To, e.Detail)))
+	e.ID = hex.EncodeToString(sum[:])[:12]
+	p.eventMu.Lock()
+	defer p.eventMu.Unlock()
+	if len(p.events) < maxKeptEvents {
+		p.events = append(p.events, e)
+	}
 	if p.OnEvent != nil {
-		p.eventMu.Lock()
-		defer p.eventMu.Unlock()
 		p.OnEvent(e)
 	}
+}
+
+// maxKeptEvents bounds the events a run keeps in memory for verdicts to cite.
+const maxKeptEvents = 5000
+
+// recordedEvents is a copy of the events this process emitted.
+func (p *Pipeline) recordedEvents() []Event {
+	p.eventMu.Lock()
+	defer p.eventMu.Unlock()
+	return append([]Event(nil), p.events...)
 }
 
 // finish settles the run's final state from how the rounds ended.

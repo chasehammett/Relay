@@ -82,7 +82,9 @@ func cmdReview(args []string) error {
 	id := fs.String("case", "", "instance id to review")
 	reviewer := fs.String("reviewer", "", "who is reviewing (default: your login)")
 	verdict := fs.String("verdict", "", "qualified, rejected or inconclusive; empty agrees with the qualification")
-	note := fs.String("note", "", "what you checked and concluded (required)")
+	note := fs.String("note", "", "justification: what you checked and concluded, citing the requirement and the line of the record (required)")
+	confidence := fs.String("confidence", "", "high, medium or low")
+	link := fs.String("link", "", "URL of a recording or write-up of the review")
 	_ = fs.Parse(args)
 	if *id == "" {
 		return errors.New("-case is required")
@@ -99,7 +101,7 @@ func cmdReview(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.AddReview(*reviewer, *verdict, *note, time.Now()); err != nil {
+	if err := c.AddReviewWith(eval.Review{Reviewer: *reviewer, Verdict: *verdict, Note: *note, Confidence: *confidence, Link: *link, At: time.Now()}); err != nil {
 		return err
 	}
 	if err := eval.SaveCase(*cases, c); err != nil {

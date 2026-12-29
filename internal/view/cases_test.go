@@ -27,7 +27,7 @@ func TestCasesPage(t *testing.T) {
 				{Kind: eval.KindKnownBad, Name: "stale-fallback", Grades: []eval.GradeResult{{Resolved: true, Status: eval.Resolved}}}}},
 		History: []eval.Qualification{{Verdict: eval.Qualified, Digest: "sha256:0000111122223333"}},
 	}
-	c.Reviews = []eval.Review{{At: time.Unix(1_800_000_100, 0), Reviewer: "chase", Verdict: eval.Rejected, Note: "R2 has no real test", Reviewed: c.Qualification.Digest}}
+	c.Reviews = []eval.Review{{At: time.Unix(1_800_000_100, 0), Reviewer: "chase", Verdict: eval.Rejected, Note: "R2 has no real test", Confidence: "high", Link: "https://example.com/rec", Reviewed: c.Qualification.Digest}}
 	recs := []eval.Record{
 		{InstanceID: "cache-ttl", Solver: "relay", Seed: 1, GradeResult: eval.GradeResult{Status: eval.F2PFailed, FailedF2P: []string{r2test}},
 			Orchestration: &eval.Orchestration{SelfPass: true, GatesPass: true, VerdictPass: true, VerifierEvidence: pipeline.VerdictGrounded,

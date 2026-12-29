@@ -1,0 +1,137 @@
+# Using relay
+
+Installing, running, routing and configuring relay. The design behind each piece is in [DESIGN.md](DESIGN.md); the full configuration reference is in [DESIGN.md](DESIGN.md#configuration-reference).
+
+## Install
+
+Download the desktop app or the command-line binary from [Releases](https://github.com/chasehammett/relay/releases): a `.dmg` for macOS, a setup `.exe` for Windows, and a `.tar.gz` for Linux (see [Desktop app](FACTORY.md#desktop-app)). Or build the command:
+
+```sh
+go install github.com/chasehammett/relay/cmd/relay@latest
+relay version
+```
+
+## Run it
+
+In your repository:
+
+```sh
+relay init                                   # writes relay.json (planner Claude Code, worker Ergo on Bedrock)
+relay doctor                                 # checks git, every agent's binary or credentials, gates, budget, sandbox
+relay trust                                  # allow the commands relay.json runs; relay asks again if it changes
+relay agent "add rate limiting to /login"    # one agent in this checkout, through relay's harness
+relay agent -plan "add rate limiting"        # read-only: a plan, no changes
+relay plan "add rate limiting to /login"     # see the plan only
+relay run  "add rate limiting to /login"     # plan, implement, verify (-record calls.jsonl to keep it)
+relay team log -follow                       # with "team" on: watch the agents talk while they work
+relay view <run-id> -open                    # HTML timeline: every call, retry, fallback and gate, with cost
+relay pr   <run-id>                          # push the result and open a GitHub pull request
+```
+
+## What else it does
+
+- **Interrupted, or crashed?** Ctrl-C stops cleanly (agent processes included). A checkpoint is written after every task. `relay resume <run-id>` keeps what landed, checking git itself in case relay was killed between a merge and its checkpoint, and redoes only the rest.
+- **Cost.** Bedrock and OpenAI-compatible agents are metered from token usage and checked against `budget_usd` after every model turn. Claude Code is metered when its agent sets `"output": "claude-json"` (the default from `relay init`); other CLI agents count as $0.
+- **What happened.** `.relay/runs/<id>/` holds `events.jsonl` (every run and task state change), `ledger.jsonl` (every agent call: tokens, cost, duration) and `trace.jsonl` (OpenTelemetry spans), all joined by run, trace and span ids.
+- **Replay.** `relay run -record calls.jsonl` saves every agent call and the change it made. `relay run -replay calls.jsonl` plays the run back offline, with no agents, keys or network, so a real run becomes a regression test.
+- **Faster gates.** A gate with `"scope": "changed"` runs only on what the task touched: `{packages}` becomes the changed Go packages and `{files}` the changed files. The merged result is always checked with the full gate.
+- **Pull requests.** `relay pr` uses `GITHUB_TOKEN`, `GH_TOKEN` or your `gh` login. A run that did not pass verification opens as a draft. [`examples/github-actions/relay-on-label.yml`](../examples/github-actions/relay-on-label.yml) runs relay on any issue labelled `relay` and opens the PR.
+
+## From Claude Code or any MCP client
+
+Experimental, like `relay tune` and `relay spec` below: see [STATUS.md](STATUS.md#experimental). relay serves three tools over stdio: `relay_plan`, `relay_run` (starts a run in the background) and `relay_status`.
+
+```sh
+claude mcp add relay -- relay mcp -C /path/to/repo
+```
+
+## Measure it on your own code
+
+Full method: [EVALUATION.md](EVALUATION.md). Use commits from after your models' training cutoff, because older public commits may have been memorised:
+
+```sh
+relay mine    -repo . -since 2026-06-01 -out tasks.jsonl
+relay qualify -tasks tasks.jsonl -cases ../cases          # can each task's tests tell right from wrong?
+relay eval    -tasks tasks.jsonl -cases ../cases -ablate relay.json -chaos relay.json -out results.jsonl
+relay report  -results results.jsonl -cases ../cases -out report.md
+relay export -results results.jsonl -solver relay      # SWE-bench predictions for independent grading
+```
+
+## Let the results pick the routing
+
+ Give `relay eval` a `solo:` baseline for each agent, then:
+
+```sh
+relay tune -results results.jsonl -c relay.json -o relay.tuned.json
+```
+
+The worker becomes the cheapest agent per resolved task that is not significantly worse than the strongest (exact McNemar test, p < 0.05). The strongest agent becomes the escalation only if it solves tasks the worker misses. Agents that tie form the pool. The evidence table is printed with the advice, and with fewer than 20 paired tasks the advice is marked provisional.
+
+## Describe it to other agent tooling
+
+```sh
+relay spec -c relay.json > relay.agentspec.json        # Oracle Open Agent Specification flow
+```
+
+## Agents and routing
+
+| `type` | runs | key |
+|---|---|---|
+| `cli` | any headless coding agent (`claude -p`, `codex exec --sandbox workspace-write`, `opencode run --auto`, your own script) | the agent's own login |
+| `bedrock` | any Bedrock Converse model (Ergo, Claude, Nova, Kimi, ...) with relay's sandboxed file and shell tools | AWS credential chain |
+| `anthropic` | the Anthropic Messages API (Claude with an API key), or any server that speaks it, with relay's tools | `ANTHROPIC_API_KEY`, or `api_key_env` |
+| `openai` | any Chat Completions server (OpenAI, OpenRouter, Groq, Together, Ollama, vLLM, ...) with the same tools; `"harness": "claude-code"` or `"codex"` drives the same model with that CLI instead; `extra_body` adds server options, such as pinning OpenRouter to one host | read from an environment variable, never from the file |
+
+```jsonc
+"routing": {
+  "pool": ["ergo", "kimi", "codex"],       // spread tasks across these, round robin in plan order
+  "rotate_on_retry": true,                 // a retry goes to the next model in the pool
+  "by_difficulty": { "hard": "claude" }    // the planner tags each task easy, medium or hard
+}
+```
+
+Ready-made setups in [`examples/configs/`](../examples/configs):
+
+| file | what it sets up |
+|---|---|
+| `multi-model.json` | CLI agents and Bedrock models together |
+| `openai-compatible.json` | hosted OpenAI-compatible APIs |
+| `local-only.json` | everything local through Ollama |
+| `mixed-factory.json` | a line mixing a local model, Claude through the Anthropic API, and GPT |
+| `unattended-factory.json` | a line built to run unattended: a split station, schedules, a timed approval and a tool hook (`hooks/guard.sh`) |
+| `cheap-inference.json` | a local model builds, DeepSeek, Groq and OpenRouter take overflow and hard tasks, Claude plans and verifies |
+| `dev-team.json` | a lead, local and Codex builders on a shared channel, Claude Opus as advisor, a proof station and the gardener ([TEAM.md](TEAM.md)) |
+| `openrouter-pinned.json` | open models through OpenRouter, each pinned to one host so repeated runs hit the same deployment |
+
+To compare models head to head on your own tasks, run one config per model:
+
+```sh
+relay eval -tasks tasks.jsonl -solver relay:ergo.json -solver relay:kimi.json -solver relay:gpt.json
+```
+
+When a config has a pool or routes, `-ablate` adds `-single-worker`, `-no-rotation` and `-no-routing` variants. These measure whether pooling and routing pay for themselves, and the report shows which worker landed each task.
+
+## Configuration
+
+```json
+{
+  "agents": {
+    "claude": { "type": "cli", "command": ["claude", "-p", "--permission-mode", "acceptEdits", "--output-format", "json", "{prompt}"],
+                "output": "claude-json" },
+    "ergo":   { "type": "bedrock", "model_id": "global.amazon.ergo-1.0", "region": "us-east-1",
+                "price_in_per_mtok": 1.0, "price_out_per_mtok": 3.0, "timeout_minutes": 30 }
+  },
+  "roles": { "planner": "claude", "worker": "ergo", "escalation": "claude", "verifier": "claude" },
+  "gates": [ { "name": "build", "run": "go build ./..." }, { "name": "test", "run": "go test ./..." } ],
+  "max_attempts": 3, "escalation_attempts": 1, "parallel": 3, "max_rounds": 2, "budget_usd": 10,
+  "resilience": { "call_retries": 2, "backoff_seconds": 2, "breaker_threshold": 3,
+                  "fallbacks": { "ergo": "claude" } }
+}
+```
+
+- `{prompt}` must be its own argument. It is never passed through a shell.
+- Commands starting with `./` resolve against the config file's directory.
+- Bedrock uses the standard AWS credential chain.
+- Bedrock and OpenAI-compatible agents get file tools confined to their checkout (symlinks included). `"allow_shell": true` adds a `run_command` tool. It sees only PATH, HOME, locale, proxy and toolchain variables (plus any listed in `shell_env`), never your API keys. It is still not a sandbox: it runs as you, so use a container for repositories you do not trust.
+- CLI agents run as you, with your environment. Their own permission mode is their safety.
+- Full reference: [DESIGN.md](DESIGN.md#configuration-reference).

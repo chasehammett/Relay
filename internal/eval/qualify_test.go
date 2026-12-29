@@ -262,6 +262,34 @@ func TestQualifyStrongCase(t *testing.T) {
 	if c.Effective() != Qualified {
 		t.Errorf("effective %s", c.Effective())
 	}
+	want := map[string]TestState{
+		cachePkg + "TestReloadErrorIsReturned": {Kind: "FAIL_TO_PASS", Base: "absent", Pre: "fail", Post: "pass"},
+		cachePkg + "TestFreshServedFromCache":  {Kind: "PASS_TO_PASS", Base: "pass", Pre: "pass", Post: "pass"},
+	}
+	for _, st := range q.States {
+		if w, ok := want[st.Test]; ok {
+			w.Test = st.Test
+			if st != w {
+				t.Errorf("state %+v, want %+v", st, w)
+			}
+			delete(want, st.Test)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("no base/pre/post state for %v", want)
+	}
+}
+
+// A FAIL_TO_PASS test that passes without the fix checks nothing about the
+// change: the case is inconclusive until it is fixed.
+func TestQualifyStateDrift(t *testing.T) {
+	trivial := "\nfunc TestConstructs(t *testing.T) {\n\tif New(time.Minute, time.Now, nil) == nil {\n\t\tt.Fatal(\"nil\")\n\t}\n}\n"
+	in, c := ttlCase(t, testExpired, testReloadError, trivial)
+	q := Qualify(context.Background(), in, c, QualifyOptions{Runs: 1, MaxHunks: -1, Timeout: time.Minute})
+	f := find(q.Reasons, CodeStateDrift)
+	if q.Verdict != Inconclusive || f == nil || !strings.Contains(f.Detail, "TestConstructs") {
+		t.Fatalf("verdict %s reasons %+v", q.Verdict, q.Reasons)
+	}
 }
 
 // Weak tests: without the reload-error test, the stale fallback passes.
@@ -415,6 +443,12 @@ func TestCaseRecordProvenance(t *testing.T) {
 	}
 	if c.Qualification.Digest != q1.Digest || c.Qualification.Verdict != Rejected {
 		t.Fatal("a review changed the qualification")
+	}
+	if err := c.AddReviewWith(Review{Reviewer: "x", Note: "n", Confidence: "certain", At: time.Unix(1, 0)}); err == nil {
+		t.Error("a confidence outside high, medium and low was accepted")
+	}
+	if err := c.AddReviewWith(Review{Reviewer: "x", Note: "n", Link: "javascript:alert(1)", At: time.Unix(1, 0)}); err == nil {
+		t.Error("a non-http link was accepted")
 	}
 	if c.Effective() != Inconclusive {
 		t.Errorf("effective %s, want the reviewer's inconclusive", c.Effective())

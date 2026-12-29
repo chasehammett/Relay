@@ -25,7 +25,9 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DOCS = [ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "SECURITY.md", *sorted((ROOT / "docs").rglob("*.md"))]
+CONTEXTS = sorted(p for p in ROOT.rglob("CONTEXT.md") if not {".git", "node_modules", ".relay"} & set(p.parts))
+DOCS = [ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "SECURITY.md", ROOT / "AGENTS.md", ROOT / "CONTRIBUTING.md",
+        *sorted((ROOT / "docs").rglob("*.md")), *[c for c in CONTEXTS if (ROOT / "docs") not in c.parents]]
 
 go_files = [p for p in ROOT.rglob("*.go") if ".git" not in p.parts]
 by_name = {}
@@ -51,7 +53,7 @@ for p in go_files:
 
 PATH_PREFIXES = ("internal/", "cmd/", "examples/", "docs/", "scripts/")
 errors = []
-checked = {"links": 0, "paths": 0, "files": 0, "symbols": 0, "tests": 0, "commands": 0, "flags": 0, "keys": 0}
+checked = {"links": 0, "paths": 0, "files": 0, "symbols": 0, "tests": 0, "commands": 0, "flags": 0, "keys": 0, "contracts": 0}
 
 # Commands and their flags, read from cmd/relay: main.go maps a command to
 # its func, and the file declaring that func defines the command's flags.
@@ -159,6 +161,27 @@ for doc in DOCS:
         checked["tests"] += 1
         if t not in all_tests:
             errors.append(f"{rel}: no test named {t}")
+
+# The repository is an ICM workspace: a small entry file that routes, a
+# pointer for tools that read another name, and a contract in every working
+# folder with the four sections, each routed to from the entry file.
+entry = (ROOT / "AGENTS.md").read_text()
+if entry.count("\n") > 60:
+    errors.append(f"AGENTS.md: {entry.count(chr(10))} lines; the entry file routes and stays under 60")
+if (ROOT / "CLAUDE.md").read_text() != "@AGENTS.md\n":
+    errors.append("CLAUDE.md: should be the one-line pointer @AGENTS.md")
+for c in CONTEXTS:
+    rel = c.relative_to(ROOT).as_posix()
+    text = c.read_text()
+    for head in ("## Inputs", "## Process", "## Outputs", "## Check"):
+        if head not in text:
+            errors.append(f"{rel}: contract lacks {head}")
+    if f"`{rel}`" not in entry:
+        errors.append(f"{rel}: AGENTS.md does not route to it")
+    checked["contracts"] += 1
+for ref in re.findall(r"`([\w./-]+/CONTEXT\.md)`", entry):
+    if not (ROOT / ref).exists():
+        errors.append(f"AGENTS.md: routes to {ref}, which does not exist")
 
 if errors:
     print("\n".join(sorted(set(errors))))

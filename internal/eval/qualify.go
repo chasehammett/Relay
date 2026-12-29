@@ -30,7 +30,7 @@ type QualifyOptions struct {
 // Which findings decide which verdict. Anything else is a warning.
 var (
 	rejectCodes       = []string{CodeGoldFails, CodeEmptyResolves, CodeTestsDeletable, CodeWeakTests, CodeOverfitsGold}
-	inconclusiveCodes = []string{CodeFlaky, CodeInfrastructure, CodeBadProbe, CodeUntested, CodeUnknownTest, CodeStatementLeak}
+	inconclusiveCodes = []string{CodeFlaky, CodeInfrastructure, CodeBadProbe, CodeUntested, CodeUnknownTest, CodeStatementLeak, CodeStateDrift}
 )
 
 // Qualify grades the case's probes against the task's hidden tests and
@@ -65,6 +65,7 @@ func Qualify(ctx context.Context, in *Instance, c *Case, o QualifyOptions) Quali
 	}
 	if qu.gold() && ctx.Err() == nil {
 		qu.baselines()
+		qu.states()
 		qu.knownBad()
 		qu.alternatives()
 		qu.hunks()
@@ -132,6 +133,78 @@ func (qu *qualifier) baselines() {
 		}
 		qu.add(Finding{Code: code, Patch: r.Name, Detail: what})
 	}
+}
+
+// states records each graded test at base, pre and post, and checks it
+// still behaves as mining classified it: a FAIL_TO_PASS test must fail
+// before the fix and pass after, a PASS_TO_PASS test must pass at base (if
+// it ran there) and after.
+func (qu *qualifier) states() {
+	var pre, post *GradeResult
+	for i := range qu.q.Runs {
+		r := &qu.q.Runs[i]
+		switch {
+		case r.Kind == KindEmpty && len(r.Grades) > 0:
+			pre = &r.Grades[0]
+		case r.Kind == KindGold && len(r.Grades) > 0:
+			post = &r.Grades[0]
+		}
+	}
+	if pre == nil || post == nil || pre.Status == HarnessError || pre.Status == TestPatchFailed {
+		return
+	}
+	base, err := qu.baseRun()
+	for _, t := range qu.in.FailToPass {
+		qu.recordState(t, "FAIL_TO_PASS", base, err, pre.FailedF2P, post.FailedF2P)
+	}
+	for _, t := range qu.in.PassToPass {
+		qu.recordState(t, "PASS_TO_PASS", base, err, pre.FailedP2P, post.FailedP2P)
+	}
+	if err != nil {
+		qu.o.logf("%-28s %-16s could not run the base state: %v", qu.in.InstanceID, "base", err)
+	}
+}
+
+// recordState keeps one test's base, pre and post results and reports drift
+// from how mining classified it.
+func (qu *qualifier) recordState(name, kind string, base map[string]Status, baseErr error, failedPre, failedPost []string) {
+	st := TestState{Test: name, Kind: kind, Pre: passOrFail(name, failedPre), Post: passOrFail(name, failedPost), Base: "absent"}
+	if baseErr != nil {
+		st.Base = "unknown"
+	} else if b, ok := base[name]; ok {
+		st.Base = string(b)
+	}
+	qu.q.States = append(qu.q.States, st)
+	switch {
+	case kind == "FAIL_TO_PASS" && st.Pre == "pass":
+		qu.add(Finding{Code: CodeStateDrift, Detail: fmt.Sprintf("FAIL_TO_PASS test %q now passes without the fix: it does not check the change", name)})
+	case kind == "PASS_TO_PASS" && !slices.Contains([]string{"pass", "absent", "unknown"}, st.Base):
+		qu.add(Finding{Code: CodeStateDrift, Detail: fmt.Sprintf("PASS_TO_PASS test %q is %s at the base commit", name, st.Base)})
+	}
+}
+
+// baseRun runs the task's tests at the base commit with only its own tests.
+func (qu *qualifier) baseRun() (map[string]Status, error) {
+	co, err := NewCheckout(qu.ctx, qu.in.Repo, qu.in.BaseCommit)
+	if err != nil {
+		return nil, err
+	}
+	defer co.Close()
+	if err := RunSetup(qu.ctx, co.Dir, qu.in.Repo, qu.in.Setup); err != nil {
+		return nil, err
+	}
+	run, err := RunTests(qu.ctx, co.Dir, qu.in.testCmd(), qu.in.parser(), qu.o.Timeout)
+	if err != nil {
+		return nil, err
+	}
+	return run.Results, nil
+}
+
+func passOrFail(name string, failed []string) string {
+	if slices.Contains(failed, name) {
+		return "fail"
+	}
+	return "pass"
 }
 
 func (qu *qualifier) knownBad() {

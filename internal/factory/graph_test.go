@@ -193,6 +193,26 @@ func TestVaultIsAWalkableWorkspace(t *testing.T) {
 	if !strings.Contains(visit, "Smallest version: a greeting.") || !strings.Contains(visit, "by [[agent-small]]") || !strings.HasPrefix(visit, "---\ntags: [relay/visit, result/pass]") {
 		t.Errorf("visit note:\n%s", visit)
 	}
+	// ICM: a small entry file, pointers instead of copies, a contract on
+	// every station, and a check line on every finished visit.
+	if n := strings.Count(read("AGENTS.md"), "\n"); n > 60 {
+		t.Errorf("AGENTS.md is %d lines; an entry file routes and stays under 60", n)
+	}
+	if read("CLAUDE.md") != "@AGENTS.md\n" || read("GEMINI.md") != "@./AGENTS.md\n" {
+		t.Error("CLAUDE.md and GEMINI.md should be one-line pointers to AGENTS.md")
+	}
+	review := read("line/03-review.md")
+	for _, want := range []string{"## Inputs", "the document the previous station wrote ([[02-build]])", "## Process", "## Outputs", "## Check", "A model: the answer must end `VERDICT: PASS`."} {
+		if !strings.Contains(review, want) {
+			t.Errorf("review contract lacks %q:\n%s", want, review)
+		}
+	}
+	if !strings.Contains(read("items/"+it.ID+"/03-review-1.md"), "check: \"fail: Not yet.\"") {
+		t.Errorf("failed visit has no check line:\n%s", read("items/"+it.ID+"/03-review-1.md"))
+	}
+	if !strings.Contains(visit, "check: \"pass\"") && !strings.Contains(visit, "check: pass") {
+		t.Errorf("passed visit has no check line:\n%s", visit)
+	}
 	if cat := read("items/items.md"); !strings.Contains(cat, "[["+it.ID+"\\|Say hello]]") {
 		t.Errorf("items catalog:\n%s", cat)
 	}
