@@ -205,6 +205,11 @@ func (s *Survey) runChecks(ctx context.Context, root string, checks []config.Gat
 				Where: g.Run, Weight: 5})
 			continue
 		}
+		if cue := envCue.FindString(r.Output + "\n" + c.Failure); !c.Passed && cue != "" {
+			s.add(Finding{Kind: KindEnvironment, Title: fmt.Sprintf("check %q fails for want of a tool or service here (%s); run it where the project's checks normally run", g.Name, cue),
+				Detail: clipText(c.Failure, 800), Where: g.Run, Weight: 8})
+			continue
+		}
 		if !c.Passed {
 			title := fmt.Sprintf("check %q fails", g.Name)
 			if n := len(c.Failing); n > 0 {
@@ -214,6 +219,10 @@ func (s *Survey) runChecks(ctx context.Context, root string, checks []config.Gat
 		}
 	}
 }
+
+// envCue is output that says a check failed for something this machine
+// lacks (a browser, a server, a credential), not for the code.
+var envCue = regexp.MustCompile(`Executable doesn't exist|npx playwright install|command not found|ECONNREFUSED|getaddrinfo ENOTFOUND|Could not find a production build|[Mm]issing (required )?environment variable|DATABASE_URL is not set|cannot connect to the Docker daemon`)
 
 // markerLine is a TODO-style marker: the word, then what follows on the line.
 var markerLine = regexp.MustCompile(`\b(TODO|FIXME|HACK|XXX)\b[:(\s]*(.*)`)

@@ -118,6 +118,11 @@ func TestTimedOutCheck(t *testing.T) {
 	if s.Findings[0].Kind != KindEnvironment || s.Findings[0].Weight >= s.Findings[1].Weight || !strings.Contains(s.Findings[1].Detail, "boom") {
 		t.Errorf("findings: %+v", s.Findings)
 	}
+	env := &Survey{}
+	env.runChecks(context.Background(), dir, []config.Gate{{Name: "smoke", Run: "echo \"browserType.launch: Executable doesn't exist at /root/.cache/ms-playwright\"; exit 1"}}, time.Minute)
+	if len(env.Findings) != 1 || env.Findings[0].Kind != KindEnvironment || !strings.Contains(env.Findings[0].Title, "Executable doesn't exist") {
+		t.Errorf("a missing browser is the environment: %+v", env.Findings)
+	}
 	if md := s.Markdown(0); !strings.Contains(md, "slow: did not finish") {
 		t.Errorf("markdown: %s", md)
 	}
