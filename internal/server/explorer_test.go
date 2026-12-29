@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/chasehammett/relay/internal/factory"
 )
 
 func getJSON(t *testing.T, base, path string, out any) int {
@@ -136,5 +138,45 @@ func TestVaultAndLineGraph(t *testing.T) {
 	}
 	if code := getJSON(t, ts.URL, "/api/graph?kind=code", nil); code != http.StatusBadRequest {
 		t.Errorf("unknown graph kind: %d", code)
+	}
+}
+
+// The explorer's quiet cases: no lessons, an unknown graph
+// or root, a listed file that is gone, and an item whose branch is gone.
+func TestExplorerEmptyAndMissing(t *testing.T) {
+	ts, f, _ := setup(t, "")
+	var lessons []any
+	if code := getJSON(t, ts.URL, "/api/lessons", &lessons); code != 200 || lessons == nil {
+		t.Errorf("no lessons: %d %v", code, lessons)
+	}
+	for _, p := range []string{"/api/graph?kind=what", "/api/graph?kind=notes&root=etc"} {
+		if code := getJSON(t, ts.URL, p, nil); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", p, code)
+		}
+	}
+	var g graphReply
+	if code := getJSON(t, ts.URL, "/api/graph?kind=notes", &g); code != 200 || g.Nodes == nil || g.Edges == nil {
+		t.Errorf("an empty vault graph: %d %+v", code, g)
+	}
+	// Tracked, then deleted from the working tree: listed but not served.
+	os.WriteFile(filepath.Join(f.Repo, "gone.txt"), []byte("x"), 0o644)
+	git(t, f.Repo, "add", "gone.txt")
+	git(t, f.Repo, "commit", "-qm", "gone")
+	os.Remove(filepath.Join(f.Repo, "gone.txt"))
+	if code := getJSON(t, ts.URL, "/api/file?root=repo&path=gone.txt", nil); code != http.StatusNotFound {
+		t.Errorf("a deleted file: %d", code)
+	}
+	it, _ := f.Add("lost branch", "")
+	f.Store.Update(it.ID, func(x *factory.Item) error { x.Branch, x.Base = "relay/never", "HEAD"; return nil })
+	if code := getJSON(t, ts.URL, "/api/graph", &g); code != 200 {
+		t.Errorf("graph with a lost branch: %d", code)
+	}
+	for _, e := range g.Edges {
+		if e.Kind == "changed" {
+			t.Errorf("a lost branch has no changed files: %+v", e)
+		}
+	}
+	if code := getJSON(t, ts.URL, "/api/items/"+it.ID+"/diff", nil); code != http.StatusInternalServerError {
+		t.Errorf("diff of a lost branch: %d", code)
 	}
 }

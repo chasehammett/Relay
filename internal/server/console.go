@@ -205,7 +205,12 @@ func (s *Server) runConsole(ctx context.Context, cancel context.CancelFunc, id s
 		}
 	}
 	if err := workspace.CheckoutNew(ctx, s.F.Repo, dir, sess.Branch, sess.Base); err != nil {
-		finish(func(cs *ConsoleSession) { cs.Status, cs.Error = "failed", err.Error() })
+		finish(func(cs *ConsoleSession) {
+			cs.Status, cs.Error = "failed", err.Error()
+			if errors.Is(ctx.Err(), context.Canceled) { // stopped before it started
+				cs.Status, cs.Error = "stopped", ""
+			}
+		})
 		return
 	}
 	defer workspace.Uncheckout(context.Background(), s.F.Repo, dir)
