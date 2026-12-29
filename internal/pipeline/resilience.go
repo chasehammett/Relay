@@ -166,7 +166,7 @@ func (p *Pipeline) callWith(ctx context.Context, a agent.Agent, base callInfo) (
 				p.resilience.success(ag.Name())
 				return res, nil
 			}
-			if errors.Is(err, ErrBudget) || ctx.Err() != nil {
+			if errors.Is(err, ErrBudget) || errors.Is(err, agent.ErrTurnLimit) || ctx.Err() != nil {
 				return res, err
 			}
 			lastErr = err

@@ -17,6 +17,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -70,6 +71,12 @@ type HarnessStats struct {
 	Retries      int `json:"retries,omitempty"`  // turns retried in place after a transient error
 	Required     int `json:"required,omitempty"` // follow-ups for an answer missing what the caller needs
 	Unparsed     int `json:"unparsed,omitempty"` // replies that tried to call a tool but could not be read
+	// NoEdits counts replies that said the work was done without a single
+	// changed file, on a call that expected edits (see Request.ExpectEdits).
+	NoEdits int `json:"no_edits,omitempty"`
+	// EditFailures counts failed edit_file and write_file calls by reason
+	// (see editFailure). It holds no paths or code, so it is safe to keep.
+	EditFailures map[string]int `json:"edit_failures,omitempty"`
 }
 
 // HarnessEvent is one step of the loop, for live display (relay agent).
@@ -173,7 +180,11 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		}
 		t, err := h.turnRetrying(ctx, m, msgs, tools, st, emit)
 		if err != nil {
-			return finish(fmt.Errorf("agent %s: %w", h.name, err))
+			if !askAgainAfterRejection(err, st, turn+1 < maxTurns, emit) {
+				return finish(fmt.Errorf("agent %s: %w", h.name, err))
+			}
+			msgs = append(msgs, hMsg{Role: "user", Text: unparsedCall})
+			continue
 		}
 		st.Turns++
 		res.add(t)
@@ -184,18 +195,10 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 			}
 		}
 		emit(HarnessEvent{Kind: "turn", Detail: fmt.Sprintf("%d", turn+1)})
-		if len(t.Calls) == 0 {
-			if calls, rest := callsFromText(t.Text, tools); len(calls) > 0 {
-				t.Calls, t.Text = calls, rest
-				st.Repaired += len(calls)
-				emit(HarnessEvent{Kind: "repair", Detail: fmt.Sprintf("%d tool call(s) written as text", len(calls))})
-			} else if st.Unparsed < maxUnparsed && looksLikeCall(t.Text, tools) {
-				// A broken call is not an answer: say so and let it try again.
-				st.Unparsed++
-				emit(HarnessEvent{Kind: "repair", Detail: "a tool call could not be read; asked again", Err: true})
-				msgs = append(msgs, hMsg{Role: "assistant", Text: t.Text}, hMsg{Role: "user", Text: unparsedCall})
-				continue
-			}
+		if len(t.Calls) == 0 && !recoverCalls(&t, tools, st, emit) {
+			// A broken call is not an answer: say so and let it try again.
+			msgs = append(msgs, hMsg{Role: "assistant", Text: t.Text}, hMsg{Role: "user", Text: unparsedCall})
+			continue
 		}
 		msgs = append(msgs, hMsg{Role: "assistant", Text: t.Text, Calls: t.Calls})
 		if len(t.Calls) > 0 {
@@ -209,7 +212,38 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		res.Output = t.Text
 		return finish(nil)
 	}
-	return finish(fmt.Errorf("agent %s: hit max turns (%d)", h.name, maxTurns))
+	return finish(fmt.Errorf("agent %s: %w (%d)", h.name, ErrTurnLimit, maxTurns))
+}
+
+// askAgainAfterRejection decides whether a provider's rejection of a
+// model reply (malformed tool arguments it could not repair) gets one
+// correction inside the turn limit, and counts that turn.
+func askAgainAfterRejection(err error, st *HarnessStats, turnsLeft bool, emit func(HarnessEvent)) bool {
+	if !errors.Is(err, ErrToolArguments) || st.Unparsed != 0 || !turnsLeft {
+		return false
+	}
+	st.Turns++
+	st.Unparsed++
+	emit(HarnessEvent{Kind: "repair", Detail: "provider rejected tool arguments; asked again", Err: true})
+	return true
+}
+
+// recoverCalls looks at a reply with no tool calls. Calls written as text
+// become real calls. It returns false when the reply tried to call a tool
+// but the call could not be read, so the model should be asked again.
+func recoverCalls(t *hTurn, tools []toolSpec, st *HarnessStats, emit func(HarnessEvent)) bool {
+	if calls, rest := callsFromText(t.Text, tools); len(calls) > 0 {
+		t.Calls, t.Text = calls, rest
+		st.Repaired += len(calls)
+		emit(HarnessEvent{Kind: "repair", Detail: fmt.Sprintf("%d tool call(s) written as text", len(calls))})
+		return true
+	}
+	if st.Unparsed < maxUnparsed && looksLikeCall(t.Text, tools) {
+		st.Unparsed++
+		emit(HarnessEvent{Kind: "repair", Detail: "a tool call could not be read; asked again", Err: true})
+		return false
+	}
+	return true
 }
 
 // toolsFor is the tool list and opening prompt for a request: every tool,
@@ -234,9 +268,14 @@ func (h harness) runCalls(ctx context.Context, req Request, t hTurn, tools []too
 		if repaired {
 			st.Repaired++
 		}
-		if isErr {
+		n := canonicalTool(c.Name)
+		switch {
+		case isErr && (n == "write_file" || n == "edit_file"):
 			st.ToolErrors++
-		} else if n := canonicalTool(c.Name); n == "write_file" || n == "edit_file" {
+			st.countEditFailure(editFailure(text))
+		case isErr:
+			st.ToolErrors++
+		case n == "write_file" || n == "edit_file":
 			st.Edits++
 		}
 		emit(HarnessEvent{Kind: "tool", Tool: canonicalTool(c.Name), Detail: argSummary(c.Args), Err: isErr})
@@ -266,6 +305,11 @@ func (h harness) notDone(ctx context.Context, req Request, t hTurn, st *HarnessS
 	if next, again := h.check(ctx, req, st, maxChecks, emit); again {
 		return next, true
 	}
+	if req.ExpectEdits && st.Edits == 0 && st.NoEdits == 0 {
+		st.NoEdits++
+		emit(HarnessEvent{Kind: "require", Detail: "said done without changing a file; asked again", Err: true})
+		return noEdits, true
+	}
 	if req.Require != nil && st.Required < maxRequire {
 		if next := req.Require(t.Text); next != "" {
 			st.Required++
@@ -281,6 +325,8 @@ func (h harness) notDone(ctx context.Context, req Request, t hTurn, st *HarnessS
 const maxUnparsed = 2
 
 const unparsedCall = "Your last reply tried to call a tool, but the call could not be read: the arguments must be valid JSON. Escape every double quote inside a string as \\\" and every line break as \\n, or use your tool-calling format. For a change to part of a file, use edit_file with old text copied exactly from read_file. Send the call again."
+
+const noEdits = "You have not changed any file yet, and this task needs a code change. Find the code with grep or read_file, make the change with edit_file, then reply with a short summary. If you are sure no change is needed, reply again and say why."
 
 // maxRequire is how many times a Require follow-up is sent in one call.
 const maxRequire = 2

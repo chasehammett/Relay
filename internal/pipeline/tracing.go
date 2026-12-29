@@ -7,6 +7,7 @@ package pipeline
 
 import (
 	"context"
+	"errors"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -41,13 +42,49 @@ func startAgentSpan(ctx context.Context, a agent.Agent, c callInfo) (context.Con
 	return ctx, span
 }
 
+// harnessTrace retains tool names and outcomes, never arguments, paths or output.
+func (p *Pipeline) harnessTrace(span trace.Span, c callInfo) func(agent.HarnessEvent) {
+	if !span.IsRecording() && p.OnTrace == nil {
+		return nil
+	}
+	return func(e agent.HarnessEvent) {
+		if p.OnTrace != nil {
+			p.OnTrace(c.role, c.task, e)
+		}
+		if e.Kind == "tool" {
+			span.AddEvent("relay.harness.tool", trace.WithAttributes(
+				attribute.String("relay.tool.name", e.Tool),
+				attribute.Bool("relay.tool.error", e.Err),
+			))
+		}
+	}
+}
+
 func endAgentSpan(span trace.Span, res agent.Result, err error) {
 	if res.InputTokens > 0 || res.OutputTokens > 0 {
 		span.SetAttributes(telemetry.InputTokens.Int64(res.InputTokens), telemetry.OutputTokens.Int64(res.OutputTokens))
 	}
 	span.SetAttributes(telemetry.CostUSD.Float64(res.CostUSD))
+	if h := res.Harness; h != nil {
+		span.SetAttributes(
+			attribute.Int("relay.harness.turns", h.Turns),
+			attribute.Int("relay.harness.tool_calls", h.ToolCalls),
+			attribute.Int("relay.harness.tool_errors", h.ToolErrors),
+			attribute.Int("relay.harness.edits", h.Edits),
+			attribute.Int("relay.harness.repairs_requested", h.Unparsed),
+		)
+	}
 	if err != nil {
-		span.SetAttributes(telemetry.ErrorType.String("agent_error"))
+		kind := "agent_error"
+		switch {
+		case errors.Is(err, agent.ErrTurnLimit):
+			kind = "turn_limit"
+		case errors.Is(err, agent.ErrToolArguments):
+			kind = "tool_arguments"
+		case errors.Is(err, agent.ErrTimeout):
+			kind = "timeout"
+		}
+		span.SetAttributes(telemetry.ErrorType.String(kind))
 		span.SetStatus(codes.Error, redact.String(firstLine(err.Error())))
 	}
 	span.End()

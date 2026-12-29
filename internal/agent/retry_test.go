@@ -163,3 +163,23 @@ func TestRequireAsksAgainInTheSameCall(t *testing.T) {
 		t.Errorf("err %v, output %q after %d requests", err, res.Output, len(srv.sizes))
 	}
 }
+
+func TestMalformedProviderToolArgumentsGetCorrectionNotTransportRetry(t *testing.T) {
+	srv := &scriptedServer{steps: []func(http.ResponseWriter){
+		chat(toolCallMsg("read_file", `{"path":"a.txt"}`)),
+		func(w http.ResponseWriter) {
+			http.Error(w, `{"error":{"message":"invalid arguments in call to tool: repair failed to produce valid JSON arguments"}}`, 500)
+		},
+		chat(map[string]any{"content": "Corrected."}),
+	}}
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+	o := &OpenAI{ID: "m", BaseURL: ts.URL, ModelID: "m", MaxTurns: 3}
+	res, err := o.Run(context.Background(), Request{Prompt: "read a.txt", Dir: t.TempDir()})
+	if err != nil || res.Output != "Corrected." || res.Harness.Unparsed != 1 || res.Harness.Retries != 0 {
+		t.Fatalf("expected one correction within the turn limit: %+v (%v)", res, err)
+	}
+	if len(srv.sizes) != 3 || srv.sizes[2] != srv.sizes[1]+1 {
+		t.Fatalf("expected correction feedback instead of identical retries: %v", srv.sizes)
+	}
+}

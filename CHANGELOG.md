@@ -2,6 +2,24 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.8.0 (December 29, 2026)
+
+What a run on a rented GPU taught: with Qwen3-Coder 30B and Gemma 4 E4B, every attempt, relay or solo, ended without changing code. See [docs/benchmark-results](docs/benchmark-results/README.md).
+
+### Added
+- **A builder that says it is done without changing a file is asked once more** to make the change, or to say why none is needed. Workers, escalations and the eval's solo agent get this; planners, verifiers and advisors do not.
+- **Failed edits are counted by reason** (`edit_failures` in the harness stats: text not found, not unique, empty, no change, missing file, bad arguments, outside the checkout, `.git`, blocked by a hook). No paths or code are kept.
+- **A builder that runs out of turns keeps its patch.** relay saves it as a private, unverified patch in the run directory, outside the integration branch, and does not retry the same call blindly. The run summary and the eval record point to it.
+- **One correction for broken tool arguments** a local model server rejects, inside the same turn limit.
+- **Benchmark records say more:** relay's records carry its builders' harness totals as solo's do, the verifier's summary, held patches, and whether verification was skipped.
+- Traces record each tool's name and outcome, and why a call failed (turn limit, tool arguments, timeout).
+
+### Changed
+- A round where nothing landed on the integration branch skips the verifier instead of asking it to judge an empty diff.
+
+### Fixed
+- The line's daily budget read one clock and stamped visits with another. Visits now use the line's clock, so the budget and the visit history always agree.
+
 ## v0.7.0 (December 28, 2026)
 
 Proof a fix really fixed the bug, a plan you review before anything runs, signed-in CLIs in one click, and a codebase a person can find their way around.

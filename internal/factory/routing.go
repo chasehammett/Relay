@@ -37,7 +37,7 @@ func (f *Foreman) finish(id string, st config.Stage, visit int, o outcome) {
 			return errSkip
 		}
 		f.checkFinishProof(x, bp, st, &o)
-		record(x, st, o, art)
+		record(x, st, o, art, f.now())
 		x.Children = append(x.Children, children...)
 		final = advance(x, bp, st, o.result, o.summary)
 		if (o.result == "fail" || o.result == "rejected") && x.Status == Queued && x.Stage == st.OnFail {
@@ -66,11 +66,11 @@ func (f *Foreman) finish(id string, st config.Stage, visit int, o outcome) {
 
 // record closes the open visit with its outcome and adds its cost, run and
 // branch to the item.
-func record(x *Item, st config.Stage, o outcome, art string) {
+func record(x *Item, st config.Stage, o outcome, art string, now time.Time) {
 	n := len(x.History) - 1
 	if n >= 0 && x.History[n].Stage == st.Name && x.History[n].Ended.IsZero() {
 		h := &x.History[n]
-		h.Ended, h.Result, h.Summary, h.Artifact = time.Now(), o.result, clip.Marked(o.summary, 4000), art
+		h.Ended, h.Result, h.Summary, h.Artifact = now, o.result, clip.Marked(o.summary, 4000), art
 		h.RunID, h.CostUSD, h.Tokens = o.runID, o.cost, o.tokens
 		h.Receipt = o.receipt
 		if o.agent != "" {

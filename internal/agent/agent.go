@@ -50,6 +50,11 @@ type Request struct {
 	// read). Planners, verifiers and relay agent -plan use it, so a call
 	// meant to judge or plan cannot change the code. CLI agents ignore it.
 	ReadOnly bool
+	// ExpectEdits says the task needs a code change. When the model says it
+	// is done without having changed a file, relay's harness tells it so
+	// once, and asks it to make the change or say again that none is
+	// needed. Workers and the eval's solo agent set it. CLI agents ignore it.
+	ExpectEdits bool
 	// Team, if set, seats the agent on the channel it shares with the
 	// other agents working at the same time (see team.go). CLI agents get
 	// its Env, so they can use `relay team` from their shell.

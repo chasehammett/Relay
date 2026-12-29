@@ -216,7 +216,12 @@ func (o *OpenAI) complete(ctx context.Context, body chatRequest) (*chatResponse,
 		return nil, err
 	}
 	if hresp.StatusCode/100 != 2 {
-		return nil, newHTTPError(hresp, url, string(raw))
+		httpErr := newHTTPError(hresp, url, string(raw))
+		if strings.Contains(httpErr.Body, "invalid arguments in call to tool") &&
+			strings.Contains(httpErr.Body, "repair failed to produce valid JSON arguments") {
+			return nil, fmt.Errorf("%w: %w", ErrToolArguments, httpErr)
+		}
+		return nil, httpErr
 	}
 	var out chatResponse
 	if err := json.Unmarshal(raw, &out); err != nil {

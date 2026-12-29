@@ -21,7 +21,7 @@ func (f *Foreman) enterHuman(id string, st config.Stage) {
 		}
 		x.Status = Waiting
 		x.Visits[st.Name]++
-		x.History = append(x.History, Step{Stage: st.Name, Visit: x.Visits[st.Name], Started: time.Now()})
+		x.History = append(x.History, Step{Stage: st.Name, Visit: x.Visits[st.Name], Started: f.now()})
 		return nil
 	})
 	if err == nil {
@@ -57,7 +57,7 @@ func (f *Foreman) Decide(id string, approve bool, note string) (*Item, error) {
 			}
 		}
 		if n := len(x.History) - 1; n >= 0 && x.History[n].Ended.IsZero() {
-			x.History[n].Ended, x.History[n].Result, x.History[n].Summary = time.Now(), result, note
+			x.History[n].Ended, x.History[n].Result, x.History[n].Summary = f.now(), result, note
 		}
 		final = advance(x, bp, st, result, note)
 		if !approve && x.Status == Queued && st.OnFail != "" && x.Stage == st.OnFail {
@@ -84,7 +84,7 @@ func (f *Foreman) Cancel(id string) (*Item, error) {
 		}
 		x.Status, x.Reason = Canceled, "canceled by the operator"
 		if n := len(x.History) - 1; n >= 0 && x.History[n].Ended.IsZero() {
-			x.History[n].Ended, x.History[n].Result = time.Now(), "canceled"
+			x.History[n].Ended, x.History[n].Result = f.now(), "canceled"
 		}
 		return nil
 	})

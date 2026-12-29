@@ -108,6 +108,9 @@ func reportSummary(rep *pipeline.Report) string {
 	}
 	for _, o := range rep.Outcomes {
 		fmt.Fprintf(&b, "- r%d %s %s (%d attempts, %s)\n", o.Round, o.Task.ID, o.Status, o.Attempts, o.Agent)
+		if c := o.Candidate; c != nil {
+			fmt.Fprintf(&b, "  Unverified patch: %s (run directory, base %s, %d files)\n", c.Patch, c.Base, c.Files)
+		}
 	}
 	return b.String()
 }

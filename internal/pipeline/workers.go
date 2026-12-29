@@ -225,6 +225,11 @@ const (
 func (p *Pipeline) attempt(ctx context.Context, o *Outcome, t Task, dir, branch string, a agent.Agent, role, feedback string, n int) (attemptResult, string, *workspace.ConflictError) {
 	o.Attempts++
 	o.Agent = a.Name()
+	base, err := workspace.Head(ctx, dir)
+	if err != nil {
+		o.Error = err.Error()
+		return attemptStop, "", nil
+	}
 	p.logf("  [%s] attempt %d with %s (%s)", t.ID, o.Attempts, a.Name(), role)
 	seat := p.seatAs(t.ID, fmt.Sprintf("builder on %s: %s", t.ID, t.Title), t.ID, dir)
 	c := callInfo{role: role, task: t.ID, attempt: o.Attempts, dir: dir, check: p.gateCheck(dir),
@@ -234,6 +239,9 @@ func (p *Pipeline) attempt(ctx context.Context, o *Outcome, t Task, dir, branch 
 	}
 	res, err := p.callWith(ctx, a, c)
 	if err != nil {
+		if errors.Is(err, agent.ErrTurnLimit) {
+			return p.holdCandidate(ctx, o, dir, base, err)
+		}
 		if errors.Is(err, ErrBudget) {
 			o.Error, o.budgetHit = err.Error(), true
 			return attemptStop, "", nil
@@ -274,6 +282,20 @@ func (p *Pipeline) attempt(ctx context.Context, o *Outcome, t Task, dir, branch 
 		return attemptStop, "", nil
 	}
 	return attemptLanded, "", nil
+}
+
+// holdCandidate keeps an exhausted worker's patch outside the integration branch.
+func (p *Pipeline) holdCandidate(ctx context.Context, o *Outcome, dir, base string, turnErr error) (attemptResult, string, *workspace.ConflictError) {
+	o.Error, o.TurnLimit = turnErr.Error(), true
+	candidate, err := p.Repo.SaveCandidate(ctx, dir, base)
+	if err != nil {
+		o.Error += "; could not preserve the candidate: " + err.Error()
+	}
+	o.Candidate = candidate
+	if candidate != nil {
+		p.logf("  [%s] held unverified patch for review: %s", o.Task.ID, candidate.Patch)
+	}
+	return attemptStop, "", nil
 }
 
 // overwritten finds tasks in a wave whose merged change did not survive the

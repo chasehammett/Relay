@@ -7,6 +7,7 @@ package eval
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/ledger"
 	"github.com/chasehammett/relay/internal/pipeline"
+	"github.com/chasehammett/relay/internal/redact"
 	"github.com/chasehammett/relay/internal/workspace"
 )
 
@@ -38,6 +40,11 @@ type Orchestration struct {
 	VerdictPass bool `json:"verifier_pass"`
 	SelfPass    bool `json:"self_pass"` // relay's own final verdict: gates and verifier both passed
 
+	VerifierSummary  string                `json:"verifier_summary,omitempty"`
+	VerifierSkipped  bool                  `json:"verifier_skipped,omitempty"`
+	HeldCandidates   int                   `json:"held_candidates,omitempty"`
+	CandidatePatches []workspace.Candidate `json:"candidate_patches,omitempty"`
+
 	CallRetries  int `json:"call_retries"`
 	Fallbacks    int `json:"fallbacks"`
 	BreakerTrips int `json:"breaker_trips"`
@@ -50,7 +57,15 @@ func orchestrationFrom(rep *pipeline.Report) *Orchestration {
 	o := &Orchestration{Rounds: rep.Rounds, Planned: len(rep.Plan.Tasks), GatesPass: rep.GatesPassed,
 		VerdictPass: rep.Verdict.Pass, SelfPass: rep.Passed, CallRetries: rep.Resilience.CallRetries,
 		Fallbacks: rep.Resilience.Fallbacks, BreakerTrips: rep.Resilience.BreakerTrips}
+	summary := []rune(strings.TrimSpace(redact.String(rep.Verdict.Summary)))
+	if len(summary) > 600 {
+		summary = append(summary[:600], '…')
+	}
+	o.VerifierSummary, o.VerifierSkipped = string(summary), rep.VerifierSkipped
 	for _, t := range rep.Outcomes {
+		if t.Candidate != nil {
+			o.HeldCandidates++
+		}
 		if t.Round > 1 {
 			o.FixTasks++
 		}
@@ -94,9 +109,10 @@ func ConfigRoles(cfg *config.Config) RolesFactory {
 
 // RelaySolver is relay itself as a solver: planner, workers with gates and retries, verifier.
 type RelaySolver struct {
-	ID    string
-	Cfg   *config.Config
-	Roles RolesFactory
+	ID           string
+	Cfg          *config.Config
+	Roles        RolesFactory
+	candidateDir string
 }
 
 func (s *RelaySolver) Name() string { return s.ID }
@@ -126,9 +142,15 @@ func (s *RelaySolver) Solve(ctx context.Context, in *Instance, dir string, seed 
 		Escalation: roles.Escalation, Verifier: roles.Verifier, Fallbacks: roles.Fallbacks, Advisors: roles.Advisors, Repo: repo, Ledger: led}
 	p.Pool, p.Routes = narrowRouting(roles, s.Cfg)
 	rep, runErr := p.Run(ctx, in.ProblemStatement)
-	a := Attempt{CostUSD: led.Total(), Duration: time.Since(start), Err: runErr}
+	builders := p.BuilderStats()
+	a := Attempt{CostUSD: led.Total(), Duration: time.Since(start), Err: runErr, Harness: &builders}
 	if rep != nil {
 		a.Orch = orchestrationFrom(rep)
+		if s.candidateDir != "" && a.Orch.HeldCandidates > 0 {
+			patches, err := archiveCandidates(s.candidateDir, repo.RunDir(), rep.Outcomes)
+			a.Orch.CandidatePatches = patches
+			a.Err = errors.Join(a.Err, err)
+		}
 	}
 	// Whatever landed on the integration branch is the answer, passed or not:
 	// the hidden tests, not relay's own verdict, decide.

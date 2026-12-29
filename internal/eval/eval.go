@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 	"time"
+
+	"github.com/chasehammett/relay/internal/agent"
 )
 
 // Record is one (instance, solver, seed) result. Results files are JSONL and
@@ -26,7 +28,8 @@ type Record struct {
 	Note       string  `json:"note,omitempty"`
 	ModelPatch string  `json:"model_patch"`
 
-	Orchestration *Orchestration `json:"orchestration,omitempty"`
+	Harness       *agent.HarnessStats `json:"harness,omitempty"`
+	Orchestration *Orchestration      `json:"orchestration,omitempty"`
 }
 
 func (r Record) key() string { return fmt.Sprintf("%s\x00%s\x00%d", r.InstanceID, r.Solver, r.Seed) }
@@ -61,9 +64,19 @@ func Run(ctx context.Context, insts []Instance, solvers []Solver, o Options) (al
 	enc := json.NewEncoder(f)
 	enc.SetEscapeHTML(false)
 
+	// Benchmark checkouts are temporary. Give Relay solvers a sibling
+	// directory for held patches that need to outlive those checkouts.
+	runSolvers := append([]Solver(nil), solvers...)
+	for i, s := range runSolvers {
+		if relay, ok := s.(*RelaySolver); ok {
+			copy := *relay
+			copy.candidateDir = o.Out + ".candidates"
+			runSolvers[i] = &copy
+		}
+	}
 	for seed := 1; seed <= o.Seeds; seed++ {
 		for i := range insts {
-			for _, s := range solvers {
+			for _, s := range runSolvers {
 				if err := ctx.Err(); err != nil {
 					return all, err
 				}
@@ -125,7 +138,7 @@ func runOne(ctx context.Context, in *Instance, s Solver, seed int, timeout time.
 	}
 	co.Close()
 	rec.CostUSD, rec.SolveMS, rec.Note, rec.ModelPatch = a.CostUSD, a.Duration.Milliseconds(), a.Note, patch
-	rec.Orchestration = a.Orch
+	rec.Orchestration, rec.Harness = a.Orch, a.Harness
 	if a.Err != nil {
 		rec.SolveError = a.Err.Error()
 	}

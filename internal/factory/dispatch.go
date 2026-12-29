@@ -98,7 +98,7 @@ func (f *Foreman) start(ctx context.Context, it *Item, st config.Stage) bool {
 		f.fail(it.ID, err.Error())
 		return false
 	}
-	step := Step{Stage: st.Name, Visit: visit, Started: time.Now()}
+	step := Step{Stage: st.Name, Visit: visit, Started: f.now()}
 	who := st.Kind
 	if len(st.Panel) > 0 {
 		step.Agent, who = "panel: "+strings.Join(st.Panel, ", "), "panel"
