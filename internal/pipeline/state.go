@@ -157,6 +157,9 @@ func (p *Pipeline) recordedEvents() []Event {
 
 // finish settles the run's final state from how the rounds ended.
 func (p *Pipeline) finish(ctx context.Context, rep *Report, err error) {
+	if st := p.BuilderStats(); st.Turns > 0 {
+		rep.Builders = &st
+	}
 	switch {
 	case rep.Passed:
 		p.runTo(ctx, rep, RunPassed, "")

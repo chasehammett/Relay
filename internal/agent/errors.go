@@ -58,6 +58,20 @@ func newHTTPError(resp *http.Response, url, body string) *HTTPError {
 // ErrTurnLimit marks an agent invocation that exhausted its model replies.
 var ErrTurnLimit = errors.New("hit max turns")
 
+// stuckError ends a call whose tool calls kept failing. It counts as a
+// turn limit, so callers keep the patch for review and do not retry the
+// identical call: the remaining turns would most likely fail the same way.
+type stuckError struct {
+	agent string
+	n     int
+}
+
+func (e stuckError) Error() string {
+	return fmt.Sprintf("agent %s: stopped early: %d tool calls in a row failed", e.agent, e.n)
+}
+
+func (e stuckError) Is(target error) bool { return target == ErrTurnLimit }
+
 // ErrToolArguments marks a provider rejection of malformed model-generated tool arguments.
 var ErrToolArguments = errors.New("invalid model tool arguments")
 

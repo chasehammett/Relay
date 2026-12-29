@@ -109,6 +109,10 @@ type Report struct {
 	// SoloStopped says why a solo_first run ended after round 1 without
 	// handing the goal to the team.
 	SoloStopped string `json:"solo_stopped,omitempty"`
+	// Builders is what relay's harness did across the run's worker calls
+	// (turns, tool calls and their failures, edits, checks), for finding
+	// out where a run's time and money went.
+	Builders *agent.HarnessStats `json:"builders,omitempty"`
 }
 
 // ErrBudget stops the run once metered spend reaches the configured budget.
@@ -489,6 +493,9 @@ func outcomesInRound(all []Outcome, round int) []Outcome {
 
 // checkpoint hands the report to OnCheckpoint, if set.
 func (p *Pipeline) checkpoint(rep *Report) {
+	if st := p.BuilderStats(); st.Turns > 0 {
+		rep.Builders = &st
+	}
 	if p.OnCheckpoint != nil {
 		p.OnCheckpoint(rep)
 	}

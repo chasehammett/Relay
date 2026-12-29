@@ -16,6 +16,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor r
 - **Relay's records moved out of the working tree, into `.git/relay/`.** Run reports, events and ledgers, the factory line and its vault, and surveys used to live in `.relay/`, where a project's own checks scan: `prettier --check .` failed on relay's JSON on a real app. Worktrees stay in the checkout, under `.relay/wt/`, so Node and TypeScript find `node_modules` and Jest finds tests; TypeScript and Vitest skip the dot-folder. An older checkout's line moves on first open; old runs are still found by `relay view`, `resume`, `pr` and `team`.
 
 ### Fixed
+- **A looping model ran up the bill.** On a real app, one attempt sent two dozen failing writes and read a million input tokens before its turn limit. The harness now tells the model when a tool call was cut off at the output limit, warns after four failures in a row and ends the call after eight, keeping its patch. Failed calls' errors are in the trace, and `report.json` carries the run's harness totals (`builders`).
 - Eight state files were written through a fixed `name.tmp`, so two writers at once could rename each other's temporary file away, and none synced. All file writes now go through `internal/fileio`.
 - The replay recorder read git's standard error into recorded patches, so a warning could corrupt a replay. Every package now runs git through `workspace.Git`, which keeps it out.
 

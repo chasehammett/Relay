@@ -36,7 +36,9 @@ Only calls to real tools count, so ordinary JSON in an answer is left alone. Bro
 
 When repair fails, the model gets the tool's argument names back. Tool and argument names from other harnesses are mapped to relay's: `str_replace`, `bash`, `view`, `file_path`, `old_str`, `cmd`, and more. An unknown tool gets the list of real ones.
 
-**Truncated replies.** A reply cut off by the output limit is not taken as the answer. The model is asked to continue in smaller steps.
+**Truncated replies.** A reply cut off by the output limit is not taken as the answer. The model is asked to continue in smaller steps. When the cut lands inside a tool call, its arguments are incomplete JSON: the error tells the model why and to write a large file in parts (the first part with `write_file`, the rest with `edit_file`) instead of sending it whole again.
+
+**Stuck loops.** Every failed tool call's trace event carries the error, so a trace shows why calls failed. After four failed calls in a row the model is told to stop and read the errors; after eight, with no call working in between, the call ends (`stuck` in the stats). It counts as a turn limit: the patch so far is held for review and the identical call is not retried. Each further turn would re-send the whole conversation for nothing: one benchmark attempt spent most of its $0.17 on two dozen failing writes.
 
 **Context** (`context.go`). The harness tracks how full the window is, starting from the server's own prompt-token count. Near two thirds full it acts in two steps:
 - It replaces old tool output and old file contents in write and edit calls with a short note. The newest four results stay whole, and every call stays paired with its result, so the conversation stays valid for every API.

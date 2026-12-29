@@ -84,6 +84,10 @@ type HarnessStats struct {
 	// (same tool, same arguments) after it had failed. The model is told
 	// that repeating it will not help.
 	Repeats int `json:"repeats,omitempty"`
+	// Stuck counts calls ended early because their tool calls kept failing
+	// (maxFailStreak in a row).
+	Stuck int `json:"stuck,omitempty"`
+	streak int // failed tool calls since the last one that worked
 
 	failed    map[string]int  // failed calls by tool and arguments, this run
 	contracts map[string]bool // CONTEXT.md files already shown this run
@@ -215,6 +219,11 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		msgs = append(msgs, hMsg{Role: "assistant", Text: t.Text, Calls: t.Calls})
 		if len(t.Calls) > 0 {
 			msgs = append(msgs, h.runCalls(ctx, req, t, tools, st, resultCap, emit)...)
+			if st.streak >= maxFailStreak {
+				st.Stuck++
+				emit(HarnessEvent{Kind: "stuck", Detail: fmt.Sprintf("%d tool calls in a row failed", st.streak), Err: true})
+				return finish(stuckError{agent: h.name, n: st.streak})
+			}
 			continue
 		}
 		if next, again := h.notDone(ctx, req, t, st, maxChecks, emit); again {
@@ -277,7 +286,16 @@ func (h harness) runCalls(ctx context.Context, req Request, t hTurn, tools []too
 	for _, c := range t.Calls {
 		text, isErr, repaired := h.call(ctx, req, c, tools)
 		if isErr {
+			if t.Truncated && strings.Contains(text, "not valid JSON") {
+				text += "\n\n" + truncatedCall
+			}
 			text = st.noteRepeat(c, text)
+			st.streak++
+			if st.streak == maxFailStreak/2 {
+				text += "\n\n" + failingStreak
+			}
+		} else {
+			st.streak = 0
 		}
 		st.ToolCalls++
 		if repaired {
@@ -296,7 +314,11 @@ func (h harness) runCalls(ctx context.Context, req Request, t hTurn, tools []too
 		if !isErr {
 			text += st.contractNote(req.Dir, n, c.Args)
 		}
-		emit(HarnessEvent{Kind: "tool", Tool: canonicalTool(c.Name), Detail: argSummary(c.Args), Err: isErr})
+		detail := argSummary(c.Args)
+		if isErr {
+			detail += ": " + clip.Line(strings.TrimPrefix(text, "error: "), 200)
+		}
+		emit(HarnessEvent{Kind: "tool", Tool: canonicalTool(c.Name), Detail: detail, Err: isErr})
 		out = append(out, hMsg{Role: "tool", CallID: c.ID, Name: c.Name, Text: capResult(text, resultCap), IsErr: isErr})
 	}
 	if t.Truncated {
@@ -337,6 +359,16 @@ func (h harness) notDone(ctx context.Context, req Request, t hTurn, st *HarnessS
 	}
 	return "", false
 }
+
+// maxFailStreak is how many tool calls in a row may fail before the call
+// is ended: past it, a model is looping, and every further turn re-sends
+// the whole conversation for nothing (one benchmark attempt spent most of
+// its $0.17 on two dozen failing writes).
+const maxFailStreak = 8
+
+const truncatedCall = "Your reply was cut off at the output token limit, so this call's arguments were incomplete. Do not send the whole file again: write it in parts (create it with the first part, then add the rest with edit_file), or split it into smaller files."
+
+const failingStreak = "Your last several tool calls all failed. Stop and read the errors above: read the file as it is now, or take a different approach. If they keep failing, this call will be ended."
 
 // maxUnparsed is how many unreadable tool calls a call answers with a
 // correction before the reply is taken as it is.
