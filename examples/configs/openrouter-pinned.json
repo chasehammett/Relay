@@ -1,0 +1,31 @@
+{
+  "_comment": "Open models through OpenRouter, each pinned to one host with extra_body so every call, in every run and benchmark arm, hits the same deployment. Pick the host from the model's Providers tab on openrouter.ai. The key comes from OPENROUTER_API_KEY, never this file.",
+  "agents": {
+    "gemma": {
+      "type": "openai",
+      "base_url": "https://openrouter.ai/api/v1",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "provider": "openrouter",
+      "model_id": "google/gemma-4-31b-it",
+      "extra_body": {"provider": {"only": ["google-vertex"], "allow_fallbacks": false}},
+      "context_tokens": 32768,
+      "max_tokens": 2048,
+      "max_turns": 30
+    },
+    "gpt-oss": {
+      "type": "openai",
+      "base_url": "https://openrouter.ai/api/v1",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "provider": "openrouter",
+      "model_id": "openai/gpt-oss-20b",
+      "extra_body": {"provider": {"only": ["amazon-bedrock"], "allow_fallbacks": false}},
+      "context_tokens": 32768,
+      "max_tokens": 2048,
+      "max_turns": 30
+    }
+  },
+  "roles": {"planner": "gpt-oss", "worker": "gemma", "verifier": "gpt-oss"},
+  "gates": [{"name": "tests", "run": "go test ./...", "timeout_minutes": 10}],
+  "max_attempts": 2,
+  "max_rounds": 2
+}

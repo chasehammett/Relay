@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.9.1 (December 29, 2026)
+
+### Added
+- **`extra_body` for openai agents** adds fields to every request body, for server options the Chat Completions API does not define. With OpenRouter, `{"provider": {"only": [...], "allow_fallbacks": false}}` pins one host, because OpenRouter runs no models itself and otherwise picks among several hosts whose quantization and limits differ. Relay's own fields (`model`, `messages`, `tools`, `max_tokens`) cannot be overridden, and validation rejects trying. Example: `examples/configs/openrouter-pinned.json`.
+
 ## v0.9.0 (December 29, 2026)
 
 Every run now says where it stands and what it established, in two files in its run directory.

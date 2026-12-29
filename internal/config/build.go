@@ -97,7 +97,7 @@ func buildOpenAI(name string, s AgentSpec) (agent.Agent, error) {
 		return nil, err
 	}
 	return &agent.OpenAI{ID: name, BaseURL: base, ModelID: s.ModelID, APIKey: key, ProviderID: s.Provider,
-		Headers: s.Headers, MaxTurns: s.MaxTurns, MaxTokens: int(s.MaxTokens),
+		Headers: s.Headers, ExtraBody: s.ExtraBody, MaxTurns: s.MaxTurns, MaxTokens: int(s.MaxTokens),
 		PriceInMTok: s.PriceInPerMTok, PriceOutMTok: s.PriceOutPerMTok, PriceCachedInMTok: s.PriceCachedInPerMTok, AllowShell: s.AllowShell, ShellEnv: s.ShellEnv, PreToolHook: s.PreToolHook,
 		ContextTokens: s.ContextTokens, MaxChecks: s.MaxChecks}, nil
 }

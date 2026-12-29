@@ -46,11 +46,31 @@ func (c *Config) validateAgents() error {
 			if err := validHarness(name, a); err != nil {
 				return err
 			}
+			if err := validExtraBody(name, a); err != nil {
+				return err
+			}
 			if len(a.PreToolHook) > 0 && a.Harness != "" && a.Harness != HarnessRelay {
 				return fmt.Errorf("agent %s: pre_tool_hook works with relay's harness, not %s", name, a.Harness)
 			}
 		default:
 			return fmt.Errorf("agent %s: unknown type %q (want cli, bedrock, openai or anthropic)", name, a.Type)
+		}
+	}
+	return nil
+}
+
+// validExtraBody allows extra_body only on relay-harness openai agents, and
+// never for the fields relay sets itself.
+func validExtraBody(name string, a AgentSpec) error {
+	if len(a.ExtraBody) == 0 {
+		return nil
+	}
+	if a.Type != "openai" || (a.Harness != "" && a.Harness != HarnessRelay) {
+		return fmt.Errorf("agent %s: extra_body works with openai agents on relay's harness", name)
+	}
+	for _, k := range agent.ReservedBodyFields {
+		if _, ok := a.ExtraBody[k]; ok {
+			return fmt.Errorf("agent %s: extra_body cannot set %q; relay sets it", name, k)
 		}
 	}
 	return nil

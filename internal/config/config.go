@@ -67,6 +67,12 @@ type AgentSpec struct {
 	APIKeyEnv string            `json:"api_key_env,omitempty"` // default OPENAI_API_KEY for api.openai.com
 	Provider  string            `json:"provider,omitempty"`    // for traces: openai, ollama, groq, ...
 	Headers   map[string]string `json:"headers,omitempty"`
+	// ExtraBody is added to every request body, for server options the
+	// Chat Completions API does not define. With OpenRouter,
+	// {"provider": {"only": ["google-vertex"], "allow_fallbacks": false}}
+	// pins one host, so every call (and every benchmark arm) hits the same
+	// deployment. It may not set model, messages, tools or max_tokens.
+	ExtraBody map[string]any `json:"extra_body,omitempty"`
 
 	// MaxConcurrency caps calls to this agent in flight at once, across every
 	// role and factory stage that uses it. Set it to the server's slot count

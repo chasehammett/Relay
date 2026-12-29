@@ -207,7 +207,7 @@ relay spec -c relay.json > relay.agentspec.json        # Oracle Open Agent Speci
 | `cli` | any headless coding agent (`claude -p`, `codex exec --sandbox workspace-write`, `opencode run --auto`, your own script) | the agent's own login |
 | `bedrock` | any Bedrock Converse model (Ergo, Claude, Nova, Kimi, ...) with relay's sandboxed file and shell tools | AWS credential chain |
 | `anthropic` | the Anthropic Messages API (Claude with an API key), or any server that speaks it, with relay's tools | `ANTHROPIC_API_KEY`, or `api_key_env` |
-| `openai` | any Chat Completions server (OpenAI, OpenRouter, Groq, Together, Ollama, vLLM, ...) with the same tools; `"harness": "claude-code"` or `"codex"` drives the same model with that CLI instead | read from an environment variable, never from the file |
+| `openai` | any Chat Completions server (OpenAI, OpenRouter, Groq, Together, Ollama, vLLM, ...) with the same tools; `"harness": "claude-code"` or `"codex"` drives the same model with that CLI instead; `extra_body` adds server options, such as pinning OpenRouter to one host | read from an environment variable, never from the file |
 
 ```jsonc
 "routing": {
@@ -217,7 +217,7 @@ relay spec -c relay.json > relay.agentspec.json        # Oracle Open Agent Speci
 }
 ```
 
-Ready-made setups are in [`examples/configs/`](examples/configs): mixed CLI and Bedrock (`multi-model.json`), hosted OpenAI-compatible APIs (`openai-compatible.json`), fully local through Ollama (`local-only.json`), a factory that mixes a local model, Claude through the Anthropic API and GPT in one line (`mixed-factory.json`), and a line built to run unattended, with a split station, schedules, a timed approval and a tool hook (`unattended-factory.json`, with its hook in `hooks/guard.sh`), and a cheap line: a local model builds, DeepSeek, Groq and OpenRouter take overflow and hard tasks, and Claude plans and verifies (`cheap-inference.json`), and a dev team: a lead that splits the work, local and Codex builders on a shared channel, Claude Opus as the advisor, a proof station that keeps the test report, and the gardener (`dev-team.json`, see [docs/TEAM.md](docs/TEAM.md)). To compare models head to head on your own tasks, run one config per model:
+Ready-made setups are in [`examples/configs/`](examples/configs): mixed CLI and Bedrock (`multi-model.json`), hosted OpenAI-compatible APIs (`openai-compatible.json`), fully local through Ollama (`local-only.json`), a factory that mixes a local model, Claude through the Anthropic API and GPT in one line (`mixed-factory.json`), and a line built to run unattended, with a split station, schedules, a timed approval and a tool hook (`unattended-factory.json`, with its hook in `hooks/guard.sh`), and a cheap line: a local model builds, DeepSeek, Groq and OpenRouter take overflow and hard tasks, and Claude plans and verifies (`cheap-inference.json`), and a dev team: a lead that splits the work, local and Codex builders on a shared channel, Claude Opus as the advisor, a proof station that keeps the test report, and the gardener (`dev-team.json`, see [docs/TEAM.md](docs/TEAM.md)), and open models through OpenRouter, each pinned to one host so repeated runs and benchmark arms hit the same deployment (`openrouter-pinned.json`). To compare models head to head on your own tasks, run one config per model:
 
 ```sh
 relay eval -tasks tasks.jsonl -solver relay:ergo.json -solver relay:kimi.json -solver relay:gpt.json

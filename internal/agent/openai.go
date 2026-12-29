@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -30,7 +31,12 @@ type OpenAI struct {
 	APIKey     string // empty for local servers that need none
 	ProviderID string // gen_ai.provider.name for traces, e.g. "openai", "ollama", "groq"
 	Headers    map[string]string
-	HTTP       *http.Client
+	// ExtraBody adds fields to every request body, for server options the
+	// Chat Completions API does not define, such as OpenRouter's provider
+	// routing. It cannot replace relay's own fields (model, messages, tools,
+	// max_tokens).
+	ExtraBody map[string]any
+	HTTP      *http.Client
 
 	MaxTurns     int
 	MaxTokens    int // sent only when set; servers disagree on the default field
@@ -88,6 +94,29 @@ type chatRequest struct {
 	Messages  []chatMessage `json:"messages"`
 	Tools     []chatTool    `json:"tools,omitempty"`
 	MaxTokens int           `json:"max_tokens,omitempty"`
+}
+
+// ReservedBodyFields are the request fields relay sets itself; extra_body
+// may not name them.
+var ReservedBodyFields = []string{"model", "messages", "tools", "max_tokens"}
+
+// withExtraBody encodes the request with extra's fields added. Relay's own
+// fields win if extra names one (config validation rejects that anyway).
+func withExtraBody(body chatRequest, extra map[string]any) ([]byte, error) {
+	b, err := json.Marshal(body)
+	if err != nil || len(extra) == 0 {
+		return b, err
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range extra {
+		if _, set := m[k]; !set && !slices.Contains(ReservedBodyFields, k) {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
 }
 
 type chatTool struct {
@@ -186,7 +215,7 @@ func (o *OpenAI) turn(ctx context.Context, system string, msgs []hMsg, tools []t
 }
 
 func (o *OpenAI) complete(ctx context.Context, body chatRequest) (*chatResponse, error) {
-	payload, err := json.Marshal(body)
+	payload, err := withExtraBody(body, o.ExtraBody)
 	if err != nil {
 		return nil, err
 	}
