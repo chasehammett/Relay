@@ -86,7 +86,7 @@ type HarnessStats struct {
 	Repeats int `json:"repeats,omitempty"`
 	// Stuck counts calls ended early because their tool calls kept failing
 	// (maxFailStreak in a row).
-	Stuck int `json:"stuck,omitempty"`
+	Stuck  int `json:"stuck,omitempty"`
 	streak int // failed tool calls since the last one that worked
 
 	failed    map[string]int  // failed calls by tool and arguments, this run
