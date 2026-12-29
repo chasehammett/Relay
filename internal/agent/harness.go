@@ -288,44 +288,22 @@ func (h harness) runCalls(ctx context.Context, req Request, t hTurn, tools []too
 	var out []hMsg
 	for _, c := range t.Calls {
 		text, isErr, repaired := h.call(ctx, req, c, tools)
+		n := canonicalTool(c.Name)
 		if isErr {
-			if t.Truncated && strings.Contains(text, "not valid JSON") {
-				text += "\n\n" + truncatedCall
-			}
-			text = st.noteRepeat(c, text)
-			st.streak++
-			if st.streak == maxFailStreak/2 {
-				text += "\n\n" + failingStreak
-			}
+			text = st.callFailed(c, n, text, t.Truncated)
 		} else {
-			st.streak = 0
+			st.callWorked(n)
+			text += st.contractNote(req.Dir, n, c.Args)
 		}
 		st.ToolCalls++
 		if repaired {
 			st.Repaired++
 		}
-		n := canonicalTool(c.Name)
-		switch {
-		case isErr && (n == "write_file" || n == "edit_file"):
-			st.ToolErrors++
-			reason := editFailure(text)
-			st.countEditFailure(reason)
-			if reason == "other" && st.OtherFailure == "" {
-				st.OtherFailure = clip.Line(n+" "+argSummary(c.Args)+": "+text, 300)
-			}
-		case isErr:
-			st.ToolErrors++
-		case n == "write_file" || n == "edit_file":
-			st.Edits++
-		}
-		if !isErr {
-			text += st.contractNote(req.Dir, n, c.Args)
-		}
 		detail := argSummary(c.Args)
 		if isErr {
 			detail += ": " + clip.Line(strings.TrimPrefix(text, "error: "), 200)
 		}
-		emit(HarnessEvent{Kind: "tool", Tool: canonicalTool(c.Name), Detail: detail, Err: isErr})
+		emit(HarnessEvent{Kind: "tool", Tool: n, Detail: detail, Err: isErr})
 		out = append(out, hMsg{Role: "tool", CallID: c.ID, Name: c.Name, Text: capResult(text, resultCap), IsErr: isErr})
 	}
 	if t.Truncated {
@@ -365,6 +343,36 @@ func (h harness) notDone(ctx context.Context, req Request, t hTurn, st *HarnessS
 		}
 	}
 	return "", false
+}
+
+// callFailed counts a failed tool call and returns its result text with what
+// the model should know: that the call was cut off at the output limit,
+// that it repeats an earlier failure, or that its calls keep failing.
+func (st *HarnessStats) callFailed(c hCall, tool, text string, truncated bool) string {
+	if truncated && strings.Contains(text, "not valid JSON") {
+		text += "\n\n" + truncatedCall
+	}
+	text = st.noteRepeat(c, text)
+	if st.streak++; st.streak == maxFailStreak/2 {
+		text += "\n\n" + failingStreak
+	}
+	st.ToolErrors++
+	if tool == "write_file" || tool == "edit_file" {
+		reason := editFailure(text)
+		st.countEditFailure(reason)
+		if reason == "other" && st.OtherFailure == "" {
+			st.OtherFailure = clip.Line(tool+" "+argSummary(c.Args)+": "+text, 300)
+		}
+	}
+	return text
+}
+
+// callWorked counts a tool call that worked, which ends a failure streak.
+func (st *HarnessStats) callWorked(tool string) {
+	st.streak = 0
+	if tool == "write_file" || tool == "edit_file" {
+		st.Edits++
+	}
 }
 
 // maxFailStreak is how many tool calls in a row may fail before the call
