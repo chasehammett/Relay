@@ -58,6 +58,9 @@ func (st *HarnessStats) Add(o *HarnessStats) {
 	st.NoEdits += o.NoEdits
 	st.Repeats += o.Repeats
 	st.Stuck += o.Stuck
+	if st.OtherFailure == "" {
+		st.OtherFailure = o.OtherFailure
+	}
 	for k, n := range o.EditFailures {
 		if st.EditFailures == nil {
 			st.EditFailures = map[string]int{}

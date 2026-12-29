@@ -52,10 +52,11 @@ func (p *Pipeline) harnessTrace(span trace.Span, c callInfo) func(agent.HarnessE
 			p.OnTrace(c.role, c.task, e)
 		}
 		if e.Kind == "tool" {
-			span.AddEvent("relay.harness.tool", trace.WithAttributes(
-				attribute.String("relay.tool.name", e.Tool),
-				attribute.Bool("relay.tool.error", e.Err),
-			))
+			attrs := []attribute.KeyValue{attribute.String("relay.tool.name", e.Tool), attribute.Bool("relay.tool.error", e.Err)}
+			if e.Err {
+				attrs = append(attrs, attribute.String("relay.tool.detail", redact.String(e.Detail)))
+			}
+			span.AddEvent("relay.harness.tool", trace.WithAttributes(attrs...))
 		}
 	}
 }

@@ -86,8 +86,11 @@ type HarnessStats struct {
 	Repeats int `json:"repeats,omitempty"`
 	// Stuck counts calls ended early because their tool calls kept failing
 	// (maxFailStreak in a row).
-	Stuck  int `json:"stuck,omitempty"`
-	streak int // failed tool calls since the last one that worked
+	Stuck int `json:"stuck,omitempty"`
+	// OtherFailure is the first failed write or edit whose reason has no
+	// name in EditFailures, so a new kind of failure can be read, not guessed.
+	OtherFailure string `json:"other_failure,omitempty"`
+	streak       int    // failed tool calls since the last one that worked
 
 	failed    map[string]int  // failed calls by tool and arguments, this run
 	contracts map[string]bool // CONTEXT.md files already shown this run
@@ -305,7 +308,11 @@ func (h harness) runCalls(ctx context.Context, req Request, t hTurn, tools []too
 		switch {
 		case isErr && (n == "write_file" || n == "edit_file"):
 			st.ToolErrors++
-			st.countEditFailure(editFailure(text))
+			reason := editFailure(text)
+			st.countEditFailure(reason)
+			if reason == "other" && st.OtherFailure == "" {
+				st.OtherFailure = clip.Line(n+" "+argSummary(c.Args)+": "+text, 300)
+			}
 		case isErr:
 			st.ToolErrors++
 		case n == "write_file" || n == "edit_file":

@@ -6,6 +6,8 @@ package agent
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -66,5 +68,26 @@ func TestFailStreakResets(t *testing.T) {
 	h.maxTurns = 40
 	if _, err := h.run(context.Background(), s, Request{Dir: dir, Prompt: "p"}); err != nil {
 		t.Fatalf("a call that keeps recovering was stopped: %v", err)
+	}
+}
+
+// A write or edit that fails for an unnamed reason is kept in the stats.
+func TestOtherFailureIsKept(t *testing.T) {
+	dir := writeTree(t, map[string]string{"a.txt": "x\n"})
+	os.MkdirAll(filepath.Join(dir, "adir"), 0o755)
+	s := &script{next: func(n int, _ []hMsg) hTurn {
+		if n == 1 {
+			return hTurn{Calls: []hCall{call("write_file", map[string]any{"path": "adir", "content": "x"})}}
+		}
+		return hTurn{Text: "done"}
+	}}
+	res, _ := testHarness().run(context.Background(), s, Request{Dir: dir, Prompt: "p"})
+	if res.Harness.EditFailures["other"] != 1 || !strings.Contains(res.Harness.OtherFailure, "write_file") || !strings.Contains(res.Harness.OtherFailure, "adir") {
+		t.Errorf("stats: %+v", res.Harness)
+	}
+	var total HarnessStats
+	total.Add(res.Harness)
+	if total.OtherFailure == "" {
+		t.Error("Add keeps it")
 	}
 }
