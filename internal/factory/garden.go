@@ -12,6 +12,7 @@ package factory
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/chasehammett/relay/internal/fileio"
 	"os"
 	"path/filepath"
 	"slices"
@@ -165,16 +166,7 @@ func (f *Foreman) gardened() map[string]string {
 func (f *Foreman) markGardened(key, item string) error {
 	all := f.gardened()
 	all[key] = item
-	data, err := json.MarshalIndent(all, "", "  ")
-	if err != nil {
-		return err
-	}
-	path := filepath.Join(f.Store.Dir, "garden.json")
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return fileio.WriteJSON(filepath.Join(f.Store.Dir, "garden.json"), all, 0o600)
 }
 
 var stopwords = map[string]bool{"the": true, "and": true, "for": true, "that": true, "this": true, "with": true, "not": true,

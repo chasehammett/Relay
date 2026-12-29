@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/chasehammett/relay/internal/fileio"
 	"io"
 	"net"
 	"net/http"
@@ -136,7 +137,7 @@ func InitFactory(path string) error {
 	if _, err := config.Parse(out, filepath.Dir(path)); err != nil {
 		return err
 	}
-	if err := models.WriteFileAtomic(path, out); err != nil {
+	if err := fileio.WriteAtomic(path, out, 0o644); err != nil {
 		return err
 	}
 	return trust.Record(path) // relay's own starter line

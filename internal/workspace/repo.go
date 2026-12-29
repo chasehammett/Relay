@@ -52,14 +52,36 @@ func rootLock(root string) *sync.Mutex {
 }
 
 func git(ctx context.Context, dir string, args ...string) (string, error) {
+	out, err := Git(ctx, GitCmd{Dir: dir}, args...)
+	return strings.TrimSpace(out), err
+}
+
+// GitCmd is where and how Git runs: the folder, standard input and extra
+// environment.
+type GitCmd struct {
+	Dir   string
+	Stdin string
+	Env   []string
+}
+
+// Git runs git and returns its standard output as it is (a patch keeps its
+// final newline). Standard error never mixes into the output; on failure it
+// is in the error with the command.
+func Git(ctx context.Context, c GitCmd, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
+	cmd.Dir = c.Dir
+	if c.Stdin != "" {
+		cmd.Stdin = strings.NewReader(c.Stdin)
+	}
+	if len(c.Env) > 0 {
+		cmd.Env = append(os.Environ(), c.Env...)
+	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
 		return out.String(), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(errb.String()))
 	}
-	return strings.TrimSpace(out.String()), nil
+	return out.String(), nil
 }
 
 // Open prepares a run: records the base commit, creates the integration

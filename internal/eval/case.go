@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/chasehammett/relay/internal/fileio"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -288,19 +289,7 @@ func LoadCase(dir, instanceID string) (*Case, error) {
 
 // SaveCase writes a case file atomically.
 func SaveCase(dir string, c *Case) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return err
-	}
-	p := CasePath(dir, c.InstanceID)
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p)
+	return fileio.WriteJSON(CasePath(dir, c.InstanceID), c, 0o644)
 }
 
 // LoadCases reads every case for insts that has a file in dir.

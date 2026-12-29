@@ -14,9 +14,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 
 	"github.com/chasehammett/relay/internal/view"
+	"github.com/chasehammett/relay/internal/workspace"
 )
 
 func cmdView(ctx context.Context, args []string) error {
@@ -30,11 +30,11 @@ func cmdView(ctx context.Context, args []string) error {
 	}
 	runDir := fs.Arg(0)
 	if _, err := os.Stat(filepath.Join(runDir, "report.json")); err != nil {
-		root, gerr := exec.CommandContext(ctx, "git", "-C", *dir, "rev-parse", "--show-toplevel").Output()
+		root, gerr := workspace.Root(ctx, *dir)
 		if gerr != nil {
 			return fmt.Errorf("%s is not a run directory and %s is not a git repository", runDir, *dir)
 		}
-		runDir = filepath.Join(strings.TrimSpace(string(root)), ".relay", "runs", fs.Arg(0))
+		runDir = filepath.Join(root, ".relay", "runs", fs.Arg(0))
 	}
 	p, err := view.Load(runDir)
 	if err != nil {

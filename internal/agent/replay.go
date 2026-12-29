@@ -23,11 +23,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/chasehammett/relay/internal/workspace"
 )
 
 // Recording is one recorded call.
@@ -119,7 +120,7 @@ func (r Recorder) Run(ctx context.Context, req Request) (Result, error) {
 	}
 	if before != "" {
 		if after := treeOf(ctx, req.Dir); after != "" && after != before {
-			rec.Patch, _ = gitOut(ctx, req.Dir, nil, "diff", "--binary", before, after)
+			rec.Patch, _ = workspace.Git(ctx, workspace.GitCmd{Dir: req.Dir}, "diff", "--binary", before, after)
 		}
 	}
 	r.Fixture.mu.Lock()
@@ -177,7 +178,7 @@ func (r Replay) Run(ctx context.Context, req Request) (Result, error) {
 	r.Fixture.mu.Unlock()
 
 	if rec.Patch != "" {
-		if _, err := gitOut(ctx, req.Dir, strings.NewReader(rec.Patch), "apply", "--binary", "--whitespace=nowarn", "-"); err != nil {
+		if _, err := workspace.Git(ctx, workspace.GitCmd{Dir: req.Dir, Stdin: rec.Patch}, "apply", "--binary", "--whitespace=nowarn", "-"); err != nil {
 			return Result{}, fmt.Errorf("agent %s: replaying recorded change: %w", r.ID, err)
 		}
 	}
@@ -226,34 +227,13 @@ func treeOf(ctx context.Context, dir string) string {
 	_ = idx.Close()
 	defer func() { _ = os.Remove(idx.Name()) }()
 	env := []string{"GIT_INDEX_FILE=" + idx.Name()}
-	_, _ = gitEnv(ctx, dir, env, "read-tree", "HEAD") // no HEAD yet: start empty
-	if _, err := gitEnv(ctx, dir, env, "add", "-A", "."); err != nil {
+	_, _ = workspace.Git(ctx, workspace.GitCmd{Dir: dir, Env: env}, "read-tree", "HEAD") // no HEAD yet: start empty
+	if _, err := workspace.Git(ctx, workspace.GitCmd{Dir: dir, Env: env}, "add", "-A", "."); err != nil {
 		return ""
 	}
-	tree, err := gitEnv(ctx, dir, env, "write-tree")
+	tree, err := workspace.Git(ctx, workspace.GitCmd{Dir: dir, Env: env}, "write-tree")
 	if err != nil {
 		return ""
 	}
 	return strings.TrimSpace(tree)
-}
-
-func gitOut(ctx context.Context, dir string, stdin *strings.Reader, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
-	if stdin != nil {
-		cmd.Stdin = stdin
-	}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return string(out), fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(string(out)))
-	}
-	return string(out), nil
-}
-
-func gitEnv(ctx context.Context, dir string, env []string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
-	out, err := cmd.Output()
-	return string(out), err
 }

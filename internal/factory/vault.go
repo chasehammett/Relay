@@ -16,7 +16,7 @@ package factory
 
 import (
 	"fmt"
-	"os"
+	"github.com/chasehammett/relay/internal/fileio"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -57,17 +57,7 @@ func visitNote(i int, s Step) string {
 }
 
 func writeNote(path, body string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	if old, err := os.ReadFile(path); err == nil && string(old) == body {
-		return nil
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(body), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return fileio.WriteIfChanged(path, []byte(body), 0o644)
 }
 
 // yamlStr quotes a value for frontmatter.

@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/chasehammett/relay/internal/fileio"
 	"maps"
 	"os"
 	"path/filepath"
@@ -167,15 +168,7 @@ func save(p string, all map[string]string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(all, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p)
+	return fileio.WriteJSON(p, all, 0o600)
 }
 
 // Explain is what to show before asking: the commands, one per line.

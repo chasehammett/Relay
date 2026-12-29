@@ -10,7 +10,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os/exec"
 	"runtime"
 	"strings"
 	"time"
@@ -18,6 +17,7 @@ import (
 	offline "github.com/chasehammett/relay/examples/offline-verification"
 	"github.com/chasehammett/relay/internal/factory"
 	"github.com/chasehammett/relay/internal/redact"
+	"github.com/chasehammett/relay/internal/workspace"
 )
 
 type verificationSource struct {
@@ -48,10 +48,8 @@ func (s *Server) verificationSource(ctx context.Context, item *factory.Item) ver
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "refs/heads/"+item.Branch)
-	cmd.Dir = s.F.Repo
-	if out, err := cmd.Output(); err == nil {
-		source.Revision = strings.TrimSpace(string(out))
+	if tip, err := workspace.Resolve(ctx, s.F.Repo, "refs/heads/"+item.Branch); err == nil {
+		source.Revision = tip
 	}
 	return source
 }

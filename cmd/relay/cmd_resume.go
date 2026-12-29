@@ -12,9 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"github.com/chasehammett/relay/internal/pipeline"
 	"github.com/chasehammett/relay/internal/workspace"
@@ -30,11 +28,11 @@ func cmdResume(ctx context.Context, args []string) error {
 	}
 	runID := fs.Arg(0)
 
-	root, err := exec.CommandContext(ctx, "git", "-C", *dir, "rev-parse", "--show-toplevel").Output()
+	root, err := workspace.Root(ctx, *dir)
 	if err != nil {
 		return fmt.Errorf("%s is not a git repository", *dir)
 	}
-	reportPath := filepath.Join(strings.TrimSpace(string(root)), ".relay", "runs", runID, "report.json")
+	reportPath := filepath.Join(root, ".relay", "runs", runID, "report.json")
 	b, err := os.ReadFile(reportPath)
 	if err != nil {
 		return fmt.Errorf("no checkpoint for run %s: %w", runID, err)

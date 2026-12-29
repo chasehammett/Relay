@@ -21,15 +21,14 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/chasehammett/relay/internal/pipeline"
+	"github.com/chasehammett/relay/internal/workspace"
 )
 
 func cmdMCP(ctx context.Context, args []string) error {
@@ -206,11 +205,11 @@ func (r *mcpRelay) status(_ context.Context, _ *mcp.CallToolRequest, in runIDInp
 // runsRoot is where relay keeps runs: .relay/runs at the repository root,
 // which is not dir itself when the server was started in a subdirectory.
 func runsRoot(dir string) (string, error) {
-	out, err := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel").Output()
+	root, err := workspace.Root(context.Background(), dir)
 	if err != nil {
 		return "", fmt.Errorf("%s is not inside a git repository", dir)
 	}
-	return filepath.Join(strings.TrimSpace(string(out)), ".relay", "runs"), nil
+	return filepath.Join(root, ".relay", "runs"), nil
 }
 
 func readReport(runDir string) (*pipeline.Report, error) {

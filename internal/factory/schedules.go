@@ -12,6 +12,7 @@ package factory
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/chasehammett/relay/internal/fileio"
 	"os"
 	"path/filepath"
 	"time"
@@ -40,15 +41,7 @@ func (s *Store) markScheduled(name string, t time.Time) error {
 	defer s.mu.Unlock()
 	s.loadRunsLocked()
 	s.ran[name] = t
-	b, err := json.MarshalIndent(s.ran, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := s.schedulesPath() + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.schedulesPath())
+	return fileio.WriteJSON(s.schedulesPath(), s.ran, 0o644)
 }
 
 func (s *Store) loadRunsLocked() {

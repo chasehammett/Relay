@@ -12,6 +12,7 @@ package factory
 import (
 	"bufio"
 	"encoding/json"
+	"github.com/chasehammett/relay/internal/fileio"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -86,10 +87,7 @@ func (s *Store) AddLesson(l Lesson) {
 		b.Write(line)
 		b.WriteByte('\n')
 	}
-	tmp := s.lessonsPath() + ".tmp"
-	if os.WriteFile(tmp, []byte(b.String()), 0o644) == nil {
-		_ = os.Rename(tmp, s.lessonsPath())
-	}
+	_ = fileio.WriteAtomic(s.lessonsPath(), []byte(b.String()), 0o644) // a lesson is advice; losing one is not an error
 	s.emitLocked(Event{Kind: "lesson", Item: l.Item, Stage: l.To, Detail: strings.Join(l.Points, "; ")})
 }
 

@@ -145,3 +145,20 @@ func TestChangedSeesModifiedNewAndRenamed(t *testing.T) {
 		t.Fatalf("got %q want %q", got, want)
 	}
 }
+
+// Git keeps standard error out of the output, so a warning never lands in
+// a recorded patch; stdin and extra environment reach git.
+func TestGitKeepsStderrOut(t *testing.T) {
+	ctx := context.Background()
+	out, err := Git(ctx, GitCmd{Dir: t.TempDir()}, "-c", "alias.x=!echo out; echo warning 1>&2", "x")
+	if err != nil || out != "out\n" {
+		t.Errorf("output: %q %v", out, err)
+	}
+	out, _ = Git(ctx, GitCmd{Stdin: "from stdin", Env: []string{"RELAY_T=env"}}, "-c", "alias.y=!cat; printf \" $RELAY_T\"", "y")
+	if out != "from stdin env" {
+		t.Errorf("stdin and env: %q", out)
+	}
+	if _, err := Git(ctx, GitCmd{}, "no-such-command"); err == nil || !strings.Contains(err.Error(), "git no-such-command") {
+		t.Errorf("a failure names the command: %v", err)
+	}
+}

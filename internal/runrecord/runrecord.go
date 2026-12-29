@@ -20,6 +20,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/chasehammett/relay/internal/fileio"
 	"os"
 	"path/filepath"
 	"sort"
@@ -132,14 +133,14 @@ func (w *Writer) checkpoint(rep *pipeline.Report) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := WriteFileAtomic(filepath.Join(w.Dir(), ReportFile), b, 0o644); err != nil {
+	if err := fileio.WriteAtomic(filepath.Join(w.Dir(), ReportFile), b, 0o644); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	tip, _ := w.Repo.Tip(ctx)
 	view := renderView(rep, w.Meta, w.Repo, tip, w.latestOutcome(), w.now())
-	return b, WriteFileAtomic(filepath.Join(w.Dir(), ViewFile), []byte(view), 0o600)
+	return b, fileio.WriteAtomic(filepath.Join(w.Dir(), ViewFile), []byte(view), 0o600)
 }
 
 // Close is the run's closeout: a last checkpoint, then the outcome record
@@ -159,7 +160,7 @@ func (w *Writer) Close(ctx context.Context, rep *pipeline.Report, runErr error) 
 		return nil, err
 	}
 	view := renderView(rep, w.Meta, w.Repo, tip, saved, w.now())
-	return saved, WriteFileAtomic(filepath.Join(w.Dir(), ViewFile), []byte(view), 0o600)
+	return saved, fileio.WriteAtomic(filepath.Join(w.Dir(), ViewFile), []byte(view), 0o600)
 }
 
 // artifacts lists the run's evidence files that exist, as scoped references
@@ -178,33 +179,6 @@ func (w *Writer) artifacts() []string {
 		}
 	}
 	return out
-}
-
-// WriteFileAtomic writes b to path through a temporary file in the same
-// directory and a rename, so a reader or an interruption never sees half a
-// file, and two writers never share a temporary file.
-func WriteFileAtomic(path string, b []byte, perm os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer func() { _ = os.Remove(tmp) }() // a no-op once renamed
-	if _, err := f.Write(b); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp, perm); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
 }
 
 // sanitizer makes text safe for a record: secrets masked, the repository's

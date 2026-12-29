@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
 	"runtime"
 	"slices"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	offline "github.com/chasehammett/relay/examples/offline-verification"
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/redact"
+	"github.com/chasehammett/relay/internal/workspace"
 )
 
 // ProofReceipt binds a passing proof to the exact item revisions and inputs.
@@ -41,13 +41,11 @@ func (f *Foreman) proofTip(ctx context.Context, it *Item) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "refs/heads/"+it.Branch)
-	cmd.Dir = f.Repo
-	out, err := cmd.Output()
+	tip, err := workspace.Resolve(ctx, f.Repo, "refs/heads/"+it.Branch)
 	if err != nil {
 		return "", errors.New("the item branch could not be resolved for test proof")
 	}
-	return strings.TrimSpace(string(out)), nil
+	return tip, nil
 }
 
 func (f *Foreman) runTestProof(ctx context.Context, it *Item, st config.Stage) outcome {

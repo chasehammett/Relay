@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/chasehammett/relay/internal/fileio"
 	"os"
 	"path/filepath"
 	"sort"
@@ -393,7 +394,7 @@ func (w *Writer) saveOutcome(o *RunOutcome) (*RunOutcome, error) {
 	if err != nil {
 		return nil, err
 	}
-	return o, WriteFileAtomic(path, append(b, '\n'), 0o600)
+	return o, fileio.WriteAtomic(path, append(b, '\n'), 0o600)
 }
 
 // latestOutcome is the run's most recent record, or nil.

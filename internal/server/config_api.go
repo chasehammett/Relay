@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/chasehammett/relay/internal/fileio"
 	"net/http"
 	"os"
 	"strings"
@@ -53,7 +54,7 @@ func (s *Server) editConfig(f func(raw map[string]json.RawMessage) error) (*conf
 	if current.Factory.TestProofIndex() >= 0 && cfg.Factory.TestProofIndex() < 0 {
 		return nil, errors.New("the active Line's required test-proof gate cannot be removed")
 	}
-	if err := models.WriteFileAtomic(path, out); err != nil {
+	if err := fileio.WriteAtomic(path, out, 0o644); err != nil {
 		return nil, err
 	}
 	_ = trust.Record(path) // the operator's own edit

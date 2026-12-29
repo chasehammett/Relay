@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chasehammett/relay/internal/workspace"
 )
 
 type describedAgent struct{ stub }
@@ -83,7 +85,7 @@ func TestFixtureEdges(t *testing.T) {
 	}
 	patched := &FixtureFile{recs: map[string][]Recording{callKey("s", "worker", "p"): {{Patch: "diff --git a/x b/x\nnot a patch\n"}}}, used: map[string]int{}}
 	repo := t.TempDir()
-	gitOut(ctx, repo, nil, "init", "-q")
+	workspace.Git(ctx, workspace.GitCmd{Dir: repo}, "init", "-q")
 	if _, err := (Replay{ID: "s", Fixture: patched}).Run(ctx, Request{Role: "worker", Task: "p", Dir: repo}); err == nil || !strings.Contains(err.Error(), "replaying recorded change") {
 		t.Errorf("a patch that does not apply: %v", err)
 	}

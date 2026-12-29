@@ -9,6 +9,8 @@ import (
 	"context"
 	"sort"
 	"strings"
+
+	"github.com/chasehammett/relay/internal/workspace"
 )
 
 // ApplyPatch applies a unified diff. It tries a strict apply, then a
@@ -25,7 +27,7 @@ func ApplyPatch(ctx context.Context, dir, patch string) error {
 		{"apply", "--whitespace=nowarn", "-"},
 		{"apply", "--whitespace=nowarn", "--recount", "-"},
 	} {
-		if _, lastErr = gitWithInput(ctx, dir, patch, args...); lastErr == nil {
+		if _, lastErr = workspace.Git(ctx, workspace.GitCmd{Dir: dir, Stdin: patch}, args...); lastErr == nil {
 			return nil
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/chasehammett/relay/internal/fileio"
 	"os"
 	"path/filepath"
 	"sort"
@@ -163,19 +164,10 @@ func MarshalConfig(raw map[string]json.RawMessage) ([]byte, error) {
 	return []byte(b.String()), nil
 }
 
-// WriteFileAtomic writes via a temporary file and a rename.
-func WriteFileAtomic(path string, b []byte) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
 // writeTrusted writes a config relay itself generated and trusts it, so it
 // runs without asking.
 func writeTrusted(path string, b []byte) error {
-	if err := WriteFileAtomic(path, b); err != nil {
+	if err := fileio.WriteAtomic(path, b, 0o644); err != nil {
 		return err
 	}
 	return trust.Record(path)

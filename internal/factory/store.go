@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/chasehammett/relay/internal/fileio"
 	"os"
 	"path/filepath"
 	"sort"
@@ -371,16 +372,7 @@ func (s *Store) emitLocked(e Event) {
 }
 
 func (s *Store) saveLocked(it *Item) error {
-	b, err := json.MarshalIndent(it, "", "  ")
-	if err != nil {
-		return err
-	}
-	p := filepath.Join(s.ItemDir(it.ID), "item.json")
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p)
+	return fileio.WriteJSON(filepath.Join(s.ItemDir(it.ID), "item.json"), it, 0o644)
 }
 
 func clone(it *Item) *Item {
