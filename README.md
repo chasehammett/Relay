@@ -308,6 +308,7 @@ Configuration and safety
 internal/config/        relay.json: the schema, validation and building agents from it
 internal/trust/         asks before running a relay.json you have not trusted
 internal/redact/        masks secret values before anything is written or sent
+internal/runrecord/     a run's checkpoint, its RUN.md view and its RunOutcome/v1 records
 internal/doctor/        the checks behind relay doctor
 internal/models/        hardware detection, the open-weight model catalog, vLLM and Ollama setup
 

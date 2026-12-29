@@ -17,6 +17,7 @@ import (
 
 	"github.com/chasehammett/relay/internal/agent"
 	"github.com/chasehammett/relay/internal/config"
+	"github.com/chasehammett/relay/internal/runrecord"
 )
 
 func run(t *testing.T, dir string, args ...string) string {
@@ -604,6 +605,16 @@ func TestRealRelayStage(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r.repo, ".relay", "runs", got.RunIDs[0], "report.json")); err != nil {
 		t.Errorf("the run should leave its report for relay view: %v", err)
+	}
+	// The Line writes the same records as `relay run` (internal/runrecord).
+	runDir := filepath.Join(r.repo, ".relay", "runs", got.RunIDs[0])
+	view, err := os.ReadFile(filepath.Join(runDir, "RUN.md"))
+	if err != nil || !strings.Contains(string(view), "| Workflow | line build for item "+it.ID) || !strings.Contains(string(view), "Review the change") {
+		t.Errorf("RUN.md from the Line: %v\n%s", err, view)
+	}
+	outs, err := runrecord.Outcomes(runDir)
+	if err != nil || len(outs) != 1 || outs[0].Disposition != runrecord.VerifiedSuccess {
+		t.Errorf("want one verified_success record from the Line: %v %+v", err, outs)
 	}
 	if list := run(t, r.repo, "git", "worktree", "list"); strings.Count(list, "\n") != 0 {
 		t.Errorf("worktrees left behind:\n%s", list)

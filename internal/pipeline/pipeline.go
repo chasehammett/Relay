@@ -64,6 +64,10 @@ type Outcome struct {
 	// Stray lists uncommitted paths found in the integration checkout and
 	// discarded before this task's merge (see workspace.Repo.Merge).
 	Stray []string `json:"stray,omitempty"`
+	// FailedAt names relay's own step where the task failed, when it was
+	// not the agent: "commit" or "merge". A failed merge of a good change is
+	// relay's failure, not the model's.
+	FailedAt string `json:"failed_at,omitempty"`
 
 	budgetHit bool
 }
@@ -94,6 +98,11 @@ type Report struct {
 	// Proof is the last round's evidence that the change works, when the
 	// config has a proof command.
 	Proof *proof.Proof `json:"proof,omitempty"`
+	// StartedAt is when the run began; resume keeps it.
+	StartedAt time.Time `json:"started_at,omitzero"`
+	// ChecksAt is the integration revision the last gates, proof and
+	// verifier ran at. Evidence for any other revision is stale.
+	ChecksAt string `json:"checks_at,omitempty"`
 }
 
 // ErrBudget stops the run once metered spend reaches the configured budget.
@@ -275,7 +284,8 @@ func (s *spendTracker) total() float64 {
 // an interrupted run can be continued with Resume.
 func (p *Pipeline) Run(ctx context.Context, goal string) (*Report, error) {
 	p.goal = goal
-	rep := &Report{RunID: p.Repo.RunID, Goal: goal, Base: p.Repo.Base, Integration: p.Repo.Integration, Config: p.ConfigPath}
+	rep := &Report{RunID: p.Repo.RunID, Goal: goal, Base: p.Repo.Base, Integration: p.Repo.Integration, Config: p.ConfigPath,
+		StartedAt: time.Now().UTC()}
 	ctx, end := p.startWorkflow(ctx, rep)
 	defer end()
 
@@ -386,6 +396,7 @@ func (p *Pipeline) verifyRound(ctx context.Context, rep *Report) (bool, []Task, 
 		return false, nil, err
 	}
 	rep.VerifierSkipped = strings.TrimSpace(diff) == ""
+	rep.ChecksAt = ""
 	if rep.VerifierSkipped {
 		rep.GatesPassed = false
 		rep.Verdict = Verdict{Summary: "Nothing landed on the integration branch. Verification skipped."}
@@ -398,6 +409,9 @@ func (p *Pipeline) verifyRound(ctx context.Context, rep *Report) (bool, []Task, 
 	}
 	vctx, vspan := telemetry.Tracer().Start(ctx, "relay.verify", trace.WithAttributes(telemetry.Round.Int(round)))
 	defer vspan.End()
+	if rep.ChecksAt, err = p.Repo.Tip(ctx); err != nil {
+		return false, nil, err
+	}
 	gres, ok := gates.Run(vctx, p.Repo.IntegDir, p.Cfg.Gates)
 	rep.GatesPassed = ok
 	evidence, missing := p.prove(vctx, rep, round, ok)

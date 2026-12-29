@@ -22,6 +22,7 @@ import (
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/ledger"
 	"github.com/chasehammett/relay/internal/pipeline"
+	"github.com/chasehammett/relay/internal/runrecord"
 	"github.com/chasehammett/relay/internal/telemetry"
 	"github.com/chasehammett/relay/internal/workspace"
 )
@@ -43,7 +44,7 @@ func cmdRun(ctx context.Context, mode string, args []string) error {
 	if err != nil {
 		return err
 	}
-	run, err := openRun(ctx, p, *dir)
+	run, err := openRun(ctx, p, *dir, "cli run")
 	if err != nil {
 		return err
 	}
@@ -62,14 +63,18 @@ func cmdRun(ctx context.Context, mode string, args []string) error {
 
 	fmt.Fprintf(os.Stderr, "relay run %s from %s\n", p.Repo.RunID, p.Repo.Base[:12])
 	rep, runErr := p.Run(ctx, goal)
-	return finishRun(ctx, p, rep, runErr)
+	return finishRun(ctx, p, run, rep, runErr)
 }
 
-// finishRun prints the summary and turns the outcome into the exit status.
-// The report itself was already written by the final checkpoint.
-func finishRun(ctx context.Context, p *pipeline.Pipeline, rep *pipeline.Report, runErr error) error {
+// finishRun closes the run out (the last checkpoint, RUN.md and the outcome
+// record), prints the summary and turns the outcome into the exit status.
+func finishRun(ctx context.Context, p *pipeline.Pipeline, run *runFiles, rep *pipeline.Report, runErr error) error {
 	if rep != nil {
+		outcome := run.closeout(rep, runErr)
 		printSummary(ctx, p.Repo, rep, p.Ledger)
+		if outcome != nil {
+			fmt.Printf("outcome: %s (%s)\n", outcome.Disposition, filepath.Join(runrecord.OutcomesDir, outcome.ID+".json"))
+		}
 	}
 	if runErr != nil {
 		if errors.Is(runErr, context.Canceled) {
@@ -119,9 +124,24 @@ func newPipeline(ctx context.Context, cfgPath string) (*pipeline.Pipeline, error
 		Pool: roles.Pool, Routes: roles.Routes, Advisors: roles.Advisors}, nil
 }
 
-// runFiles owns what a run opens: the workspace, the ledger, the trace.
+// runFiles owns what a run opens: the workspace, the ledger, the trace,
+// and the writer of its records.
 type runFiles struct {
 	closers []func() error
+	record  *runrecord.Writer
+}
+
+// closeout writes the run's last checkpoint, RUN.md and outcome record. It
+// works even if the run's context was canceled (Ctrl-C), which is when an
+// interrupted record matters most.
+func (r *runFiles) closeout(rep *pipeline.Report, runErr error) *runrecord.RunOutcome {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := r.record.Close(ctx, rep, runErr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "relay: run record:", err)
+	}
+	return out
 }
 
 // close releases everything in reverse order, reporting failures rather than
@@ -135,17 +155,18 @@ func (r *runFiles) close() {
 }
 
 // openRun creates a new run's workspace and attaches its files to p.
-func openRun(ctx context.Context, p *pipeline.Pipeline, dir string) (*runFiles, error) {
+// workflow names the entry point in the run's records.
+func openRun(ctx context.Context, p *pipeline.Pipeline, dir, workflow string) (*runFiles, error) {
 	repo, err := workspace.Open(ctx, dir, newRunID())
 	if err != nil {
 		return nil, err
 	}
-	return attachRun(ctx, p, repo)
+	return attachRun(ctx, p, repo, workflow)
 }
 
 // attachRun gives p a run's workspace, ledger, trace file and checkpointing.
 // On error, anything already opened is released.
-func attachRun(ctx context.Context, p *pipeline.Pipeline, repo *workspace.Repo) (*runFiles, error) {
+func attachRun(ctx context.Context, p *pipeline.Pipeline, repo *workspace.Repo, workflow string) (*runFiles, error) {
 	run := &runFiles{}
 	fail := func(err error) (*runFiles, error) { run.close(); return nil, err }
 	run.closers = append(run.closers, func() error { repo.Close(context.Background()); return nil })
@@ -175,27 +196,14 @@ func attachRun(ctx context.Context, p *pipeline.Pipeline, repo *workspace.Repo) 
 			fmt.Fprintln(os.Stderr, "relay: events:", err)
 		}
 	}
-	reportPath := filepath.Join(repo.RunDir(), "report.json")
+	run.record = &runrecord.Writer{Repo: repo, Meta: runrecord.MetaFrom(p.Cfg, p.ConfigPath, runrecord.Meta{
+		Workflow: workflow, RelayVersion: buildVersion(), NextAction: "`relay resume " + repo.RunID + "`"})}
 	p.OnCheckpoint = func(rep *pipeline.Report) {
-		if err := writeJSONAtomic(reportPath, rep); err != nil {
+		if err := run.record.Checkpoint(rep); err != nil {
 			fmt.Fprintln(os.Stderr, "relay: checkpoint:", err)
 		}
 	}
 	return run, nil
-}
-
-// writeJSONAtomic writes v to path via a temporary file and a rename, so an
-// interruption never leaves a half-written checkpoint.
-func writeJSONAtomic(path string, v any) error {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
 }
 
 // newRunID is sortable by time and unique even for runs started in the same second.

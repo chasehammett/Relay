@@ -10,10 +10,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/chasehammett/relay/internal/agent"
+	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/ledger"
 	"github.com/chasehammett/relay/internal/pipeline"
+	"github.com/chasehammett/relay/internal/runrecord"
 	"github.com/chasehammett/relay/internal/workspace"
 )
 
@@ -81,12 +84,12 @@ func (f *Foreman) runRelay(ctx context.Context, job RelayJob) (RelayResult, erro
 			f.Store.Log(job.Item.ID, Activity{Stage: stage, Source: who, Text: text, Err: e.Err})
 		}
 	}
-	reportPath := filepath.Join(repo.RunDir(), "report.json")
-	p.OnCheckpoint = func(rep *pipeline.Report) { _ = writeJSON(reportPath, rep) }
+	record := f.runRecord(p, job, repo, cfg, cfgPath)
 
 	rep, runErr := p.Run(ctx, job.Goal)
 	res := RelayResult{CostUSD: led.Total()}
 	if rep != nil {
+		f.closeRecord(ctx, record, job, rep, runErr)
 		res.Passed = rep.Passed
 		res.Summary = reportSummary(rep)
 		if tip, err := repo.Tip(ctx); err == nil && tip != repo.Base {
@@ -94,6 +97,35 @@ func (f *Foreman) runRelay(ctx context.Context, job RelayJob) (RelayResult, erro
 		}
 	}
 	return res, runErr
+}
+
+// runRecord makes the run write the same records as `relay run`:
+// report.json and RUN.md at each checkpoint (internal/runrecord).
+func (f *Foreman) runRecord(p *pipeline.Pipeline, job RelayJob, repo *workspace.Repo, cfg *config.Config, cfgPath string) *runrecord.Writer {
+	stage := job.Stage.Name
+	record := &runrecord.Writer{Repo: repo, Now: f.now, Meta: runrecord.MetaFrom(cfg, cfgPath, runrecord.Meta{
+		Workflow:   "line " + stage + " for item " + job.Item.ID,
+		NextAction: "on the Line, `relay factory retry " + job.Item.ID + "` (or Retry on the panel)"})}
+	p.OnCheckpoint = func(rep *pipeline.Report) {
+		if err := record.Checkpoint(rep); err != nil {
+			f.Store.Log(job.Item.ID, Activity{Stage: stage, Source: "relay", Text: "checkpoint: " + err.Error(), Err: true})
+		}
+	}
+	return record
+}
+
+// closeRecord writes the run's RunOutcome/v1 record. The run's context may
+// be canceled already; the closeout still writes.
+func (f *Foreman) closeRecord(ctx context.Context, record *runrecord.Writer, job RelayJob, rep *pipeline.Report, runErr error) {
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	a := Activity{Stage: job.Stage.Name, Source: "relay"}
+	if out, err := record.Close(cctx, rep, runErr); err != nil {
+		a.Text, a.Err = "run record: "+err.Error(), true
+	} else {
+		a.Text = "outcome: " + out.Disposition
+	}
+	f.Store.Log(job.Item.ID, a)
 }
 
 // reportSummary is the part of a run report a reviewer needs.
@@ -113,18 +145,6 @@ func reportSummary(rep *pipeline.Report) string {
 		}
 	}
 	return b.String()
-}
-
-func writeJSON(path string, v any) error {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
 }
 
 // eventText is a pipeline state change as a line of the live log.

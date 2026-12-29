@@ -2,6 +2,16 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.9.0 (December 29, 2026)
+
+Every run now says where it stands and what it established, in two files in its run directory.
+
+### Added
+- **RUN.md**, a short view of the run, rebuilt at every checkpoint and at closeout. It shows the goal, base and integration revisions, workflow and policy versions, the phase, what was verified at which revision, blockers, the next safe action, and links to evidence inside the run directory. Relay never reads it, so editing it cannot change a run or what `relay resume` binds to.
+- **RunOutcome/v1 records** in `outcomes/`, one per closed-out checkpoint. The ID is a digest of the run and checkpoint. Each record holds the exact base and result revisions, the workflow, relay version, config digest and agents, local evidence with the revision it ran at, what happened on the integration branch, elapsed time and measured cost, and the fields that were unavailable. The disposition is `verified_success`, `verified_regression`, `model_tool_failure`, `harness_failure`, `denied`, `infrastructure_failure`, `interrupted` or `unknown`. A skipped verifier, an empty diff, stale checks or missing proof never counts as verified success, and a failure at relay's own commit or merge step is a harness failure, not a model failure. A resume that finishes later adds a new record linked to the earlier one.
+- `relay run`, `relay resume`, the MCP server and the Line's relay station all write these through one writer, `internal/runrecord`, which also replaced two copies of the checkpoint-writing code. The run summary prints the outcome.
+- Reports record `started_at`, `checks_at` (the revision the gates, proof and verifier ran at) and, per task, `failed_at`.
+
 ## v0.8.3 (December 29, 2026)
 
 ### Added

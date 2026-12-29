@@ -200,12 +200,58 @@ echo '{"pass":true,"summary":"ok","issues":[]}'
 	}
 	id := regexp.MustCompile(`relay resume (\S+)`).FindStringSubmatch(string(out))[1]
 
+	// RLY-LC-01: the interrupted run left its view and an interrupted record.
+	runDir := filepath.Join(repo, ".relay", "runs", id)
+	view, err := os.ReadFile(filepath.Join(runDir, "RUN.md"))
+	if err != nil || !strings.Contains(string(view), "| Phase | interrupted, round 1 |") ||
+		!strings.Contains(string(view), "`relay resume "+id+"`") || !strings.Contains(string(view), "r1 `a` merged") {
+		t.Fatalf("RUN.md after the interruption: %v\n%s", err, view)
+	}
+	first := outcomeRecords(t, runDir)
+	if len(first) != 1 || first[0]["disposition"] != "interrupted" {
+		t.Fatalf("want one interrupted record, got %v", first)
+	}
+	// Someone edits RUN.md to claim the run passed and to point elsewhere.
+	// Resume binds to the checkpoint, never to this file.
+	forged := "# Run " + id + "\n\n| Phase | passed, round 9 |\n| Base | `0000000000000000` |\n\n## Next safe action\n\nrelay resume some-other-run\n"
+	if err := os.WriteFile(filepath.Join(runDir, "RUN.md"), []byte(forged), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	out, err = exec.Command(bin, "resume", "-C", repo, id).CombinedOutput() // finds the config itself
-	if err != nil || !strings.Contains(string(out), "passed=true") {
+	if err != nil || !strings.Contains(string(out), "passed=true") || !strings.Contains(string(out), "outcome: verified_success") {
 		t.Fatalf("resume: %v\n%s", err, out)
 	}
 	if b, _ := os.ReadFile(calls); string(b) != "a\n" {
 		t.Fatalf("task a ran %q times; it had already landed", b)
+	}
+	view, _ = os.ReadFile(filepath.Join(runDir, "RUN.md"))
+	if strings.Contains(string(view), "round 9") || strings.Contains(string(view), "some-other-run") ||
+		!strings.Contains(string(view), "| Phase | passed, round 1 |") || !strings.Contains(string(view), "**verified_success**") {
+		t.Fatalf("RUN.md was not rebuilt from the checkpoint:\n%s", view)
+	}
+	all := outcomeRecords(t, runDir)
+	if len(all) != 2 {
+		t.Fatalf("want the interrupted record and the final one, got %d", len(all))
+	}
+	var final map[string]any
+	for _, r := range all {
+		if r["disposition"] == "verified_success" {
+			final = r
+		}
+	}
+	if final == nil || final["previous"] != first[0]["id"] {
+		t.Fatalf("the final record must follow the interrupted one: %v", all)
+	}
+	t.Logf("fixture run %s at %s\nRUN.md:\n%s", id, final["result_revision"], view)
+	// RELAY_SAMPLE_DIR keeps this run's view and records as samples.
+	if d := os.Getenv("RELAY_SAMPLE_DIR"); d != "" {
+		files, _ := filepath.Glob(filepath.Join(runDir, "outcomes", "*.json"))
+		for _, f := range append(files, filepath.Join(runDir, "RUN.md")) {
+			if b, err := os.ReadFile(f); err == nil {
+				_ = os.WriteFile(filepath.Join(d, filepath.Base(f)), b, 0o600)
+			}
+		}
 	}
 	show := exec.Command("git", "show", "relay/"+id+"/integration:b.txt")
 	show.Dir = repo
@@ -646,4 +692,26 @@ func TestVersionHasOneSpelling(t *testing.T) {
 			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
 	}
+}
+
+// outcomeRecords reads a run directory's RunOutcome/v1 records.
+func outcomeRecords(t *testing.T, runDir string) []map[string]any {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(runDir, "outcomes", "ro-*.json"))
+	var out []map[string]any
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r map[string]any
+		if err := json.Unmarshal(b, &r); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		if r["contract"] != "relay.run-outcome/v1" {
+			t.Fatalf("%s: contract %v", f, r["contract"])
+		}
+		out = append(out, r)
+	}
+	return out
 }

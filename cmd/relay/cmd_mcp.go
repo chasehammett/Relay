@@ -115,7 +115,7 @@ func (r *mcpRelay) plan(ctx context.Context, _ *mcp.CallToolRequest, in goalInpu
 	if err != nil {
 		return nil, nil, err
 	}
-	run, err := openRun(ctx, p, r.dir)
+	run, err := openRun(ctx, p, r.dir, "mcp plan")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -140,14 +140,17 @@ func (r *mcpRelay) run(_ context.Context, _ *mcp.CallToolRequest, in goalInput) 
 	if err != nil {
 		return nil, runStarted{}, err
 	}
-	files, err := openRun(r.ctx, p, r.dir)
+	files, err := openRun(r.ctx, p, r.dir, "mcp run")
 	if err != nil {
 		return nil, runStarted{}, err
 	}
 	id := p.Repo.RunID
 	r.running, r.done = id, make(chan struct{})
 	go func() {
-		_, runErr := p.Run(r.ctx, in.Goal)
+		rep, runErr := p.Run(r.ctx, in.Goal)
+		if rep != nil {
+			files.closeout(rep, runErr)
+		}
 		files.close()
 		r.mu.Lock()
 		defer r.mu.Unlock()

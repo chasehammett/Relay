@@ -1,0 +1,78 @@
+{
+  "contract": "relay.run-outcome/v1",
+  "id": "ro-cbb98a560e7f97560684",
+  "run": "20261229-082014-128912",
+  "checkpoint": "sha256:dd066523158a25d66ffce8eda072c9141f18328490e7b2784d7cda9309309c3b",
+  "repo": "repo",
+  "base": "5e2c73f9f044cbcdb168e6374acdc35484a40123",
+  "integration": "relay/20261229-082014-128912/integration",
+  "result_revision": "83f5d046d0e3e63caaf9272417014768730d62e2",
+  "execution": {
+    "workflow": "cli run",
+    "relay_version": "v0.8.3+dirty",
+    "policy": "relay.json sha256:5365c49a8d4164a2",
+    "agents": [
+      {
+        "role": "planner",
+        "name": "p",
+        "type": "cli"
+      },
+      {
+        "role": "worker",
+        "name": "w",
+        "type": "cli"
+      },
+      {
+        "role": "verifier",
+        "name": "v",
+        "type": "cli"
+      }
+    ],
+    "workers": [
+      "w"
+    ],
+    "state": "interrupted",
+    "rounds": 1,
+    "started_at": "2026-12-29T08:20:14.811660096Z",
+    "observed_at": "2026-12-29T08:20:15.154563507Z"
+  },
+  "evidence": {
+    "local": {
+      "gates": {
+        "name": "gates",
+        "result": "not_run"
+      },
+      "proof": {
+        "name": "proof",
+        "result": "not_configured"
+      },
+      "verifier": {
+        "name": "verifier",
+        "result": "not_run"
+      }
+    },
+    "integration": {
+      "empty_diff": false,
+      "landed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "interrupted": 1
+    },
+    "artifacts": [
+      "report.json",
+      "ledger.jsonl",
+      "events.jsonl",
+      "trace.jsonl"
+    ]
+  },
+  "disposition": "interrupted",
+  "reason": "context canceled",
+  "usage": {
+    "elapsed_ms": 342,
+    "measured_cost_usd": 0
+  },
+  "unavailable": [
+    "evidence.provider",
+    "usage.estimated_cost_usd"
+  ]
+}

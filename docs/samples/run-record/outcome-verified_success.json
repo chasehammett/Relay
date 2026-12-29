@@ -1,0 +1,80 @@
+{
+  "contract": "relay.run-outcome/v1",
+  "id": "ro-e51ba5257c49123269b3",
+  "run": "20261229-082014-128912",
+  "checkpoint": "sha256:364c72fa4b5b0c992fe93a7e51c4ccb46c5711334fceb28e8e8321464390249b",
+  "previous": "ro-cbb98a560e7f97560684",
+  "repo": "repo",
+  "base": "5e2c73f9f044cbcdb168e6374acdc35484a40123",
+  "integration": "relay/20261229-082014-128912/integration",
+  "result_revision": "8c652ba0d53064ac1ba8165b2bdb069e61bb0e8b",
+  "execution": {
+    "workflow": "cli resume",
+    "relay_version": "v0.8.3+dirty",
+    "policy": "relay.json sha256:5365c49a8d4164a2",
+    "agents": [
+      {
+        "role": "planner",
+        "name": "p",
+        "type": "cli"
+      },
+      {
+        "role": "worker",
+        "name": "w",
+        "type": "cli"
+      },
+      {
+        "role": "verifier",
+        "name": "v",
+        "type": "cli"
+      }
+    ],
+    "workers": [
+      "w"
+    ],
+    "state": "passed",
+    "rounds": 1,
+    "started_at": "2026-12-29T08:20:14.811660096Z",
+    "observed_at": "2026-12-29T08:20:15.479783858Z"
+  },
+  "evidence": {
+    "local": {
+      "gates": {
+        "name": "gates",
+        "result": "pass",
+        "revision": "8c652ba0d53064ac1ba8165b2bdb069e61bb0e8b"
+      },
+      "proof": {
+        "name": "proof",
+        "result": "not_configured"
+      },
+      "verifier": {
+        "name": "verifier",
+        "result": "pass",
+        "revision": "8c652ba0d53064ac1ba8165b2bdb069e61bb0e8b"
+      }
+    },
+    "integration": {
+      "empty_diff": false,
+      "landed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "artifacts": [
+      "report.json",
+      "ledger.jsonl",
+      "events.jsonl",
+      "trace.jsonl"
+    ]
+  },
+  "disposition": "verified_success",
+  "reason": "gates and verifier passed at 8c652ba0d530",
+  "usage": {
+    "elapsed_ms": 668,
+    "measured_cost_usd": 0
+  },
+  "unavailable": [
+    "evidence.provider",
+    "usage.estimated_cost_usd"
+  ]
+}

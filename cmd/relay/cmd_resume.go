@@ -60,11 +60,11 @@ func cmdResume(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	run, err := attachRun(ctx, p, repo)
+	run, err := attachRun(ctx, p, repo, "cli resume")
 	if err != nil {
 		return err
 	}
 	defer run.close()
 	out, runErr := p.Resume(ctx, &rep)
-	return finishRun(ctx, p, out, runErr)
+	return finishRun(ctx, p, run, out, runErr)
 }

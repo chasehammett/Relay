@@ -265,7 +265,7 @@ func (p *Pipeline) attempt(ctx context.Context, o *Outcome, t Task, dir, branch 
 	msg := fmt.Sprintf("%s\n\nAgent: %s completed relay task %s (run %s, attempt %d)", t.Title, o.Agent, t.ID, p.Repo.RunID, o.Attempts)
 	committed, err := workspace.Commit(ctx, dir, msg)
 	if err != nil {
-		o.Error = err.Error()
+		o.Error, o.FailedAt = err.Error(), "commit"
 		return attemptStop, "", nil
 	}
 	if !committed {
@@ -284,7 +284,7 @@ func (p *Pipeline) attempt(ctx context.Context, o *Outcome, t Task, dir, branch 
 		if errors.As(err, &conflict) {
 			return attemptConflict, "", conflict
 		}
-		o.Error = err.Error()
+		o.Error, o.FailedAt = err.Error(), "merge"
 		return attemptStop, "", nil
 	}
 	return attemptLanded, "", nil
