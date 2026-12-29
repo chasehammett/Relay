@@ -103,6 +103,9 @@ type Report struct {
 	// ChecksAt is the integration revision the last gates, proof and
 	// verifier ran at. Evidence for any other revision is stale.
 	ChecksAt string `json:"checks_at,omitempty"`
+	// TeamTookOver is set when a solo_first run's solo attempt did not pass
+	// and the planner planned the team's round.
+	TeamTookOver bool `json:"team_took_over,omitempty"`
 }
 
 // ErrBudget stops the run once metered spend reaches the configured budget.
@@ -290,8 +293,7 @@ func (p *Pipeline) Run(ctx context.Context, goal string) (*Report, error) {
 	defer end()
 
 	p.runTo(ctx, rep, RunPlanning, "")
-	p.logf("planning with %s...", p.Planner.Name())
-	plan, err := p.PlanOnly(ctx, goal)
+	plan, err := p.firstPlan(ctx, goal)
 	if err != nil {
 		p.finish(ctx, rep, err)
 		return rep, err
@@ -367,7 +369,15 @@ func (p *Pipeline) rounds(ctx context.Context, rep *Report) error {
 			rep.Passed = true
 			return nil
 		}
-		if round >= p.Cfg.MaxRounds || len(next) == 0 {
+		if round >= p.Cfg.MaxRounds {
+			return nil
+		}
+		if rep.Plan.Solo && round == 1 {
+			if next, err = p.teamTakesOver(ctx, rep); err != nil {
+				return err
+			}
+		}
+		if len(next) == 0 {
 			return nil
 		}
 		rep.Rounds, rep.RoundTasks = round+1, next

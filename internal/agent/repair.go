@@ -27,7 +27,7 @@ var toolAliases = map[string]string{
 	"bash": "run_command", "shell": "run_command", "execute": "run_command", "exec": "run_command",
 	"run": "run_command", "terminal": "run_command", "execute_command": "run_command",
 	"ls": "list_files", "list_dir": "list_files", "list_directory": "list_files",
-	"search": "grep", "search_files": "grep", "grep_search": "grep", "ripgrep": "grep",
+	"search": "grep", "search_files": "grep", "search_file": "grep", "grep_search": "grep", "ripgrep": "grep",
 	"glob": "find_files", "find": "find_files", "file_search": "find_files",
 }
 
@@ -46,6 +46,11 @@ var argAliases = map[string]string{
 // canonicalTool resolves a tool name a model sent.
 func canonicalTool(name string) string {
 	n := strings.ToLower(strings.TrimSpace(name))
+	// gpt-oss can leak its chat-format markers into the name, as in
+	// "read_file<|channel|>commentary".
+	if i := strings.Index(n, "<|"); i >= 0 {
+		n = strings.TrimSpace(n[:i])
+	}
 	n = strings.TrimPrefix(n, "functions.")
 	if a, ok := toolAliases[n]; ok {
 		return a
@@ -396,4 +401,30 @@ func xmlValue(s string) any {
 		}
 	}
 	return s
+}
+
+// cleanCallNames rewrites each call's name to the canonical tool name, or,
+// for a name that matches no tool, to the characters every provider accepts
+// ([a-zA-Z0-9_-]). The calls go back to the provider in the conversation
+// history, and Amazon Bedrock rejects the whole request over one bad name
+// (seen with gpt-oss-20b). It returns how many names it changed.
+func cleanCallNames(calls []hCall) int {
+	changed := 0
+	for i := range calls {
+		n := canonicalTool(calls[i].Name)
+		n = strings.Map(func(r rune) rune {
+			if r == '_' || r == '-' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+				return r
+			}
+			return -1
+		}, n)
+		if n == "" {
+			n = "unknown_tool"
+		}
+		if n != calls[i].Name {
+			calls[i].Name, calls[i].renamed = n, true
+			changed++
+		}
+	}
+	return changed
 }

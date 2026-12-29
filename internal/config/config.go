@@ -134,6 +134,13 @@ type Config struct {
 	// MaxTasks caps the plan, so a runaway planner cannot fan out hundreds
 	// of agent runs. Default 30. A bigger plan is sent back to the planner.
 	MaxTasks int `json:"max_tasks,omitempty"`
+	// SoloFirst skips the planner for round 1: one worker takes the whole
+	// goal, and the gates and verifier check the result as usual. Only if
+	// it does not pass does the planner plan the team's work for round 2,
+	// seeing the code as it is and the verifier's issues. Easy goals then
+	// cost about what one agent costs, still checked. Needs max_rounds >= 2
+	// for the team to take over.
+	SoloFirst bool `json:"solo_first,omitempty"`
 	// MaxFixTasks caps the fix tasks a verifier can create in one round.
 	// Default 10; the rest are folded into the last one.
 	MaxFixTasks int        `json:"max_fix_tasks,omitempty"`

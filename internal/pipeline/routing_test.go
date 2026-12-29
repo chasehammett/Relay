@@ -100,11 +100,35 @@ func TestDifficultyRouting(t *testing.T) {
 }
 
 func TestPlannerIsAskedForDifficultyAndBadValuesRejected(t *testing.T) {
-	if !strings.Contains(plannerPrompt("g", "f"), `"difficulty": "easy"`) {
+	if !strings.Contains(plannerPrompt("g", "f", 0), `"difficulty": "easy"`) {
 		t.Error("planner prompt does not ask for difficulty")
 	}
 	p := Plan{Tasks: []Task{{ID: "a", Instructions: "x", Difficulty: "impossible"}}}
 	if err := p.Validate(); err == nil || !strings.Contains(err.Error(), "difficulty") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// A task limit is stated before the planner plans, so it is not learned
+// from a rejected plan (which cost a second planner call per run).
+func TestPlannerIsToldTheTaskLimit(t *testing.T) {
+	if !strings.Contains(plannerPrompt("g", "f", 1), "Plan at most 1 task(s)") || strings.Contains(plannerPrompt("g", "f", 0), "Plan at most") {
+		t.Fatal("the planner prompt should state max_tasks when it is set, and only then")
+	}
+}
+
+// Workers are told the pipeline runs the checks, so a worker with no
+// command tool does not spend its turns looking for one; planners are told
+// not to ask workers to run them.
+func TestPromptsSayWhoRunsTheChecks(t *testing.T) {
+	w := workerPrompt("g", "", Task{ID: "t1"}, "", 1, []string{"go test ./..."})
+	if !strings.Contains(w, "the pipeline runs them (go test ./...)") || !strings.Contains(w, "do not look for one") {
+		t.Fatalf("worker prompt:\n%s", w)
+	}
+	if strings.Contains(workerPrompt("g", "", Task{ID: "t1"}, "", 1, nil), "runs them") {
+		t.Fatal("with no gates, the worker prompt must not promise checks")
+	}
+	if !strings.Contains(plannerPrompt("g", "f", 0), "do not tell a worker to run the tests") {
+		t.Fatal("planner prompt")
 	}
 }

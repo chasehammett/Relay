@@ -9,13 +9,20 @@ import (
 	"strings"
 )
 
-func plannerPrompt(goal, files string) string {
+// plannerPrompt asks for a plan. maxTasks, when set, is stated up front:
+// a planner that only learns the limit from a rejection costs a second call.
+func plannerPrompt(goal, files string, maxTasks int) string {
+	limit := ""
+	if maxTasks > 0 {
+		limit = fmt.Sprintf("\nPlan at most %d task(s); combine related work rather than exceed that.", maxTasks)
+	}
 	return fmt.Sprintf(`You are the PLANNER in a multi-agent coding pipeline. Do not edit any files.
 
 Break the goal into small, independent tasks that a cheaper coding agent can finish one at a time.
 Each task must be verifiable by the project's build and tests, touch as few files as possible,
 and avoid editing the same files as another task in the same dependency layer (parallel tasks are merged with git).
 Use depends_on only when a task truly needs another task's code first.
+The pipeline runs the project's checks after every task itself, and workers may have no tool to run commands, so do not tell a worker to run the tests.%s
 
 GOAL:
 %s
@@ -28,10 +35,20 @@ First say the goal back in your own words: what the person wants and why, and an
 Reply with ONLY this JSON, no prose:
 {"understanding": "the goal in your own words, with your assumptions", "summary": "one sentence", "tasks": [{"id": "t1", "title": "...", "instructions": "precise steps, file paths, function names", "acceptance": "how to tell it is done", "depends_on": [], "difficulty": "easy"}]}
 Task ids must be short and contain no spaces or slashes.
-difficulty is easy, medium or hard. Use hard for tasks with subtle logic, concurrency, security, or changes that span several modules.`, goal, files)
+difficulty is easy, medium or hard. Use hard for tasks with subtle logic, concurrency, security, or changes that span several modules.`, limit, goal, files)
 }
 
-func workerPrompt(goal, understanding string, t Task, feedback string, attempt int) string {
+// checksNote tells a worker who runs the checks. Without it, a worker with
+// no command tool told to "run go test" spends its turns looking for a way
+// (seen with Gemma 4 31B: the fix on turn five, then fifteen turns of grep).
+func checksNote(checks []string) string {
+	if len(checks) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("\nYou do not need to run the checks yourself. When you reply with your summary, the pipeline runs them (%s) and sends you any failure to fix. If you have no tool to run commands, do not look for one: make the change, then reply.\n", strings.Join(checks, "; "))
+}
+
+func workerPrompt(goal, understanding string, t Task, feedback string, attempt int, checks []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are a WORKER in a multi-agent coding pipeline. Implement exactly this task in the current checkout, nothing more.\n\n")
 	fmt.Fprintf(&b, "OVERALL GOAL (context only):\n%s\n\n", goal)
@@ -42,6 +59,7 @@ func workerPrompt(goal, understanding string, t Task, feedback string, attempt i
 	if feedback != "" {
 		fmt.Fprintf(&b, "\nATTEMPT %d. The checkout still contains the previous attempt's changes. It failed with:\n%s\nFix the cause, do not delete or weaken tests to pass.\n", attempt, feedback)
 	}
+	b.WriteString(checksNote(checks))
 	b.WriteString("\nDo not commit; the pipeline commits for you. Finish with a two-line summary of what you changed.")
 	return b.String()
 }
@@ -140,3 +158,14 @@ func diffForReview(diff string, budget int) string {
 
 // DiffForReview is diffForReview for the factory's review stations.
 func DiffForReview(diff string, budget int) string { return diffForReview(diff, budget) }
+
+// checkCommands are the gates a worker's change is checked with.
+func (p *Pipeline) checkCommands() []string {
+	var out []string
+	for _, g := range p.Cfg.Gates {
+		if g.Run != "" {
+			out = append(out, g.Run)
+		}
+	}
+	return out
+}

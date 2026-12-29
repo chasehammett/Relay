@@ -26,6 +26,20 @@ import (
 // unless all is set. When no exact match exists, a match that differs only
 // in trailing whitespace or line endings is accepted if it is unique: open
 // models often drop a trailing space or turn tabs at line ends into nothing.
+// notFound explains an edit whose old text is not in the file.
+func notFound(p, src, old, repl string) error {
+	// A model that already made this change, and lost track, would
+	// otherwise retry it until its turns run out.
+	if i := strings.Index(src, repl); strings.TrimSpace(repl) != "" && i >= 0 {
+		return fmt.Errorf("this edit is already applied: old was not found in %s, but new is already there at line %d. Do not repeat it; go on to the next step, or reply with your summary if the task is finished", p, strings.Count(src[:i], "\n")+1)
+	}
+	msg := fmt.Sprintf("old was not found in %s. It must match the file exactly, including indentation", p)
+	if near := nearest(src, old); near != "" {
+		return fmt.Errorf("%s. The closest lines in the file are these; copy old from them exactly (without the line numbers):\n%s", msg, near)
+	}
+	return fmt.Errorf("%s; read the file again and copy the lines", msg)
+}
+
 func editFile(root, p, old, repl string, all bool) (string, error) {
 	full, err := safePath(root, p)
 	if err != nil {
@@ -41,10 +55,13 @@ func editFile(root, p, old, repl string, all bool) (string, error) {
 	if old == "" {
 		return "", errors.New("old is empty; give the exact text to replace, or use write_file for a new file")
 	}
+	src := string(data)
 	if old == repl {
+		if strings.Contains(src, old) {
+			return "", fmt.Errorf("old and new are the same; nothing would change. %s already contains this text, so if it is the change you wanted, that part is done: go on to the next step, or reply with your summary if the task is finished", p)
+		}
 		return "", errors.New("old and new are the same; nothing would change")
 	}
-	src := string(data)
 	n := strings.Count(src, old)
 	switch {
 	case n == 1 || (n > 1 && all):
@@ -62,11 +79,7 @@ func editFile(root, p, old, repl string, all bool) (string, error) {
 	}
 	start, end, ok := looseMatch(src, old)
 	if !ok {
-		msg := fmt.Sprintf("old was not found in %s. It must match the file exactly, including indentation", p)
-		if near := nearest(src, old); near != "" {
-			return "", fmt.Errorf("%s. The closest lines in the file are these; copy old from them exactly (without the line numbers):\n%s", msg, near)
-		}
-		return "", fmt.Errorf("%s; read the file again and copy the lines", msg)
+		return "", notFound(p, src, old, repl)
 	}
 	out := src[:start] + repl + src[end:]
 	if err := os.WriteFile(full, []byte(out), 0o644); err != nil {

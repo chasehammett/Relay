@@ -3,7 +3,10 @@
 
 package agent
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // editFailure names why an edit_file or write_file call failed, from the
 // error text editFile and writeFile return. The names are stable: they go
@@ -11,6 +14,8 @@ import "strings"
 // the harness without keeping any of the code.
 func editFailure(text string) string {
 	switch {
+	case strings.Contains(text, "this edit is already applied"):
+		return "already_applied"
 	case strings.Contains(text, "was not found in"):
 		return "old_not_found"
 	case strings.Contains(text, "occurs ") && strings.Contains(text, " times in "):
@@ -51,6 +56,7 @@ func (st *HarnessStats) Add(o *HarnessStats) {
 	st.Required += o.Required
 	st.Unparsed += o.Unparsed
 	st.NoEdits += o.NoEdits
+	st.Repeats += o.Repeats
 	for k, n := range o.EditFailures {
 		if st.EditFailures == nil {
 			st.EditFailures = map[string]int{}
@@ -64,4 +70,19 @@ func (st *HarnessStats) countEditFailure(reason string) {
 		st.EditFailures = map[string]int{}
 	}
 	st.EditFailures[reason]++
+}
+
+// noteRepeat adds a warning to a failed call's result when the model has
+// already made this exact call and it failed then too.
+func (st *HarnessStats) noteRepeat(c hCall, text string) string {
+	if st.failed == nil {
+		st.failed = map[string]int{}
+	}
+	key := canonicalTool(c.Name) + "\x00" + c.Args
+	st.failed[key]++
+	if n := st.failed[key]; n > 1 {
+		st.Repeats++
+		return fmt.Sprintf("%s\n\nYou have made this exact call %d times, and it failed each time. Repeating it will not help: read the file again to see what it contains now, try something different, or reply with your summary if the task is finished.", text, n)
+	}
+	return text
 }

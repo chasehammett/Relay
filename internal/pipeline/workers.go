@@ -234,7 +234,7 @@ func (p *Pipeline) attempt(ctx context.Context, o *Outcome, t Task, dir, branch 
 	p.logf("  [%s] attempt %d with %s (%s)", t.ID, o.Attempts, a.Name(), role)
 	seat := p.seatAs(t.ID, fmt.Sprintf("builder on %s: %s", t.ID, t.Title), t.ID, dir)
 	c := callInfo{role: role, task: t.ID, attempt: o.Attempts, dir: dir, check: p.gateCheck(dir),
-		prompt: workerPrompt(p.goal, p.understanding, t, feedback, n) + p.teamSection(a, seat)}
+		prompt: workerPrompt(p.goal, p.understanding, t, feedback, n, p.checkCommands()) + p.teamSection(a, seat)}
 	if seat != nil {
 		c.member = seat
 	}

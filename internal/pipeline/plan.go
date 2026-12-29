@@ -30,6 +30,9 @@ type Plan struct {
 	Understanding string `json:"understanding,omitempty"`
 	Summary       string `json:"summary"`
 	Tasks         []Task `json:"tasks"`
+	// Solo marks the one-task plan of a solo_first run's first round, which
+	// no planner made.
+	Solo bool `json:"solo,omitempty"`
 }
 
 // Validate checks ids are present and unique, dependencies exist, and there are no cycles.

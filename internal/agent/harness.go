@@ -36,7 +36,10 @@ type hMsg struct {
 }
 
 // hCall is one tool call. Args is the raw JSON the model sent.
-type hCall struct{ ID, Name, Args string }
+type hCall struct {
+	ID, Name, Args string
+	renamed        bool // cleanCallNames changed Name; counts as a repair
+}
 
 // hTurn is what one model turn returned.
 type hTurn struct {
@@ -77,6 +80,12 @@ type HarnessStats struct {
 	// EditFailures counts failed edit_file and write_file calls by reason
 	// (see editFailure). It holds no paths or code, so it is safe to keep.
 	EditFailures map[string]int `json:"edit_failures,omitempty"`
+	// Repeats counts tool calls that repeated an earlier call exactly
+	// (same tool, same arguments) after it had failed. The model is told
+	// that repeating it will not help.
+	Repeats int `json:"repeats,omitempty"`
+
+	failed map[string]int // failed calls by tool and arguments, this run
 }
 
 // HarnessEvent is one step of the loop, for live display (relay agent).
@@ -200,6 +209,7 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 			msgs = append(msgs, hMsg{Role: "assistant", Text: t.Text}, hMsg{Role: "user", Text: unparsedCall})
 			continue
 		}
+		cleanCallNames(t.Calls)
 		msgs = append(msgs, hMsg{Role: "assistant", Text: t.Text, Calls: t.Calls})
 		if len(t.Calls) > 0 {
 			msgs = append(msgs, h.runCalls(ctx, req, t, tools, st, resultCap, emit)...)
@@ -264,6 +274,9 @@ func (h harness) runCalls(ctx context.Context, req Request, t hTurn, tools []too
 	var out []hMsg
 	for _, c := range t.Calls {
 		text, isErr, repaired := h.call(ctx, req, c, tools)
+		if isErr {
+			text = st.noteRepeat(c, text)
+		}
 		st.ToolCalls++
 		if repaired {
 			st.Repaired++
@@ -347,7 +360,7 @@ func (h harness) call(ctx context.Context, req Request, c hCall, tools []toolSpe
 	if !teamToolNames[name] { // aliases are for file tools; "text" means content there, not here
 		in = canonicalArgs(name, in)
 	}
-	repaired = repaired || name != c.Name
+	repaired = repaired || name != c.Name || c.renamed
 	if why := preToolHook(ctx, h.toolsCfg, dir, name, in); why != "" {
 		return "error: the pre_tool hook blocked this call: " + why, true, repaired
 	}

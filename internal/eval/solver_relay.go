@@ -47,7 +47,10 @@ type Orchestration struct {
 	// StrayDiscarded counts uncommitted paths cleared from the integration
 	// checkout before merges. TaskErrors holds each task that did not land's
 	// error, redacted and clipped, such as a merge Git refused.
-	StrayDiscarded   int                   `json:"stray_discarded,omitempty"`
+	StrayDiscarded int `json:"stray_discarded,omitempty"`
+	// TeamTookOver: a solo_first run's solo attempt did not pass and the
+	// planner's team took round 2.
+	TeamTookOver     bool                  `json:"team_took_over,omitempty"`
 	TaskErrors       []string              `json:"task_errors,omitempty"`
 	CandidatePatches []workspace.Candidate `json:"candidate_patches,omitempty"`
 
@@ -67,7 +70,7 @@ func orchestrationFrom(rep *pipeline.Report) *Orchestration {
 	if len(summary) > 600 {
 		summary = append(summary[:600], '…')
 	}
-	o.VerifierSummary, o.VerifierSkipped = string(summary), rep.VerifierSkipped
+	o.VerifierSummary, o.VerifierSkipped, o.TeamTookOver = string(summary), rep.VerifierSkipped, rep.TeamTookOver
 	for _, t := range rep.Outcomes {
 		if t.Candidate != nil {
 			o.HeldCandidates++

@@ -12,6 +12,7 @@ relay spends tokens in three places: planning and judging, which a strong model 
 | **Fixed text first** | Every station prompt starts with the playbook and the rules, and ends with the item. A local server with prefix caching (vLLM, SGLang) reuses the start across items. | `stagePrompt` in `stages.go` |
 | **Judges read, they do not work** | Planners and verifiers get read-only tools. Claude Code runs them in plan mode and Codex in a read-only sandbox (`read_only_args`), so a judge never spends turns editing. | [HARNESS.md](HARNESS.md#what-it-does) |
 | **Fix inside the call** | The gates run inside a worker's call before it may finish, so most broken attempts are fixed in the same conversation instead of costing a new attempt. | [HARNESS.md](HARNESS.md#what-it-does) |
+| **One agent first, the team on evidence** | With `solo_first`, round 1 skips the planner: one worker takes the whole goal, the gates run inside its call, and the verifier checks the merged result as usual. Only if it does not pass does the planner plan round 2 for the team, seeing the code as it is and the verifier's reasons. On three small Go bugs it solved all 45 runs at 41% to 87% of full relay's cost (see [benchmark results](benchmark-results/README.md)). | `firstPlan` and `teamTakesOver` in `planner.go` |
 | **Cheap first, strong on evidence** | A station's `cascade` gives the first visit to the cheapest model and a rework to the next. A worker `pool` spreads tasks, and `by_difficulty` sends only hard tasks to the strong model. | [FACTORY.md](FACTORY.md#the-blueprint) |
 | **Let the results pick** | `relay tune` makes the worker the cheapest agent per resolved task that is not significantly worse than the strongest. | [README](../README.md#use-it) |
 | **Limits** | `budget_usd` is checked after every model turn, counting calls still in flight. `max_concurrency` keeps a local server's batch full without queueing past it. | [DESIGN.md](DESIGN.md#configuration-reference) |
@@ -51,3 +52,5 @@ Prices change often, so relay ships none for hosted models. Copy each model's in
 | `prompt_cache` | on for Anthropic's API, off for other servers | mark `anthropic` requests for the prompt cache |
 | `context_tokens` | 32768 (`openai`), 200000 (`anthropic`), 128000 (`bedrock`) | the model's window; sizes prompts and compaction |
 | `read_only_args` | none | flags for a CLI agent's read-only calls, e.g. `["--permission-mode", "plan"]` |
+| `solo_first` | off | one worker tries the whole goal before any planning; the team takes over only if it does not pass (needs `max_rounds` of 2 or more) |
+| `extra_body` | none | extra request fields for an `openai` agent, such as pinning OpenRouter to one host |
