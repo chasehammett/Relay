@@ -1,0 +1,149 @@
+{
+  "relay_revision": "7da4609",
+  "gpu": "RTX 5090 32 GB",
+  "ollama": "0.40.22",
+  "model": "qwen3-coder:30b",
+  "digest": "06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",
+  "settings": {
+    "context_tokens": 4096,
+    "output_tokens_per_reply": 512,
+    "max_turns": 12,
+    "call_retries": 0,
+    "max_tasks": 1,
+    "same_file_hints_in_both_arms": true
+  },
+  "attempts": [
+    {
+      "instance_id": "fixture-1edbc95bd84f",
+      "solver": "relay-qwen",
+      "seed": 1,
+      "time": "2026-12-28T19:40:58.171878-10:00",
+      "resolved": false,
+      "status": "empty_patch",
+      "f2p_passed": 0,
+      "f2p_total": 1,
+      "p2p_passed": 3,
+      "p2p_total": 3,
+      "failed_f2p": [
+        "relay.local/calc::TestClampAboveUpperBound"
+      ],
+      "cost_usd": 0,
+      "solve_ms": 27627,
+      "model_patch": "",
+      "orchestration": {
+        "rounds": 1,
+        "planned_tasks": 1,
+        "fix_tasks": 0,
+        "landed": 0,
+        "landed_first_try": 0,
+        "landed_after_retry": 0,
+        "landed_via_escalation": 0,
+        "failed": 1,
+        "skipped": 0,
+        "conflict_redos": 1,
+        "gates_pass": false,
+        "verifier_pass": false,
+        "self_pass": false,
+        "verifier_summary": "Nothing landed on the integration branch. Verification skipped.",
+        "verifier_skipped": true,
+        "call_retries": 0,
+        "fallbacks": 0,
+        "breaker_trips": 0,
+        "routed_by_difficulty": 0
+      }
+    },
+    {
+      "instance_id": "fixture-1edbc95bd84f",
+      "solver": "solo-local",
+      "seed": 1,
+      "time": "2026-12-28T19:41:26.344685-10:00",
+      "resolved": true,
+      "status": "resolved",
+      "f2p_passed": 1,
+      "f2p_total": 1,
+      "p2p_passed": 3,
+      "p2p_total": 3,
+      "cost_usd": 0,
+      "solve_ms": 3096,
+      "model_patch": "diff --git a/clamp.go b/clamp.go\nindex c679e36..71a79a4 100644\n--- a/clamp.go\n+++ b/clamp.go\n@@ -6,7 +6,7 @@ func Clamp(v, lower, upper int) int {\n \t\treturn lower\n \t}\n \tif v > upper {\n-\t\treturn lower\n+\t\treturn upper\n \t}\n \treturn v\n }\n",
+      "harness": {
+        "turns": 7,
+        "tool_calls": 6,
+        "tool_errors": 1,
+        "repaired": 0,
+        "truncated": 0,
+        "compactions": 0,
+        "edits": 1,
+        "checks": 0,
+        "checks_failed": 0
+      }
+    }
+  ],
+  "calls": [
+    {
+      "role": "planner",
+      "turns": 4,
+      "tool_errors": 0,
+      "successful_edits": 2
+    },
+    {
+      "role": "worker",
+      "turns": 6,
+      "tool_errors": 0,
+      "successful_edits": 2
+    },
+    {
+      "role": "worker",
+      "turns": 9,
+      "tool_errors": 1,
+      "successful_edits": 2
+    }
+  ],
+  "timing": {
+    "median_tunneled_http_ms": 344.4305,
+    "inference_probes": [
+      {
+        "sample": 1,
+        "to_headers_ms": 50518.962,
+        "total_ms": 50519.071,
+        "total_duration_ms": 50227.157,
+        "load_duration_ms": 29380.425,
+        "prompt_eval_duration_ms": 19704.274,
+        "eval_duration_ms": 1141.365,
+        "client_minus_server_ms": 291.914,
+        "input_tokens": 15,
+        "output_tokens": 3
+      },
+      {
+        "sample": 2,
+        "to_headers_ms": 356.166,
+        "total_ms": 356.291,
+        "total_duration_ms": 11.103,
+        "load_duration_ms": 0.504,
+        "prompt_eval_duration_ms": 3.293,
+        "eval_duration_ms": 6.212,
+        "client_minus_server_ms": 345.188,
+        "input_tokens": 15,
+        "output_tokens": 3
+      },
+      {
+        "sample": 3,
+        "to_headers_ms": 356.515,
+        "total_ms": 356.601,
+        "total_duration_ms": 11.186,
+        "load_duration_ms": 0.451,
+        "prompt_eval_duration_ms": 3.29,
+        "eval_duration_ms": 6.234,
+        "client_minus_server_ms": 345.415,
+        "input_tokens": 15,
+        "output_tokens": 3
+      }
+    ]
+  },
+  "vast": {
+    "balance_before_usd": 9.71,
+    "balance_after_usd": 9.13,
+    "observed_delta_usd": 0.58,
+    "rental_destroyed": true
+  }
+}
