@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chasehammett/relay/internal/workspace"
+
 	"github.com/chasehammett/relay/internal/factory"
 )
 
@@ -93,7 +95,7 @@ func TestGardenCommand(t *testing.T) {
 	if out, err := run("garden", "-add"); err != nil || !strings.Contains(out, "nothing new") {
 		t.Fatalf("empty garden -add: %v %s", err, out)
 	}
-	dir := filepath.Join(repo, ".relay", "factory")
+	dir := filepath.Join(workspace.StateDir(repo), "factory")
 	os.MkdirAll(dir, 0o755)
 	f, _ := os.OpenFile(filepath.Join(dir, "lessons.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	for _, item := range []string{"i1", "i2", "i3"} {

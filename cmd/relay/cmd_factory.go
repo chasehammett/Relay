@@ -35,7 +35,7 @@ const factoryUsage = `relay factory: work items on the line
   relay factory run [-until-idle]                 run the line without the panel
   relay factory graph [-format mermaid|dot]       draw the blueprint as a graph
   relay factory lint                              warn about blueprint shapes that are probably mistakes
-  relay factory vault                             rewrite .relay/vault, the line as an ICM / Obsidian vault
+  relay factory vault                             rewrite .git/relay/vault, the line as an ICM / Obsidian vault
   relay factory issues                            open issues on GitHub or GitLab
   relay factory import <number> ...               queue issues as work items
   relay factory pr <id>                           push an item's branch and open a pull or merge request

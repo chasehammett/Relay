@@ -18,12 +18,12 @@ import (
 	"time"
 )
 
-// Store keeps items as JSON files under <repo>/.relay/factory/items/<id>/,
+// Store keeps items as JSON files under <git dir>/relay/factory/items/<id>/,
 // with each stage's output beside them, and appends every change to
 // events.jsonl. One process owns a store at a time (relay serve or relay
 // factory run); a lock file enforces that.
 type Store struct {
-	Dir string // .relay/factory
+	Dir string // .git/relay/factory
 
 	mu    sync.Mutex
 	items map[string]*Item

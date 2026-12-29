@@ -11,7 +11,7 @@ Do not load: the panel UI and the pipeline's internals.
 
 ## Process
 
-1. The store under `.relay/factory` is the truth; the vault is a mirror rebuilt from it.
+1. The store under `.git/relay/factory` is the truth; the vault is a mirror rebuilt from it.
 2. The vault is an ICM workspace: a small `AGENTS.md`, pointer files, a contract on every station, a check line on every visit, and links that resolve (`TestVaultIsAWalkableWorkspace`).
 3. Line behaviour is tested end to end on real repositories in the factory tests; the multi-agent simulation (`make sim`) drives the built binary.
 

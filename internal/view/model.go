@@ -56,7 +56,7 @@ type AgentCost struct {
 	Time            time.Duration
 }
 
-// Load reads a run directory (.relay/runs/<run-id>).
+// Load reads a run directory (.git/relay/runs/<run-id>).
 func Load(runDir string) (*Page, error) {
 	b, err := os.ReadFile(filepath.Join(runDir, "report.json"))
 	if err != nil {

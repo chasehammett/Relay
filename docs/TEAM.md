@@ -19,7 +19,7 @@ Turn this on, and the agents of a run (or every station on the factory floor) wo
 
 ## The team channel
 
-Each run has a channel, `.relay/runs/<run>/team.jsonl`. On the factory floor every station and every relay station's agents share one, `.relay/factory/team.jsonl`. It is a log of messages, each with a sender, an optional recipient, a kind and the files it is about.
+Each run has a channel, `.git/relay/runs/<run>/team.jsonl`. On the factory floor every station and every relay station's agents share one, `.git/relay/factory/team.jsonl`. It is a log of messages, each with a sender, an optional recipient, a kind and the files it is about.
 
 | kind | who posts it |
 | --- | --- |
@@ -87,7 +87,7 @@ Browser tests are an option, not the default. For a web app where a click-throug
 - Proof is the command exiting 0 and leaving at least one file. Its output alone does not count.
 - The verifier sees the command, how it ended, the evidence files and the text of small ones (reports, logs, JSON).
 - With `required: true`, a round without proof does not pass, whatever the verifier says. The next round gets a fix task saying what was missing.
-- The evidence stays in `.relay/runs/<run>/proof/round-N/`, and `report.json` lists it.
+- The evidence stays in `.git/relay/runs/<run>/proof/round-N/`, and `report.json` lists it.
 
 On the factory line, a gate station with `"proof": true` is a proof station. It passes only with evidence and keeps the evidence with the item, where the item's **Proof** tab lists it. The panel serves those files only from inside that visit's folder, as plain text, or as an image when a test wrote one.
 

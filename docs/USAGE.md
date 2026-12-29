@@ -36,7 +36,7 @@ relay pr   <run-id>                          # push the result and open a GitHub
 relay survey                             # run the project's checks, read its code and plan documents: no model calls
 relay survey -goals 5 -focus "security"  # then one read-only planner call turns the findings into goals
 relay survey -goals 5 -queue             # and queues them on the factory line
-relay run -goal-file .relay/survey/<time>/goal-1.md
+relay run -goal-file .git/relay/survey/<time>/goal-1.md
 ```
 
 The deterministic pass costs nothing and does most of the work:
@@ -46,13 +46,13 @@ The deterministic pass costs nothing and does most of the work:
 - **Markers.** TODO, FIXME, HACK and XXX in tracked code, one finding per file.
 - **Agent instructions.** Problems the ICM walk test finds (`relay icm check`).
 
-Every finding has a stable id, so a goal can say which findings it covers. With `-goals`, the planner writes each goal with numbered requirements (`R1: ...`, `[regression]` for behaviour that must keep working), a check command, a route (`solo` for one area, `team` for several independent parts) and a size, and lists separately the work only a person can do: an owner's token, a vendor account, an outside test. The call is read-only and stops at `-budget` (default $0.10). Everything is written to `.relay/survey/<time>/` (`survey.json`, `SURVEY.md`, `goal-N.md`), which git status ignores.
+Every finding has a stable id, so a goal can say which findings it covers. With `-goals`, the planner writes each goal with numbered requirements (`R1: ...`, `[regression]` for behaviour that must keep working), a check command, a route (`solo` for one area, `team` for several independent parts) and a size, and lists separately the work only a person can do: an owner's token, a vendor account, an outside test. The call is read-only and stops at `-budget` (default $0.10). Everything is written to `.git/relay/survey/<time>/` (`survey.json`, `SURVEY.md`, `goal-N.md`), which git status ignores.
 
 ## What else it does
 
 - **Interrupted, or crashed?** Ctrl-C stops cleanly (agent processes included). A checkpoint is written after every task. `relay resume <run-id>` keeps what landed, checking git itself in case relay was killed between a merge and its checkpoint, and redoes only the rest.
 - **Cost.** Bedrock and OpenAI-compatible agents are metered from token usage and checked against `budget_usd` after every model turn. Claude Code is metered when its agent sets `"output": "claude-json"` (the default from `relay init`); other CLI agents count as $0.
-- **What happened.** `.relay/runs/<id>/` holds `events.jsonl` (every run and task state change), `ledger.jsonl` (every agent call: tokens, cost, duration) and `trace.jsonl` (OpenTelemetry spans), all joined by run, trace and span ids.
+- **What happened.** `.git/relay/runs/<id>/` holds `events.jsonl` (every run and task state change), `ledger.jsonl` (every agent call: tokens, cost, duration) and `trace.jsonl` (OpenTelemetry spans), all joined by run, trace and span ids.
 - **Replay.** `relay run -record calls.jsonl` saves every agent call and the change it made. `relay run -replay calls.jsonl` plays the run back offline, with no agents, keys or network, so a real run becomes a regression test.
 - **Faster gates.** A gate with `"scope": "changed"` runs only on what the task touched: `{packages}` becomes the changed Go packages and `{files}` the changed files. The merged result is always checked with the full gate.
 - **Pull requests.** `relay pr` uses `GITHUB_TOKEN`, `GH_TOKEN` or your `gh` login. A run that did not pass verification opens as a draft. [`examples/github-actions/relay-on-label.yml`](../examples/github-actions/relay-on-label.yml) runs relay on any issue labelled `relay` and opens the PR.

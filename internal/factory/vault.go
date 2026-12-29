@@ -11,7 +11,7 @@ package factory
 // no memory of the run can walk it cold: open AGENTS.md, follow the
 // catalogs, read any item's documents in the order they were made.
 //
-// It is a mirror. The store under .relay/factory stays the source of
+// It is a mirror. The store under .git/relay/factory stays the source of
 // truth; the vault is rewritten from it and safe to delete.
 
 import (
@@ -27,7 +27,7 @@ import (
 	"github.com/chasehammett/relay/internal/icm"
 )
 
-// VaultDir is where the line's vault lives: <repo>/.relay/vault.
+// VaultDir is where the line's vault lives: <git dir>/relay/vault.
 func (f *Foreman) VaultDir() string { return filepath.Join(filepath.Dir(f.Store.Dir), "vault") }
 
 // stageNote is a station's note name: its place on the line and its name,
@@ -110,7 +110,7 @@ func (f *Foreman) writeVaultLine(cfg *config.Config, dir string) error {
 	entry.WriteString(`# Software factory
 
 This folder is the line written out as plain Markdown: an ICM workspace. It
-mirrors relay's store under .relay/factory, is rewritten as work moves, and is
+mirrors relay's store under .git/relay/factory, is rewritten as work moves, and is
 safe to delete. Open it in Obsidian to browse it as a graph.
 
 ## Walk it

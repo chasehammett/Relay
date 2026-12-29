@@ -82,7 +82,7 @@ func TestTaskCommitMergeAndCleanup(t *testing.T) {
 	if st := sh(t, dir, "status", "--porcelain"); st != "" {
 		t.Fatalf(".relay should be excluded from status, got %q", st)
 	}
-	if wl := sh(t, dir, "worktree", "list"); strings.Contains(wl, ".relay") {
+	if wl := sh(t, dir, "worktree", "list"); strings.Contains(wl, "relay/runs") {
 		t.Fatalf("worktrees left: %s", wl)
 	}
 	// Opening again must not duplicate the exclude line.
@@ -160,5 +160,34 @@ func TestGitKeepsStderrOut(t *testing.T) {
 	}
 	if _, err := Git(ctx, GitCmd{}, "no-such-command"); err == nil || !strings.Contains(err.Error(), "git no-such-command") {
 		t.Errorf("a failure names the command: %v", err)
+	}
+}
+
+// Relay's files live in the git directory; an older checkout's .relay line
+// moves there once, and its runs are still found where they are.
+func TestStateDirAndLegacy(t *testing.T) {
+	dir := t.TempDir()
+	if got := StateDir(dir); got != filepath.Join(dir, ".relay") {
+		t.Errorf("outside a checkout: %s", got)
+	}
+	sh(t, dir, "init", "-q")
+	want := filepath.Join(dir, ".git", "relay")
+	if got := StateDir(dir); got != want {
+		t.Fatalf("a checkout initialised later: %s, want %s", got, want)
+	}
+	os.MkdirAll(filepath.Join(dir, ".relay", "factory", "items"), 0o755)
+	os.MkdirAll(filepath.Join(dir, ".relay", "runs", "old-run"), 0o755)
+	moved, err := MoveLegacyState(dir)
+	if err != nil || len(moved) != 1 || moved[0] != "factory" || !dirExists(filepath.Join(want, "factory", "items")) {
+		t.Fatalf("moved %v %v", moved, err)
+	}
+	if again, _ := MoveLegacyState(dir); len(again) != 0 {
+		t.Errorf("moved twice: %v", again)
+	}
+	if got := RunDirOf(dir, "old-run"); got != filepath.Join(dir, ".relay", "runs", "old-run") {
+		t.Errorf("an old run: %s", got)
+	}
+	if got := RunDirOf(dir, "new-run"); got != filepath.Join(want, "runs", "new-run") {
+		t.Errorf("a new run: %s", got)
 	}
 }

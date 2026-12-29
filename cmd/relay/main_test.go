@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chasehammett/relay/internal/workspace"
+
 	"github.com/chasehammett/relay/internal/agent"
 	"github.com/chasehammett/relay/internal/factory"
 )
@@ -115,15 +117,15 @@ esac
 	if wt := git("worktree", "list"); strings.Count(wt, "\n") != 0 {
 		t.Fatalf("worktrees left behind:\n%s", wt)
 	}
-	traces, _ := filepath.Glob(filepath.Join(repo, ".relay", "runs", "*", "trace.jsonl"))
+	traces, _ := filepath.Glob(filepath.Join(workspace.StateDir(repo), "runs", "*", "trace.jsonl"))
 	if len(traces) != 1 {
 		t.Fatalf("trace files: %v", traces)
 	}
 	if b, _ := os.ReadFile(traces[0]); !strings.Contains(string(b), "invoke_workflow relay") {
 		t.Fatal("trace file has no workflow span")
 	}
-	runs, _ := filepath.Glob(filepath.Join(repo, ".relay", "runs", "*", "report.json"))
-	ledgers, _ := filepath.Glob(filepath.Join(repo, ".relay", "runs", "*", "ledger.jsonl"))
+	runs, _ := filepath.Glob(filepath.Join(workspace.StateDir(repo), "runs", "*", "report.json"))
+	ledgers, _ := filepath.Glob(filepath.Join(workspace.StateDir(repo), "runs", "*", "ledger.jsonl"))
 	if len(runs) != 1 || len(ledgers) != 1 {
 		t.Fatalf("report=%v ledger=%v", runs, ledgers)
 	}
@@ -202,7 +204,7 @@ echo '{"pass":true,"summary":"ok","issues":[]}'
 	id := regexp.MustCompile(`relay resume (\S+)`).FindStringSubmatch(string(out))[1]
 
 	// RLY-LC-01: the interrupted run left its view and an interrupted record.
-	runDir := filepath.Join(repo, ".relay", "runs", id)
+	runDir := filepath.Join(workspace.StateDir(repo), "runs", id)
 	view, err := os.ReadFile(filepath.Join(runDir, "RUN.md"))
 	if err != nil || !strings.Contains(string(view), "| Phase | interrupted, round 1 |") ||
 		!strings.Contains(string(view), "`relay resume "+id+"`") || !strings.Contains(string(view), "r1 `a` merged") {
@@ -394,7 +396,7 @@ func TestSecretsAreRedactedFromRunFiles(t *testing.T) {
 	if !strings.Contains(string(out), "[REDACTED]") {
 		t.Errorf("expected the leaked value to show as [REDACTED]:\n%s", out)
 	}
-	filepath.WalkDir(filepath.Join(repo, ".relay", "runs"), func(p string, d os.DirEntry, err error) error {
+	filepath.WalkDir(filepath.Join(workspace.StateDir(repo), "runs"), func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || strings.Contains(p, string(filepath.Separator)+"wt"+string(filepath.Separator)) {
 			return nil
 		}
@@ -419,8 +421,8 @@ func TestRunFilesShareIDs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run: %v\n%s", err, out)
 	}
-	runs, _ := os.ReadDir(filepath.Join(repo, ".relay", "runs"))
-	dir := filepath.Join(repo, ".relay", "runs", runs[0].Name())
+	runs, _ := os.ReadDir(filepath.Join(workspace.StateDir(repo), "runs"))
+	dir := filepath.Join(workspace.StateDir(repo), "runs", runs[0].Name())
 	lines := func(name string) []map[string]any {
 		b, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {

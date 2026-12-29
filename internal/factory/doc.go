@@ -7,7 +7,7 @@
 // Files by job:
 //
 //	item.go          work items, their statuses and history
-//	store.go         items on disk under .relay/factory, plus the event log
+//	store.go         items on disk under .git/relay/factory, plus the event log
 //	foreman.go       the line itself: configuration, starting and stopping, running until idle
 //	dispatch.go      each pass of the scheduler: which queued items may move, and starting them
 //	orchestrator.go  the Orchestrator: a brief reviewed as a plan without a model, then sent to the line

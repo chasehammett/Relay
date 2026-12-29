@@ -40,7 +40,7 @@ func (s *Server) rootFiles(ctx context.Context, root string) (string, []string, 
 	switch root {
 	case "", "repo":
 		all, err := workspace.Files(ctx, s.F.Repo)
-		// .relay is relay's own working area (worktrees, the store); the
+		// .relay holds relay's worktrees (older versions kept records there too); the
 		// vault has its own root.
 		files := all[:0]
 		for _, f := range all {

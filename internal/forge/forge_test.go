@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chasehammett/relay/internal/workspace"
+
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/factory"
 	"github.com/chasehammett/relay/internal/pipeline"
@@ -165,7 +167,7 @@ func line(t *testing.T, intake *config.Intake) (*factory.Foreman, string) {
 	run(t, repo, "init", "-q", "-b", "main")
 	run(t, repo, "commit", "-q", "--allow-empty", "-m", "init")
 	run(t, repo, "remote", "add", "origin", origin)
-	store, err := factory.OpenStore(filepath.Join(repo, ".relay", "factory"))
+	store, err := factory.OpenStore(filepath.Join(workspace.StateDir(repo), "factory"))
 	if err != nil {
 		t.Fatal(err)
 	}

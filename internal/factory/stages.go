@@ -173,7 +173,7 @@ func (f *Foreman) agentCallWith(ctx context.Context, it *Item, st config.Stage, 
 	cfg := f.config()
 	pb := ResolvePlaybook(st.Playbook, st.Name, cfg.Factory.PlaybooksDir, f.Repo)
 	ref := codeRef(it)
-	dir := filepath.Join(f.Store.ItemDir(it.ID), "wt", fmt.Sprintf("%s-%d%s", st.Name, visit, tag))
+	dir := filepath.Join(workspace.WorktreeRoot(f.Repo), it.ID, fmt.Sprintf("%s-%d%s", st.Name, visit, tag))
 	_ = os.RemoveAll(dir)
 	if err := workspace.Checkout(ctx, f.Repo, dir, ref); err != nil {
 		return outcome{result: "error", summary: "checkout failed: " + err.Error(), agent: ag.Name()}
@@ -405,7 +405,7 @@ func traceText(e agent.HarnessEvent) string {
 // runGateStage runs a shell command on the item's code.
 func (f *Foreman) runGateStage(ctx context.Context, it *Item, st config.Stage, visit int) outcome {
 	ref := codeRef(it)
-	dir := filepath.Join(f.Store.ItemDir(it.ID), "wt", fmt.Sprintf("%s-%d", st.Name, visit))
+	dir := filepath.Join(workspace.WorktreeRoot(f.Repo), it.ID, fmt.Sprintf("%s-%d", st.Name, visit))
 	_ = os.RemoveAll(dir)
 	if err := workspace.Checkout(ctx, f.Repo, dir, ref); err != nil {
 		return outcome{result: "error", summary: "checkout failed: " + err.Error()}

@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chasehammett/relay/internal/workspace"
+
 	"github.com/chasehammett/relay/internal/agent"
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/runrecord"
@@ -118,7 +120,7 @@ func newRig(t *testing.T, bp config.Factory, agents map[string]*scripted) *rig {
 			return agents[name].agent(name), nil
 		})
 	}
-	store, err := OpenStore(filepath.Join(repo, ".relay", "factory"))
+	store, err := OpenStore(filepath.Join(workspace.StateDir(repo), "factory"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -603,11 +605,11 @@ func TestRealRelayStage(t *testing.T) {
 	if out := run(t, r.repo, "git", "show", got.Branch+":feature.txt"); out != "built by w" {
 		t.Errorf("branch content %q", out)
 	}
-	if _, err := os.Stat(filepath.Join(r.repo, ".relay", "runs", got.RunIDs[0], "report.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(workspace.StateDir(r.repo), "runs", got.RunIDs[0], "report.json")); err != nil {
 		t.Errorf("the run should leave its report for relay view: %v", err)
 	}
 	// The Line writes the same records as `relay run` (internal/runrecord).
-	runDir := filepath.Join(r.repo, ".relay", "runs", got.RunIDs[0])
+	runDir := filepath.Join(workspace.StateDir(r.repo), "runs", got.RunIDs[0])
 	view, err := os.ReadFile(filepath.Join(runDir, "RUN.md"))
 	if err != nil || !strings.Contains(string(view), "| Workflow | line build for item "+it.ID) || !strings.Contains(string(view), "Review the change") {
 		t.Errorf("RUN.md from the Line: %v\n%s", err, view)

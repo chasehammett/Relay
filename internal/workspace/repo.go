@@ -85,7 +85,7 @@ func Git(ctx context.Context, c GitCmd, args ...string) (string, error) {
 }
 
 // Open prepares a run: records the base commit, creates the integration
-// branch and its worktree under .relay/ (excluded from git status).
+// branch and its worktree under StateDir.
 func Open(ctx context.Context, dir, runID string) (*Repo, error) {
 	if dirty, _ := git(ctx, dir, "status", "--porcelain", "--untracked-files=no"); dirty != "" {
 		return nil, fmt.Errorf("working tree has uncommitted changes; commit or stash first (relay starts from HEAD)")
@@ -114,7 +114,7 @@ func OpenAt(ctx context.Context, dir, runID, ref string) (*Repo, error) {
 	}
 	r := &Repo{Root: root, RunID: runID, Base: base, mu: rootLock(root),
 		Integration: "relay/" + runID + "/integration",
-		worktrees:   filepath.Join(root, ".relay", "runs", runID, "wt")}
+		worktrees:   filepath.Join(WorktreeRoot(root), runID)}
 	r.IntegDir = filepath.Join(r.worktrees, "integration")
 	r.mu.Lock()
 	_, err = git(ctx, root, "worktree", "add", "-b", r.Integration, r.IntegDir, base)
@@ -125,9 +125,79 @@ func OpenAt(ctx context.Context, dir, runID, ref string) (*Repo, error) {
 	return r, nil
 }
 
-// ExcludeRelay keeps .relay/ out of git status in root, as a run does, for
-// commands that write there without starting a run.
-func ExcludeRelay(root string) error { return exclude(root, ".relay/") }
+// StateDir is where relay keeps its records for the repository containing
+// root: run reports, events and ledgers, the factory line, surveys. It is
+// inside the git directory, where no build, test, lint or format tool
+// looks, so a project's own checks (a formatter over ".", say) never read
+// them. Every checkout of one repository shares it.
+func StateDir(root string) string {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	if d, ok := stateDirs[root]; ok {
+		return d
+	}
+	gitDir, err := git(context.Background(), root, "rev-parse", "--git-common-dir")
+	if err != nil {
+		return filepath.Join(root, ".relay") // not a git checkout (yet): not cached
+	}
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(root, gitDir)
+	}
+	d := filepath.Join(gitDir, "relay")
+	stateDirs[root] = d
+	return d
+}
+
+// WorktreeRoot is where relay checks out code to work on: .relay/wt in the
+// checkout, excluded from git status. Worktrees must be inside the
+// repository so Node and TypeScript find its node_modules in a parent
+// folder; a dot-folder is skipped by TypeScript's and Vitest's globs; and
+// the path must not run through .git or node_modules, which Jest ignores
+// by absolute path. Worktrees last only as long as their task.
+func WorktreeRoot(root string) string { return filepath.Join(root, ".relay", "wt") }
+
+var (
+	stateMu   sync.Mutex
+	stateDirs = map[string]string{}
+)
+
+// RunDirOf is run id's folder: in StateDir, or in the .relay folder older
+// versions kept in the checkout when the run is only there.
+func RunDirOf(root, id string) string {
+	d := filepath.Join(StateDir(root), "runs", id)
+	if _, err := os.Stat(d); err != nil {
+		if old := filepath.Join(root, ".relay", "runs", id); dirExists(old) {
+			return old
+		}
+	}
+	return d
+}
+
+// MoveLegacyState moves the factory line and its vault from the .relay
+// folder older versions kept in the checkout into StateDir, when StateDir
+// has none yet. Runs stay where they are: git has their worktrees
+// registered at the old paths, and RunDirOf still finds them.
+func MoveLegacyState(root string) (moved []string, err error) {
+	for _, name := range []string{"factory", "vault", "survey"} {
+		old, dst := filepath.Join(root, ".relay", name), filepath.Join(StateDir(root), name)
+		if !dirExists(old) || dirExists(dst) || old == dst {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return moved, err
+		}
+		if err := os.Rename(old, dst); err != nil {
+			return moved, err
+		}
+		moved = append(moved, name)
+	}
+	return moved, nil
+}
+
+func dirExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
+}
 
 func exclude(root, pattern string) error {
 	gitDir, err := git(context.Background(), root, "rev-parse", "--git-common-dir")
@@ -167,7 +237,7 @@ func Reopen(ctx context.Context, dir, runID, base string) (*Repo, error) {
 	}
 	r := &Repo{Root: root, RunID: runID, Base: base, mu: rootLock(root),
 		Integration: "relay/" + runID + "/integration",
-		worktrees:   filepath.Join(root, ".relay", "runs", runID, "wt")}
+		worktrees:   filepath.Join(WorktreeRoot(root), runID)}
 	r.IntegDir = filepath.Join(r.worktrees, "integration")
 	if _, err := git(ctx, root, "rev-parse", "--verify", r.Integration); err != nil {
 		return nil, fmt.Errorf("run %s has no integration branch; nothing landed, so start a new run: %w", runID, err)
@@ -183,7 +253,7 @@ func Reopen(ctx context.Context, dir, runID, base string) (*Repo, error) {
 }
 
 // RunDir is where logs and the ledger for this run live.
-func (r *Repo) RunDir() string { return filepath.Join(r.Root, ".relay", "runs", r.RunID) }
+func (r *Repo) RunDir() string { return filepath.Join(StateDir(r.Root), "runs", r.RunID) }
 
 // Tip is the current integration commit.
 func (r *Repo) Tip(ctx context.Context) (string, error) {

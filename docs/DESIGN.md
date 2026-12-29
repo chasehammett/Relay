@@ -94,7 +94,9 @@ Points 3 and 4 were added after the evaluation harness caught relay passing runs
 
 ### 3. One git worktree per task, one integration branch per run
 
-Each task gets a fresh worktree branched from the current integration tip. Passing work is committed there and merged with `--no-ff`, so every task is one reviewable merge. The user's branch and working tree are never touched. `.relay/` goes in `.git/info/exclude`. A dirty tree is refused, because relay starts from `HEAD`.
+Each task gets a fresh worktree branched from the current integration tip. Passing work is committed there and merged with `--no-ff`, so every task is one reviewable merge. The user's branch and working tree are never touched. A dirty tree is refused, because relay starts from `HEAD`.
+
+Where relay's files go matters, because a project's own checks scan its checkout. Records (run reports, events, ledgers, the factory line, surveys) live in `.git/relay/`, which no build, test, lint or format tool reads; a formatter run over `.` once failed on relay's JSON when they lived in the tree. Worktrees cannot go there: Jest ignores any path through `.git/` or `node_modules/`, and Node and TypeScript need a worktree inside the repository to find its `node_modules`. So worktrees go in `.relay/wt/`, a dot-folder that TypeScript's and Vitest's globs skip, listed in `.git/info/exclude`, and removed when their task ends. A checkout from an older version has its line moved to `.git/relay/` the first time the panel opens it; old runs are read where they are.
 
 ### 4. Waves instead of a free-running scheduler
 
@@ -257,7 +259,7 @@ The review is in [FINDINGS.md](FINDINGS.md). The design changes it led to:
 ### 20. The software factory is a layer, not a rewrite
 
 The factory (`internal/factory/`) runs work items through stations. One station kind, `relay`, is the whole existing pipeline, unchanged. The other kinds stay small on purpose: one agent call, one shell command, or one human decision. Five choices:
-- **Items as files.** Items are JSON files under `.relay/factory/`, with a lock file instead of a database, so the factory adds no dependency and a crash loses at most the station that was running. A running item is put back in the queue on restart.
+- **Items as files.** Items are JSON files under `.git/relay/factory/`, with a lock file instead of a database, so the factory adds no dependency and a crash loses at most the station that was running. A running item is put back in the queue on restart.
 - **Failures are data.** A station's failure is the feedback for the station it sends the item back to. This is the same loop relay uses inside a run (gate output into the retry prompt), one level up.
 - **Errors are not failures.** A crashed agent or a missing verdict is retried and never counted as the work failing. A missing verdict is never a pass.
 - **The cascade is per visit.** It is not per task difficulty: the cheapest model gets the first attempt, and a rejection is the evidence that a stronger one is needed. This is FrugalGPT's cascade with the downstream station as the scorer.
@@ -388,6 +390,6 @@ What relay keeps that most of these leave to the model: deterministic gates deci
 
 | standard | where |
 |---|---|
-| [OpenTelemetry GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai) | every run emits `invoke_workflow` / `plan` / `invoke_agent` spans to `.relay/runs/<id>/trace.jsonl`, and to any OTLP backend when `OTEL_EXPORTER_OTLP_ENDPOINT` is set |
+| [OpenTelemetry GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai) | every run emits `invoke_workflow` / `plan` / `invoke_agent` spans to `.git/relay/runs/<id>/trace.jsonl`, and to any OTLP backend when `OTEL_EXPORTER_OTLP_ENDPOINT` is set |
 | [Oracle Open Agent Specification](https://blogs.oracle.com/ai-and-datascience/post/introducing-open-agent-specification) | `relay spec` exports the pipeline as an Agent Spec Flow; CI checks that Oracle's `pyagentspec` SDK loads it |
 | [SWE-bench](https://www.swebench.com) task and prediction formats | `relay mine` writes SWE-bench-shaped instances; `relay export` writes predictions the official harness can grade |

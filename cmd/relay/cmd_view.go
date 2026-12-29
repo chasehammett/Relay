@@ -34,7 +34,7 @@ func cmdView(ctx context.Context, args []string) error {
 		if gerr != nil {
 			return fmt.Errorf("%s is not a run directory and %s is not a git repository", runDir, *dir)
 		}
-		runDir = filepath.Join(root, ".relay", "runs", fs.Arg(0))
+		runDir = workspace.RunDirOf(root, fs.Arg(0))
 	}
 	p, err := view.Load(runDir)
 	if err != nil {

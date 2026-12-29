@@ -27,8 +27,8 @@ const surveyUsage = `relay survey: find the work in a repository
   relay survey -goals 5           then have the planner turn what was found into goals relay can run
   relay survey -goals 5 -queue    and queue them on the factory line
 
-The survey is written to .relay/survey/<time>/ as survey.json and SURVEY.md.
-Run a goal with: relay run -goal-file .relay/survey/<time>/goal-1.md
+The survey is written to .git/relay/survey/<time>/ as survey.json and SURVEY.md.
+Run a goal with: relay run -goal-file .git/relay/survey/<time>/goal-1.md
 `
 
 // cmdSurvey surveys a repository, deterministically first, and optionally
@@ -97,10 +97,7 @@ func surveyTo(ctx context.Context, args []string, w io.Writer) error {
 
 // saveSurvey writes survey.json, SURVEY.md and one goal-N.md per goal.
 func saveSurvey(s *survey.Survey) (string, error) {
-	if err := workspace.ExcludeRelay(s.Root); err != nil {
-		return "", err
-	}
-	dir := filepath.Join(s.Root, ".relay", "survey", s.Time.Format("20060102-150405"))
+	dir := filepath.Join(workspace.StateDir(s.Root), "survey", s.Time.Format("20060102-150405"))
 	if err := fileio.WriteJSON(filepath.Join(dir, "survey.json"), s, 0o644); err != nil {
 		return "", err
 	}

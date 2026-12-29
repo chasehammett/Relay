@@ -202,14 +202,14 @@ func (r *mcpRelay) status(_ context.Context, _ *mcp.CallToolRequest, in runIDInp
 	return nil, out, nil
 }
 
-// runsRoot is where relay keeps runs: .relay/runs at the repository root,
+// runsRoot is where relay keeps runs: the runs folder of workspace.StateDir,
 // which is not dir itself when the server was started in a subdirectory.
 func runsRoot(dir string) (string, error) {
 	root, err := workspace.Root(context.Background(), dir)
 	if err != nil {
 		return "", fmt.Errorf("%s is not inside a git repository", dir)
 	}
-	return filepath.Join(root, ".relay", "runs"), nil
+	return filepath.Join(workspace.StateDir(root), "runs"), nil
 }
 
 func readReport(runDir string) (*pipeline.Report, error) {

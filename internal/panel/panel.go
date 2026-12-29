@@ -10,13 +10,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/chasehammett/relay/internal/fileio"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
+
+	"github.com/chasehammett/relay/internal/fileio"
 
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/factory"
@@ -48,7 +50,12 @@ func Open(ctx context.Context, cfgPath, dir string, log io.Writer) (*factory.For
 	if err != nil {
 		return nil, fmt.Errorf("%s is %w: %v", dir, ErrNotRepo, err)
 	}
-	store, err := factory.OpenStore(filepath.Join(root, ".relay", "factory"))
+	if moved, err := workspace.MoveLegacyState(root); err != nil {
+		return nil, fmt.Errorf("moving the line out of .relay: %w", err)
+	} else if len(moved) > 0 && log != nil {
+		fmt.Fprintf(log, "moved %s from .relay/ to %s, where the project's own tools do not read it\n", strings.Join(moved, ", "), workspace.StateDir(root))
+	}
+	store, err := factory.OpenStore(filepath.Join(workspace.StateDir(root), "factory"))
 	if err != nil {
 		return nil, err
 	}

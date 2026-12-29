@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/chasehammett/relay/internal/workspace"
+
 	"github.com/chasehammett/relay/internal/forge"
 	"github.com/chasehammett/relay/internal/pipeline"
 )
@@ -43,7 +45,7 @@ func cmdPR(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, err := os.ReadFile(filepath.Join(root, ".relay", "runs", runID, "report.json"))
+	b, err := os.ReadFile(filepath.Join(workspace.RunDirOf(root, runID), "report.json"))
 	if err != nil {
 		return fmt.Errorf("no report for run %s: %w", runID, err)
 	}

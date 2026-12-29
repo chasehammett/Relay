@@ -192,7 +192,7 @@ func (s *Server) consoleEvent(id string, e ConsoleEvent) {
 func (s *Server) runConsole(ctx context.Context, cancel context.CancelFunc, id string, a agent.Agent, gs []config.Gate) {
 	defer cancel()
 	sess, _ := s.con.get(id)
-	dir := filepath.Join(s.F.Repo, ".relay", "console", id)
+	dir := filepath.Join(workspace.WorktreeRoot(s.F.Repo), "console-"+id)
 	finish := func(f func(*ConsoleSession)) {
 		s.con.update(id, func(cs *ConsoleSession) {
 			cs.Ended = time.Now()

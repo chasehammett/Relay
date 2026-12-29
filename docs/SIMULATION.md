@@ -5,7 +5,7 @@
 1. starts a fresh git repository holding a small Go module with a test
 2. writes a `relay.json` whose agents point at scripted model personas
 3. queues work items and drives `relay factory add`, `run -until-idle` and `approve`
-4. checks what happened, using two sources: each item's record under `.relay/factory`, and the personas' own counters
+4. checks what happened, using two sources: each item's record under `.git/relay/factory`, and the personas' own counters
 5. checks every shipped item again without trusting relay: it checks out the item's branch, confirms the branch adds a test file, and runs `go test` on it
 
 The work is real code. Workers write a Go function and its test. The gates run `go vet` and `go test` in three places:

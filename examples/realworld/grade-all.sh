@@ -6,7 +6,8 @@
 here=$(cd "$(dirname "$0")" && pwd)
 repo=${1:?usage: grade-all.sh REPO}
 total=0 passed=0
-for f in "$repo"/.relay/factory/items/*/item.json; do
+gitdir=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)
+for f in "$gitdir"/relay/factory/items/*/item.json; do
   [ -f "$f" ] || continue
   line=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(d['status'], d.get('branch',''), d['title'].replace(' ','_'))" "$f")
   set -- $line

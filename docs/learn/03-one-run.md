@@ -116,7 +116,7 @@ Add hello.sh
 Agent: worker completed relay task hello (run 20261202-195931-2b95f8, attempt 2)
 ```
 
-**Run files** in `.relay/runs/<run-id>/`. relay adds `.relay/` to git's exclude list, so these never show up in `git status`.
+**Run files** in `.git/relay/runs/<run-id>/`. They live inside the git directory, so they never show up in `git status` and no build, test, lint or format tool reads them.
 
 - `report.json`: the plan, every task's outcome, the verdict, and resilience counts. It is the same `Report` struct that `Run` returns.
 - `ledger.jsonl`: one line per agent call, for example:

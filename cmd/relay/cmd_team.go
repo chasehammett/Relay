@@ -95,7 +95,7 @@ func latestBoard(id string) (string, error) {
 	if err != nil {
 		root = "."
 	}
-	runs := filepath.Join(root, ".relay", "runs")
+	runs := filepath.Join(workspace.StateDir(root), "runs")
 	if id != "" {
 		return filepath.Join(runs, id, "team.jsonl"), nil
 	}

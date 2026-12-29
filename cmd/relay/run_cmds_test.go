@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/chasehammett/relay/internal/workspace"
 )
 
 // scriptRepo is a repository with the script-agents demo's config and
@@ -62,7 +64,7 @@ func TestRunPlanViewAndFriends(t *testing.T) {
 	if b, _ := os.ReadFile(page); !strings.Contains(string(b), "Requirements") {
 		t.Error("the run page lacks the checked requirements")
 	}
-	runDir := filepath.Join(repo, ".relay", "runs", id)
+	runDir := filepath.Join(workspace.StateDir(repo), "runs", id)
 	if out, err := quiet(t, func() error { return cmdView(ctx, []string{runDir}) }); err != nil || !strings.Contains(out, "report.html") {
 		t.Fatalf("view by directory: %v\n%s", err, out)
 	}

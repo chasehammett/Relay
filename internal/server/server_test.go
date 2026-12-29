@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chasehammett/relay/internal/workspace"
+
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/factory"
 	"github.com/chasehammett/relay/internal/models"
@@ -56,7 +58,7 @@ func setupWith(t *testing.T, token, cfgJSON string) (*httptest.Server, *factory.
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := factory.OpenStore(filepath.Join(repo, ".relay", "factory"))
+	store, err := factory.OpenStore(filepath.Join(workspace.StateDir(repo), "factory"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,7 +5,7 @@
 // and checks what happened. Every scenario starts a fresh git repository,
 // writes a relay.json whose agents point at the persona server, queues work
 // items and drives the real relay binary (factory add, run -until-idle,
-// approve), then reads each item's record from .relay/factory and the
+// approve), then reads each item's record from .git/relay/factory and the
 // personas' own counters.
 //
 //	go build -o /tmp/relay ./cmd/relay
@@ -27,6 +27,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/chasehammett/relay/internal/workspace"
 )
 
 // Item is the part of relay's item record the checks read.
@@ -290,7 +292,7 @@ func run(sc Scenario, url string) (*Run, error) {
 	r.Wall = time.Since(start)
 	r.Items = readItems(repo)
 	r.Log = log
-	ev, _ := os.ReadFile(filepath.Join(repo, ".relay", "factory", "events.jsonl"))
+	ev, _ := os.ReadFile(filepath.Join(workspace.StateDir(repo), "factory", "events.jsonl"))
 	r.Events = string(ev)
 	r.Personas = map[string]PersonaStats{}
 	for _, p := range sc.Personas {
@@ -392,7 +394,7 @@ func tally(items []Item) (active int, waiting []string) {
 
 func readItems(repo string) []Item {
 	var out []Item
-	paths, _ := filepath.Glob(filepath.Join(repo, ".relay", "factory", "items", "*", "item.json"))
+	paths, _ := filepath.Glob(filepath.Join(workspace.StateDir(repo), "factory", "items", "*", "item.json"))
 	for _, p := range paths {
 		b, err := os.ReadFile(p)
 		if err != nil {

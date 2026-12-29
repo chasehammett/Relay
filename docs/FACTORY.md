@@ -42,7 +42,7 @@ The panel calls a `relay` station a build, a `gate` a check and a `human` an app
 - **split**: one agent decides whether the item fits one build. If it does, the item passes on whole. If not, its stories become new items at the next station, in an order, and the item itself ends there. See [Splitting big items](#splitting-big-items).
 
 - **agent**: one call to one agent. The agent runs in a throwaway checkout of the item's code. It sees the item, the documents from earlier stations, and the diff so far. Its answer is the station's document. With `"pass": "verdict"`, the answer must end with `VERDICT: PASS` or `VERDICT: FAIL`. A model that leaves the line off is asked for it in the same conversation, up to twice; an answer still without one counts as a station error, never as a pass.
-- **relay**: the full planner → workers → verifier pipeline. The goal is the item plus every earlier station's document. A rework starts from the previous attempt's integration branch, with the feedback added to the goal. Each run is an ordinary relay run in `.relay/runs/<id>/`, so `relay view` and `relay pr` work on it.
+- **relay**: the full planner → workers → verifier pipeline. The goal is the item plus every earlier station's document. A rework starts from the previous attempt's integration branch, with the feedback added to the goal. Each run is an ordinary relay run in `.git/relay/runs/<id>/`, so `relay view` and `relay pr` work on it.
 - **gate**: a shell command on the item's code. Exit 0 passes. `{branch}`, `{base}` and `{item}` are filled in, shell-quoted. With `"min_coverage": 80` it also reads the total coverage the command printed and fails under it.
   A check runs code an agent wrote, so it sees only PATH, HOME, locale, proxy and toolchain variables, never your API keys or tokens. Name any others it needs in `"env"` (`TestGatesCannotReadKeys`). This is not a sandbox: the command still runs as you.
   With `"proof": true` the gate is a **proof station**: its command also gets `RELAY_PROOF_DIR` and must leave evidence there: a test report, coverage, a log. Exit 0 with no evidence fails. The item keeps the evidence, and its Proof tab on the panel lists it. See [TEAM.md](TEAM.md#no-proof-no-merge).
@@ -118,7 +118,7 @@ This is pstack's arena and interrogate idea as a station: different models catch
 
 With `"lessons": true` on the factory, every rework records the failing station's specific points (its list items, or its first sentence) against the station the item went back to. The next time that station starts any item, its prompt lists the recent points under "Lessons from earlier rework on this line", after the playbook so the prompt's start stays the same for prefix caching. Relay stations get them in the build goal.
 
-Lessons are kept in `.relay/factory/lessons.jsonl` (the last 500), listed newest first by `relay factory lessons [-stage build]`, shown on the Stats page, and mirrored to `LESSONS.md` in the vault. It is astack's compound step done by the line itself: a mistake the line was told about once should not cost a rework on the next item. `TestLessonsReachTheNextItem` checks that a review's points reach the second item's build.
+Lessons are kept in `.git/relay/factory/lessons.jsonl` (the last 500), listed newest first by `relay factory lessons [-stage build]`, shown on the Stats page, and mirrored to `LESSONS.md` in the vault. It is astack's compound step done by the line itself: a mistake the line was told about once should not cost a rework on the next item. `TestLessonsReachTheNextItem` checks that a review's points reach the second item's build.
 
 The **gardener** goes one step further. With `"garden": {"min_repeats": 3}` it groups the lessons into mistakes, and once one has sent back three different items, queues an item to turn it into a check: a lint rule, a test or a gate. `relay factory garden` lists the mistakes the line keeps repeating; `-add` queues the work by hand. See [TEAM.md](TEAM.md#the-gardener).
 
@@ -128,7 +128,7 @@ The **gardener** goes one step further. With `"garden": {"min_repeats": 3}` it g
 
 ### The team channel
 
-With `"team": {"enabled": true}` in relay.json, every agent station and every build station's agents share one channel, `.relay/factory/team.jsonl`. They see what the others on the floor are doing and which files they hold, post notes and blockers, and ask the advisors. The Line page's **Team** tab shows the conversation live and lets you post to it. See [TEAM.md](TEAM.md).
+With `"team": {"enabled": true}` in relay.json, every agent station and every build station's agents share one channel, `.git/relay/factory/team.jsonl`. They see what the others on the floor are doing and which files they hold, post notes and blockers, and ask the advisors. The Line page's **Team** tab shows the conversation live and lets you post to it. See [TEAM.md](TEAM.md).
 
 ### Splitting big items
 
@@ -225,10 +225,10 @@ On GitLab, relay follows the pipeline for the pushed commit. Merged results pipe
 
 ## The vault: the line as an ICM workspace
 
-The line writes itself out to `.relay/vault/` as plain Markdown, following ICM (Interpretable Context Methodology, "folder structure as agent architecture", Van Clief and McDermott, arXiv:2603.16021): numbered folders carry order, each folder has a small catalog note that points down, and the root `AGENTS.md` is the entry point.
+The line writes itself out to `.git/relay/vault/` as plain Markdown, following ICM (Interpretable Context Methodology, "folder structure as agent architecture", Van Clief and McDermott, arXiv:2603.16021): numbered folders carry order, each folder has a small catalog note that points down, and the root `AGENTS.md` is the entry point.
 
 ```
-.relay/vault/
+.git/relay/vault/
   AGENTS.md                 the entry: what this is and how to walk it
   LESSONS.md                why work was sent back, newest first
   line/line.md              catalog: the stations in order, the Mermaid diagram, lint warnings
@@ -241,7 +241,7 @@ The line writes itself out to `.relay/vault/` as plain Markdown, following ICM (
 
 Every note has YAML properties (`tags: [relay/item, status/done]`, `stage`, `cost_usd`, ...) and links with `[[wikilinks]]`, so Obsidian shows it as a graph and can query it. An agent with no memory of the run can do ICM's walk test: open `AGENTS.md`, follow the catalogs, and read any item's documents in order. `TestVaultIsAWalkableWorkspace` checks the shape and that every wikilink resolves.
 
-The vault is a mirror. The store under `.relay/factory/` stays the source of truth; the vault is rewritten as items move (`relay factory vault` rewrites all of it) and is safe to delete. Notes are written atomically and only when they change.
+The vault is a mirror. The store under `.git/relay/factory/` stays the source of truth; the vault is rewritten as items move (`relay factory vault` rewrites all of it) and is safe to delete. Notes are written atomically and only when they change.
 
 
 The vault follows ICM's invariants. `AGENTS.md` is under 60 lines and only routes; `CLAUDE.md`, `GEMINI.md` and the Copilot, Cursor and Windsurf files are one-line pointers to it, never copies. Every station note is a contract: **Inputs** (the item and the previous station's document, then the playbook and lessons it is held to, and nothing else), **Process**, **Outputs** (the numbered document each visit writes) and **Check** (the one check that decides a pass: a script, a model's verdict, a panel quorum or a person). Every finished visit carries a check line in its frontmatter, `pass` or `fail: <why>`, so the item's state can be read from disk alone. `TestVaultIsAWalkableWorkspace` walks it cold and fails on a missing contract section, pointer or check line, or on any link that does not resolve.
@@ -348,7 +348,7 @@ The panel is laid out like Obsidian, with a left ribbon, tabs and a graph view. 
 
 ![Stats per station, agent and harness](img/factory-stats.png)
 
-While `relay serve` runs, it owns the line (`.relay/factory/lock`). `relay factory ... -server URL` sends commands to it, and `RELAY_TOKEN` supplies the token when one is set.
+While `relay serve` runs, it owns the line (`.git/relay/factory/lock`). `relay factory ... -server URL` sends commands to it, and `RELAY_TOKEN` supplies the token when one is set.
 
 ## Start with the Line
 
@@ -423,7 +423,7 @@ A binary named `relay-desktop` opens the window when started with no arguments, 
 - **Secrets.** API keys stay in the environment, and the panel shows only the variable's name. Header values are never sent to the panel. An edit that sends the placeholder back keeps the stored value (`TestConfigEditsValidateBeforeWriting`).
 - **Inputs.** Item artifacts are read by plain file name only, and names that try to leave the item's folder are refused.
 - **Files.** The explorer serves a repository file only if `git ls-files --cached --others --exclude-standard` lists it, so ignored files such as `.env` are never listed or served. The path must still be inside the checkout after symlinks are followed, files over 512 KB are cut, and binary files are flagged and not sent. `.relay/` is left out of the repository root; the vault has its own (`TestExplorerServesOnlyWhatGitShows`).
-- **Console.** Console runs never write to your checkout: each one works in its own worktree under `.relay/console/` and commits to its own branch.
+- **Console.** Console runs never write to your checkout: each one works in its own worktree under `.relay/wt/` and commits to its own branch.
 - **Station output.** Station prompts mark item text, documents and diffs as data, not instructions. Station output passes through the same secret redaction as relay runs.
 - **Model servers.** The vLLM and Ollama servers have no authentication. relay's compose file binds them to `127.0.0.1`. When relay and the GPU box are different machines, reach the box over an SSH tunnel or a private network.
 - **A public VPS.** Put TLS in front of `relay serve` (Caddy or nginx), or use an SSH tunnel: `ssh -L 7070:127.0.0.1:7070 vps`.
@@ -465,7 +465,7 @@ Two settings let the line run while nobody watches it.
 - `at` is a daily time on the server's clock; `every_hours` counts from the schedule's last turn. Set one or the other.
 - A new schedule starts its clock when the line first sees it, so adding one does not fire it at once.
 - A schedule whose last item is still on the line skips its turn instead of piling up a second.
-- The last turn is kept in `.relay/factory/schedules.json`, so a restart keeps the timetable, and after downtime a schedule fires once, not once per missed turn.
+- The last turn is kept in `.git/relay/factory/schedules.json`, so a restart keeps the timetable, and after downtime a schedule fires once, not once per missed turn.
 - The Line page shows when each runs next, and its items carry a ⟳ tag.
 
 This is Gas City's orders and OpenHands' scheduled workflows.

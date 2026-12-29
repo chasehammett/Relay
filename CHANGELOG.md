@@ -12,6 +12,9 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor r
 - **The verifier's prompt follows the evidence mode.** In strict mode it used to say a passing gate was enough, then the verdict was overruled for citing one. It now asks for a named test or proof artifact, and lists the tests nearest the change first.
 - **A solo_first run whose solo worker never passed the gates stops there** instead of paying a team of the same workers to repeat it (0 of 6 rescued on the private app benchmark, at half the run's cost). `team_after_failed_solo` restores the old behaviour. The team still takes over when solo's work landed and the verifier refused it.
 
+### Changed
+- **Relay's records moved out of the working tree, into `.git/relay/`.** Run reports, events and ledgers, the factory line and its vault, and surveys used to live in `.relay/`, where a project's own checks scan: `prettier --check .` failed on relay's JSON on a real app. Worktrees stay in the checkout, under `.relay/wt/`, so Node and TypeScript find `node_modules` and Jest finds tests; TypeScript and Vitest skip the dot-folder. An older checkout's line moves on first open; old runs are still found by `relay view`, `resume`, `pr` and `team`.
+
 ### Fixed
 - Eight state files were written through a fixed `name.tmp`, so two writers at once could rename each other's temporary file away, and none synced. All file writes now go through `internal/fileio`.
 - The replay recorder read git's standard error into recorded patches, so a warning could corrupt a replay. Every package now runs git through `workspace.Git`, which keeps it out.

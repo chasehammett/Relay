@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chasehammett/relay/internal/workspace"
+
 	"github.com/chasehammett/relay/internal/survey"
 )
 
@@ -49,7 +51,7 @@ func TestSurveyCommand(t *testing.T) {
 	if err := json.Unmarshal(w.Bytes(), &s); err != nil || len(s.Goals) != 1 || len(s.Human) != 1 {
 		t.Fatalf("json: %v %+v", err, s)
 	}
-	runs, _ := filepath.Glob(filepath.Join(repo, ".relay", "survey", "*", "goal-1.md"))
+	runs, _ := filepath.Glob(filepath.Join(workspace.StateDir(repo), "survey", "*", "goal-1.md"))
 	if len(runs) == 0 {
 		t.Fatal("no goal file written")
 	}

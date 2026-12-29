@@ -43,7 +43,7 @@ func remoteFactory(base string, a factoryArgs) error {
 	case "issues", "import", "pr", "workflows", "ci", "graph", "lint":
 		return fmt.Errorf("%s reads the repository itself; run it there without -server", a.sub)
 	case "vault", "lessons", "garden":
-		return fmt.Errorf("relay serve keeps .relay/vault up to date while it runs; read it there (lessons are in .relay/vault/LESSONS.md)")
+		return fmt.Errorf("relay serve keeps .git/relay/vault up to date while it runs; read it there (lessons are in .git/relay/vault/LESSONS.md)")
 	case "show", "approve", "reject", "retry", "cancel":
 	default:
 		return fmt.Errorf("unknown factory command %q", a.sub)

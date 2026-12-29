@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chasehammett/relay/internal/workspace"
+
 	"github.com/chasehammett/relay/internal/team"
 )
 
@@ -112,7 +114,7 @@ func TestTeamCommandEdges(t *testing.T) {
 		t.Fatalf("no board yet: %v", err)
 	}
 	for _, id := range []string{"old", "new"} {
-		b, _ := team.Open(filepath.Join(repo, ".relay", "runs", id, "team.jsonl"))
+		b, _ := team.Open(filepath.Join(workspace.StateDir(repo), "runs", id, "team.jsonl"))
 		b.Post(team.Message{From: "t1", Kind: team.KindNote, Text: "from " + id})
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -134,7 +136,7 @@ func TestTeamCommandEdges(t *testing.T) {
 			t.Errorf("%v was accepted", bad)
 		}
 	}
-	board := filepath.Join(repo, ".relay", "runs", "new", "team.jsonl")
+	board := filepath.Join(workspace.StateDir(repo), "runs", "new", "team.jsonl")
 	t.Setenv(team.EnvBoard, board)
 	t.Setenv(team.EnvMember, "t2")
 	out.Reset()

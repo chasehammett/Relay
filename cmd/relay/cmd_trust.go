@@ -15,9 +15,10 @@ import (
 	"os"
 	"strings"
 
+	"golang.org/x/term"
+
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/trust"
-	"golang.org/x/term"
 )
 
 func cmdTrust(args []string) error {

@@ -22,7 +22,7 @@ import (
 
 // runRelay is a relay stage: relay run on the item's code, starting from its
 // branch so a rework builds on the previous attempt. The run's files land in
-// .relay/runs/<run-id>/ like any other run, so relay view and relay pr work
+// .git/relay/runs/<run-id>/ like any other run, so relay view and relay pr work
 // on it.
 func (f *Foreman) runRelay(ctx context.Context, job RelayJob) (RelayResult, error) {
 	f.mu.Lock()

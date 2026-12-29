@@ -32,7 +32,7 @@ func cmdResume(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("%s is not a git repository", *dir)
 	}
-	reportPath := filepath.Join(root, ".relay", "runs", runID, "report.json")
+	reportPath := filepath.Join(workspace.RunDirOf(root, runID), "report.json")
 	b, err := os.ReadFile(reportPath)
 	if err != nil {
 		return fmt.Errorf("no checkpoint for run %s: %w", runID, err)

@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/chasehammett/relay/internal/workspace"
 )
 
 // Team scenarios: builders working at the same time on the team channel,
@@ -65,7 +67,7 @@ func teamScenarios() []Scenario {
 		Items: 1,
 		Checks: func(r *Run) []Check {
 			conflicts := mergeConflicts(r.Repo)
-			_, err := os.Stat(filepath.Join(r.Repo, ".relay", "factory", "team.jsonl"))
+			_, err := os.Stat(filepath.Join(workspace.StateDir(r.Repo), "factory", "team.jsonl"))
 			return []Check{
 				expect("without the channel, both edited the registry and a merge conflicted", conflicts >= 1, "%d conflicts", conflicts),
 				expect("no team channel was opened", os.IsNotExist(err), "%v", err),
@@ -140,7 +142,7 @@ func teamChannelChecks(r *Run) []Check {
 
 // mergeConflicts counts the merge conflicts in every run's log.
 func mergeConflicts(repo string) int {
-	logs, _ := filepath.Glob(filepath.Join(repo, ".relay", "runs", "*", "relay.log"))
+	logs, _ := filepath.Glob(filepath.Join(workspace.StateDir(repo), "runs", "*", "relay.log"))
 	n := 0
 	for _, l := range logs {
 		b, _ := os.ReadFile(l)
@@ -162,7 +164,7 @@ type boardMsg struct {
 }
 
 func readBoard(repo string) board {
-	data, _ := os.ReadFile(filepath.Join(repo, ".relay", "factory", "team.jsonl"))
+	data, _ := os.ReadFile(filepath.Join(workspace.StateDir(repo), "factory", "team.jsonl"))
 	b := board{seat: map[string]string{}}
 	for _, l := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		var m boardMsg
