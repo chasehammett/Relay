@@ -199,10 +199,13 @@ func (c *catalog) prompt() string {
 	for _, e := range list {
 		fmt.Fprintf(&b, "- event:%s  (task %s: %s -> %s)\n", e.ID, e.Task, e.From, e.To)
 	}
-	for _, t := range c.testsRan(40) {
-		fmt.Fprintf(&b, "- test:%s  (%s)\n", t.name, t.where)
+	if tests := c.testsRan(40); len(tests) > 0 {
+		b.WriteString("TESTS the gates ran, closest to the change first:\n")
+		for _, t := range tests {
+			fmt.Fprintf(&b, "- test:%s  (%s)\n", t.name, t.where)
+		}
 	}
-	b.WriteString("- test:<name>  (a test whose name appears in a gate's output; a test that did not run cannot be cited)\n")
+	b.WriteString("- test:<name>  (a test listed above, or another whose name appears in a gate's output; a test that did not run cannot be cited)\n")
 	b.WriteString("- file:<path>:<line> may also point at an unchanged line of the merged code\n")
 	if len(c.goalIDs) > 0 {
 		fmt.Fprintf(&b, "The goal numbers its requirements: judge each of %s by that id. One marked [regression] is existing behaviour that must keep working: show it with a test that ran and passed; no changed line is needed.\n", strings.Join(c.goalIDs, ", "))
@@ -212,33 +215,64 @@ func (c *catalog) prompt() string {
 
 type ranTest struct{ name, where string }
 
-// testLine finds test names in common runners' verbose output: Go
-// ("--- PASS: TestX"), Vitest and Jest ("✓ name"), pytest ("x.py::name PASSED").
-var testLine = regexp.MustCompile(`(?m)^\s*(?:--- (PASS|FAIL): (\S+)|[✓√] (.+?)(?: \d+ms)?$|(\S+::\S+) (PASSED|FAILED))`)
-
-// testsRan lists, at most max, the tests the gates' output names, so the
-// verifier can cite one that actually ran instead of guessing a name.
+// testsRan lists, at most max, the tests the gates ran, those closest to
+// the change first: a test in a changed file, then one whose file is named
+// like a changed file, then the rest in run order. The verifier sees only
+// the first 40, so a long suite must not push the relevant ones out.
 func (c *catalog) testsRan(max int) []ranTest {
-	var out []ranTest
+	var near, named, rest []ranTest
 	seen := map[string]bool{}
 	for _, n := range c.gateOrder {
 		g := c.gates[n]
-		for _, m := range testLine.FindAllStringSubmatch(g.Output, -1) {
-			name, status := firstNonEmpty(m[2], m[3], m[4]), "passed"
-			if m[1] == "FAIL" || m[5] == "FAILED" {
-				status = "FAILED"
-			}
-			if name == "" || seen[name] {
+		tests := g.Tests
+		if tests == nil {
+			tests = gates.ParseTests(g.Output)
+		}
+		for _, t := range tests {
+			if seen[t.Name] {
 				continue
 			}
-			seen[name] = true
-			out = append(out, ranTest{name, fmt.Sprintf("%s in gate %s", status, n)})
-			if len(out) == max {
-				return out
+			seen[t.Name] = true
+			status := "passed"
+			if t.Failed {
+				status = "FAILED"
+			}
+			rt := ranTest{t.Name, fmt.Sprintf("%s in gate %s", status, n)}
+			switch c.closeness(t.Name) {
+			case 2:
+				near = append(near, rt)
+			case 1:
+				named = append(named, rt)
+			default:
+				rest = append(rest, rt)
 			}
 		}
 	}
+	out := append(append(near, named...), rest...)
+	if len(out) > max {
+		out = out[:max]
+	}
 	return out
+}
+
+// closeness is 2 when a test's name contains a changed file's path (Vitest
+// and pytest name the file), 1 when it contains a changed file's base name
+// without its extension (TestParse for parse.go, parser.test.ts for
+// parser.ts), else 0.
+func (c *catalog) closeness(test string) int {
+	best := 0
+	lower := strings.ToLower(test)
+	for f := range c.changed {
+		if strings.Contains(test, f) {
+			return 2
+		}
+		stem := strings.ToLower(strings.TrimSuffix(filepath.Base(f), filepath.Ext(f)))
+		stem = strings.TrimSuffix(strings.TrimSuffix(stem, ".test"), "_test")
+		if len(stem) >= 3 && strings.Contains(lower, stem) {
+			best = 1
+		}
+	}
+	return best
 }
 
 func firstNonEmpty(ss ...string) string {
@@ -301,7 +335,7 @@ func (c *catalog) resolveTest(e *Evidence, name string) {
 		return
 	}
 	for _, t := range c.testsRan(1 << 20) {
-		if t.name == name {
+		if t.name == name || strings.HasSuffix(t.name, " > "+name) {
 			e.Valid, e.Support, e.Note = true, "pass", t.where
 			if strings.HasPrefix(t.where, "FAILED") {
 				e.Support = "fail"

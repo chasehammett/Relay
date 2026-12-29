@@ -85,6 +85,22 @@ func (p *Pipeline) firstPlan(ctx context.Context, goal string) (Plan, error) {
 // teamTakesOver plans round 2 of a solo_first run whose solo attempt did
 // not pass. The planner sees the code as the attempt left it and why it
 // did not pass, and its plan replaces the solo one.
+// soloStop says why the team should not take over a failed solo attempt,
+// or "" when it should: the solo worker never got its change through the
+// gates, so a team of the same workers would most likely repeat it. A
+// different escalation agent already had its turn inside the attempts.
+func (p *Pipeline) soloStop(rep *Report) string {
+	if p.Cfg.TeamAfterFailedSolo {
+		return ""
+	}
+	for _, o := range rep.Outcomes {
+		if o.Task.ID == "solo" && o.Status == StatusMerged {
+			return ""
+		}
+	}
+	return "the solo worker did not get a change through the checks on any attempt; stopping instead of handing the same work to a team of the same workers (set team_after_failed_solo to try anyway)"
+}
+
 func (p *Pipeline) teamTakesOver(ctx context.Context, rep *Report) ([]Task, error) {
 	var why strings.Builder
 	fmt.Fprintf(&why, "%s\n\nA first attempt by a single agent did not pass. The checkout holds whatever of it landed.", rep.Goal)

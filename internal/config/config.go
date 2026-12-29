@@ -141,6 +141,12 @@ type Config struct {
 	// cost about what one agent costs, still checked. Needs max_rounds >= 2
 	// for the team to take over.
 	SoloFirst bool `json:"solo_first,omitempty"`
+	// TeamAfterFailedSolo lets the team take over even when the solo worker
+	// never got its change through the gates. Off by default: in measured
+	// runs a team of the same workers then repeated the same failure at
+	// several times the cost. The team still takes over when the solo work
+	// landed and the verifier refused it, which is where planning helps.
+	TeamAfterFailedSolo bool `json:"team_after_failed_solo,omitempty"`
 	// MaxFixTasks caps the fix tasks a verifier can create in one round.
 	// Default 10; the rest are folded into the last one.
 	MaxFixTasks int        `json:"max_fix_tasks,omitempty"`

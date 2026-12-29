@@ -96,3 +96,31 @@ func TestSoloFirstWithOneRoundDoesNotPlan(t *testing.T) {
 		t.Fatalf("passed=%v took=%v planned=%d", rep.Passed, rep.TeamTookOver, planned.Load())
 	}
 }
+
+// A solo worker that never gets a change through the gates ends the run:
+// the team of the same workers is not paid to repeat it, unless asked.
+func TestSoloFirstStopsWhenTheSoloWorkerFails(t *testing.T) {
+	for _, after := range []bool{false, true} {
+		var planned atomic.Int32
+		planner := agent.Func{ID: "p", F: func(context.Context, agent.Request) (agent.Result, error) {
+			planned.Add(1)
+			return agent.Result{Output: `{"summary":"s","tasks":[{"id":"t1","title":"t","instructions":"i","acceptance":"a"}]}`}, nil
+		}}
+		worker := agent.Func{ID: "w", F: func(_ context.Context, req agent.Request) (agent.Result, error) {
+			return agent.Result{Output: "done"}, writeFile(req.Dir, "bad.txt", "x\n")
+		}}
+		cfg := &config.Config{SoloFirst: true, MaxAttempts: 1, MaxRounds: 2, TeamAfterFailedSolo: after,
+			Gates: []config.Gate{{Name: "never", Run: "exit 1"}}}
+		f := setup(t, cfg, planner, worker, nil, static("v", pass))
+		rep, err := f.p.Run(context.Background(), "goal")
+		if err != nil || rep.Passed {
+			t.Fatalf("after=%v: %v passed=%v", after, err, rep.Passed)
+		}
+		if !after && (rep.TeamTookOver || planned.Load() != 0 || !strings.Contains(rep.SoloStopped, "team_after_failed_solo")) {
+			t.Errorf("stop: took=%v planned=%d stopped=%q", rep.TeamTookOver, planned.Load(), rep.SoloStopped)
+		}
+		if after && (!rep.TeamTookOver || planned.Load() == 0 || rep.SoloStopped != "") {
+			t.Errorf("opted in: took=%v planned=%d stopped=%q", rep.TeamTookOver, planned.Load(), rep.SoloStopped)
+		}
+	}
+}

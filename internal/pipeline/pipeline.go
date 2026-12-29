@@ -106,6 +106,9 @@ type Report struct {
 	// TeamTookOver is set when a solo_first run's solo attempt did not pass
 	// and the planner planned the team's round.
 	TeamTookOver bool `json:"team_took_over,omitempty"`
+	// SoloStopped says why a solo_first run ended after round 1 without
+	// handing the goal to the team.
+	SoloStopped string `json:"solo_stopped,omitempty"`
 }
 
 // ErrBudget stops the run once metered spend reaches the configured budget.
@@ -374,6 +377,11 @@ func (p *Pipeline) rounds(ctx context.Context, rep *Report) error {
 			return nil
 		}
 		if rep.Plan.Solo && round == 1 {
+			if why := p.soloStop(rep); why != "" {
+				rep.SoloStopped = why
+				p.logf("%s", why)
+				return nil
+			}
 			if next, err = p.teamTakesOver(ctx, rep); err != nil {
 				return err
 			}

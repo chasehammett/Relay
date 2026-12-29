@@ -70,3 +70,40 @@ func TestCitationEdges(t *testing.T) {
 		t.Error("helpers")
 	}
 }
+
+// The prompt's rule for "satisfied" is the rule settle applies: in strict
+// mode a gate alone is not offered as enough.
+func TestSatisfiedRuleFollowsTheMode(t *testing.T) {
+	strict, lenient := satisfiedRule(EvidenceStrict), satisfiedRule(EvidenceLenient)
+	if !strings.Contains(strict, "gate on its own is NOT enough") || strings.Contains(strict, "(gate:, test: or artifact:)") {
+		t.Errorf("strict: %s", strict)
+	}
+	if !strings.Contains(lenient, "gate:, test: or artifact:") {
+		t.Errorf("lenient: %s", lenient)
+	}
+	p := verifierPrompt("g", Plan{}, nil, "", "", "", "", "", "")
+	if !strings.Contains(p, "NOT enough") {
+		t.Error("the default prompt is strict")
+	}
+}
+
+// Tests near the change are listed first, and a title alone resolves to
+// the full Vitest name.
+func TestTestsNearTheChangeComeFirst(t *testing.T) {
+	var out strings.Builder
+	for i := 0; i < 60; i++ {
+		fmt.Fprintf(&out, " ✓ tests/other%d.test.ts > unrelated %d\n", i, i)
+	}
+	out.WriteString(" ✓ tests/proxy.test.ts > proxy > lets fonts through\n ✓ tests/x.test.ts > parser handles input\n")
+	diff := "diff --git a/proxy.ts b/proxy.ts\n--- a/proxy.ts\n+++ b/proxy.ts\n@@ -1,0 +1,1 @@\n+x\n" +
+		"diff --git a/tests/proxy.test.ts b/tests/proxy.test.ts\n--- a/tests/proxy.test.ts\n+++ b/tests/proxy.test.ts\n@@ -1,0 +1,1 @@\n+y\n" +
+		"diff --git a/lib/parser.ts b/lib/parser.ts\n--- a/lib/parser.ts\n+++ b/lib/parser.ts\n@@ -1,0 +1,1 @@\n+z\n"
+	c := newCatalog(t.TempDir(), "abc", []gates.Result{{Name: "vitest", Passed: true, Output: out.String()}}, nil, diff, nil, "", nil)
+	got := c.testsRan(40)
+	if got[0].name != "tests/proxy.test.ts > proxy > lets fonts through" || got[1].name != "tests/x.test.ts > parser handles input" {
+		t.Errorf("order: %v %v", got[0], got[1])
+	}
+	if e := c.resolve("test:lets fonts through"); !e.Valid || e.Support != "pass" {
+		t.Errorf("a title alone: %+v", e)
+	}
+}

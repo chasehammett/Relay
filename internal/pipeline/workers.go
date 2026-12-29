@@ -181,7 +181,7 @@ func (p *Pipeline) attempts(ctx context.Context, o *Outcome, t Task, dir, branch
 	}
 	o.Status = StatusFailed
 	if feedback != "" {
-		o.Error = "all attempts failed; last failure:\n" + agent.Tail(feedback, 2000)
+		o.Error = "all attempts failed; last failure:\n" + clip.Text(feedback, 2000)
 	}
 	p.logf("  [%s] failed after %d attempt(s)", t.ID, o.Attempts)
 	return *o, nil

@@ -9,21 +9,104 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/chasehammett/relay/internal/agent"
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/telemetry"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
 )
 
 type Result struct {
 	Name   string
 	Passed bool
-	Output string
+	Output string // the last 8000 characters
+	// Tests are the tests the gate's full output names, read before the
+	// output is clipped, so a long run's early test lines are not lost.
+	Tests []Test `json:",omitempty"`
+	// Failure is a failed gate's digest from the full output: the tests that
+	// failed and the lines that say why, for the next attempt to read first.
+	Failure string `json:",omitempty"`
+}
+
+// Test is one test a gate's runner reported.
+type Test struct {
+	Name   string
+	Failed bool `json:",omitempty"`
+}
+
+// testLine finds test names in common runners' verbose output: Go
+// ("--- PASS: TestX"), Vitest and Jest ("✓ name", "× name", "✕ name"),
+// pytest ("x.py::name PASSED").
+var (
+	testLine = regexp.MustCompile(`(?m)^\s*(?:--- (PASS|FAIL): (\S+)|([✓√×✕✗]) (.+?)(?: \d+ms)?\s*$|(\S+::\S+) (PASSED|FAILED))`)
+	ansi     = regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]")
+)
+
+// why matches lines that say why a check failed, across common runners and
+// compilers: assertion messages, expected and received values, errors with
+// a file and line, panics.
+var why = regexp.MustCompile(`(?i)(assert|expected|received|\berror\b|exception|panic:|\bFAIL\b|not ok|\.(go|ts|tsx|js|jsx|py|rs):\d+)`)
+
+// Digest is the part of a failed check's output worth reading first: the
+// failing tests by name, then each line that says why with the line after
+// it, at most 60 lines. Empty when the output has nothing to pick out.
+func Digest(out string, tests []Test) string {
+	var b strings.Builder
+	var failing []string
+	for _, t := range tests {
+		if t.Failed {
+			failing = append(failing, t.Name)
+		}
+	}
+	if len(failing) > 0 {
+		fmt.Fprintf(&b, "Failing tests: %s\n", strings.Join(failing, "; "))
+	}
+	lines := strings.Split(out, "\n")
+	kept, seen := 0, map[string]bool{}
+	for i := 0; i < len(lines) && kept < 60; i++ {
+		l := strings.TrimRight(lines[i], " \t\r")
+		if !why.MatchString(l) || seen[l] || len(strings.TrimSpace(l)) < 4 {
+			continue
+		}
+		seen[l] = true
+		b.WriteString(clipLine(l) + "\n")
+		kept++
+		if i+1 < len(lines) && strings.TrimSpace(lines[i+1]) != "" && !why.MatchString(lines[i+1]) {
+			b.WriteString(clipLine(strings.TrimRight(lines[i+1], " \t\r")) + "\n")
+			kept++
+			i++
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func clipLine(l string) string {
+	if len(l) > 300 {
+		return l[:300] + "..."
+	}
+	return l
+}
+
+// ParseTests lists the tests output names, each once, in order.
+func ParseTests(out string) []Test {
+	var tests []Test
+	seen := map[string]bool{}
+	for _, m := range testLine.FindAllStringSubmatch(ansi.ReplaceAllString(out, ""), -1) {
+		name := strings.TrimSpace(m[2] + m[4] + m[5])
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		failed := m[1] == "FAIL" || m[6] == "FAILED" || strings.ContainsAny(m[3], "×✕✗")
+		tests = append(tests, Test{Name: name, Failed: failed})
+	}
+	return tests
 }
 
 // Run executes every gate in full in dir, stopping at the first failure.
@@ -63,7 +146,11 @@ func run(ctx context.Context, dir string, gs []config.Gate, changed []string) ([
 			span.SetStatus(codes.Error, "gate failed")
 		}
 		span.End()
-		r := Result{Name: g.Name, Passed: err == nil, Output: agent.Tail(string(b), 8000)}
+		full := ansi.ReplaceAllString(string(b), "")
+		r := Result{Name: g.Name, Passed: err == nil, Output: agent.Tail(full, 8000), Tests: ParseTests(full)}
+		if !r.Passed {
+			r.Failure = Digest(full, r.Tests)
+		}
 		if err != nil {
 			r.Output += "\n" + err.Error()
 		}
@@ -88,6 +175,11 @@ func Report(rs []Result) string {
 		}
 		fmt.Fprintf(&b, "### gate %s: %s\n", r.Name, status)
 		if !r.Passed {
+			if r.Failure != "" {
+				b.WriteString("What failed (read this first):\n```\n" + r.Failure + "\n```\nEnd of the output:\n")
+				b.WriteString("```\n" + agent.Tail(r.Output, 3000) + "\n```\n")
+				continue
+			}
 			b.WriteString("```\n" + r.Output + "\n```\n")
 		}
 	}

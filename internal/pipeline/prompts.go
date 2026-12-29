@@ -64,7 +64,7 @@ func workerPrompt(goal, understanding string, t Task, feedback string, attempt i
 	return b.String()
 }
 
-func verifierPrompt(goal string, plan Plan, outcomes []Outcome, gateReport, diff, teamLog, evidence, catalog string) string {
+func verifierPrompt(goal string, plan Plan, outcomes []Outcome, gateReport, diff, teamLog, evidence, catalog, mode string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are the VERIFIER in a multi-agent coding pipeline. Do not edit any files.\n")
 	fmt.Fprintf(&b, "Judge whether the combined change fully and correctly achieves the goal. Check for bugs, missing pieces, tests that were weakened, and changes outside scope.\n\n")
@@ -88,7 +88,7 @@ func verifierPrompt(goal string, plan Plan, outcomes []Outcome, gateReport, diff
 	b.WriteString(catalog)
 	b.WriteString(`
 Split the goal into numbered requirements (R1, R2, ...) and judge each one against the merged result, not against what any agent said it did. For each, give its status:
-- satisfied: cite at least one line the change made (file:path:line) AND a check that ran and passed (gate:, test: or artifact:)
+` + satisfiedRule(mode) + `
 - violated: cite the evidence that shows the fault (a line of code, a failed gate, test or task)
 - unverified: the evidence needed does not exist; say what is missing
 Cite only the forms listed above. A worker's message, the team channel, a test that did not run, or a gate that failed cannot show a requirement is satisfied. Relay checks every citation; a judgement whose evidence does not check out becomes unverified.
@@ -99,6 +99,18 @@ Reply with ONLY this JSON, no prose:
  "issues": [{"title": "...", "instructions": "precise fix a worker can follow"}]}
 pass must be false if any gate failed or any requirement is not satisfied. issues must be empty when pass is true.`)
 	return b.String()
+}
+
+// satisfiedRule is what a satisfied requirement must cite in each evidence
+// mode. It must say exactly what settle will accept, or a verifier that
+// follows the prompt is overruled for doing so.
+func satisfiedRule(mode string) string {
+	if mode == EvidenceLenient {
+		return "- satisfied: cite at least one line the change made (file:path:line) AND a check that ran and passed (gate:, test: or artifact:)"
+	}
+	return "- satisfied: cite at least one line the change made (file:path:line) AND a named test that ran and passed (test:<name> from the TESTS list) or a proof artifact (artifact:). " +
+		"A gate on its own is NOT enough: it does not say which behaviour it checked. A requirement for behaviour that must keep working (marked [regression]) needs only the named test. " +
+		"If no listed test checks a requirement, mark it unverified and say which test is missing"
 }
 
 // firstLine is a message's headline for logs and events. A first line that
