@@ -28,6 +28,13 @@ type ProofReceipt struct {
 	Image    string           `json:"image"`
 }
 
+// proofWorker reports whether this machine can run the offline worker, and
+// runOffline runs it. Tests replace both.
+var (
+	proofWorker = func() bool { return runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" }
+	runOffline  = offline.Run
+)
+
 func (f *Foreman) proofTip(ctx context.Context, it *Item) (string, error) {
 	if !strings.HasPrefix(it.Branch, "relay/") || it.Base == "" {
 		return "", errors.New("test proof needs a base commit and a local Relay integration branch")
@@ -44,7 +51,7 @@ func (f *Foreman) proofTip(ctx context.Context, it *Item) (string, error) {
 }
 
 func (f *Foreman) runTestProof(ctx context.Context, it *Item, st config.Stage) outcome {
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
+	if !proofWorker() {
 		return outcome{result: "error", summary: "test proof needs the Apple Silicon offline worker"}
 	}
 	tip, err := f.proofTip(ctx, it)
@@ -53,7 +60,7 @@ func (f *Foreman) runTestProof(ctx context.Context, it *Item, st config.Stage) o
 	}
 	input := map[string]any{"kind": "proof", "base": it.Base, "revision": tip,
 		"ref": "refs/heads/" + it.Branch, "repository": f.Repo, "proof": st.TestProof}
-	raw, err := offline.Run(ctx, input)
+	raw, err := runOffline(ctx, input)
 	if err != nil {
 		return outcome{result: "error", summary: redact.String(err.Error())}
 	}

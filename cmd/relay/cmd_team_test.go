@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chasehammett/relay/internal/team"
 )
@@ -86,5 +88,86 @@ func TestUntrustedConfigIsRefused(t *testing.T) {
 	}
 	if _, err := loadTrusted(cfg); err != nil {
 		t.Fatalf("after relay trust: %v", err)
+	}
+}
+
+// The team command's other paths: help, the latest board found from the
+// checkout, posting as human outside a run, asks that go to a teammate,
+// asks without a config, an advisor that fails, and log -follow stopping.
+func TestTeamCommandEdges(t *testing.T) {
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	t.Chdir(repo)
+	for _, k := range []string{team.EnvBoard, team.EnvMember, team.EnvAdvisors, team.EnvMaxAsks, team.EnvConfig} {
+		t.Setenv(k, "")
+	}
+	ctx := context.Background()
+	var out bytes.Buffer
+	if err := cmdTeamTo(ctx, nil, &out); err != nil || !strings.Contains(out.String(), "relay team log") {
+		t.Fatalf("help: %v %s", err, out.String())
+	}
+	if err := cmdTeamTo(ctx, []string{"log"}, &out); err == nil || !strings.Contains(err.Error(), "no run with a team channel") {
+		t.Fatalf("no board yet: %v", err)
+	}
+	for _, id := range []string{"old", "new"} {
+		b, _ := team.Open(filepath.Join(repo, ".relay", "runs", id, "team.jsonl"))
+		b.Post(team.Message{From: "t1", Kind: team.KindNote, Text: "from " + id})
+		time.Sleep(20 * time.Millisecond)
+	}
+	out.Reset()
+	if err := cmdTeamTo(ctx, []string{"log"}, &out); err != nil || !strings.Contains(out.String(), "from new") || strings.Contains(out.String(), "from old") {
+		t.Fatalf("the newest board: %v %s", err, out.String())
+	}
+	out.Reset()
+	if err := cmdTeamTo(ctx, []string{"post", "-run", "old", "-files", "a.go, b.go", "hello"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	cmdTeamTo(ctx, []string{"read", "-all", "-run", "old"}, &out)
+	if !strings.Contains(out.String(), "human") || !strings.Contains(out.String(), "a.go") {
+		t.Errorf("posted as human with files: %s", out.String())
+	}
+	for _, bad := range [][]string{{"post"}, {"claim"}, {"ask"}, {"ask", "-to", "x"}} {
+		if err := cmdTeamTo(ctx, bad, &out); err == nil {
+			t.Errorf("%v was accepted", bad)
+		}
+	}
+	board := filepath.Join(repo, ".relay", "runs", "new", "team.jsonl")
+	t.Setenv(team.EnvBoard, board)
+	t.Setenv(team.EnvMember, "t2")
+	out.Reset()
+	if err := cmdTeamTo(ctx, []string{"ask", "-to", "t1", "what changed?"}, &out); err != nil || !strings.Contains(out.String(), "not an advisor") {
+		t.Errorf("an ask to a teammate is posted: %v %s", err, out.String())
+	}
+	t.Setenv(team.EnvAdvisors, "opus")
+	if err := cmdTeamTo(ctx, []string{"ask", "-to", "opus", "q?"}, &out); err == nil || !strings.Contains(err.Error(), team.EnvConfig) {
+		t.Errorf("an ask outside a team run: %v", err)
+	}
+	cfg := filepath.Join(t.TempDir(), "relay.json")
+	os.WriteFile(cfg, []byte(`{"agents":{"opus":{"type":"cli","command":["false"]},"w":{"type":"cli","command":["true"]}},
+		"roles":{"planner":"w","worker":"w","verifier":"w"}}`), 0o600)
+	t.Setenv(team.EnvConfig, cfg)
+	if err := cmdTeamTo(ctx, []string{"ask", "-to", "opus", "q?"}, &out); err == nil || !strings.Contains(err.Error(), "could not answer") {
+		t.Errorf("a failing advisor: %v", err)
+	}
+	os.WriteFile(cfg, []byte(`{broken`), 0o600)
+	if err := cmdTeamTo(ctx, []string{"ask", "-to", "opus", "q?"}, &out); err == nil {
+		t.Error("a broken config was used")
+	}
+	t.Setenv(team.EnvBoard, filepath.Join(repo, "nowhere.jsonl"))
+	if err := cmdTeamTo(ctx, []string{"claim", "a.go"}, &out); err == nil {
+		t.Error("a claim without a board")
+	}
+	t.Setenv(team.EnvBoard, board)
+	cctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+	defer cancel()
+	out.Reset()
+	if err := cmdTeamTo(cctx, []string{"log", "-follow"}, &out); err != nil || !strings.Contains(out.String(), "from new") {
+		t.Errorf("log -follow: %v %s", err, out.String())
+	}
+	if got := safeName("a/b.c d\\e"); got != "a_b_c_d_e" {
+		t.Errorf("safeName: %s", got)
 	}
 }

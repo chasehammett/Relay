@@ -5,6 +5,8 @@ package main
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -154,4 +156,49 @@ func TestFactoryCommandsAgainstAServer(t *testing.T) {
 	if _, err := run("ls"); err == nil {
 		t.Error("a wrong token was accepted")
 	}
+}
+
+// relay factory issues, import and pr against a stand-in GitHub API.
+func TestFactoryForgeCommands(t *testing.T) {
+	ctx := context.Background()
+	repo, cfg := demoLine(t)
+	exec.Command("git", "-C", repo, "remote", "add", "origin", "https://github.com/acme/app.git").Run()
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `[{"number":7,"title":"Fix login","html_url":"https://github.com/acme/app/issues/7","labels":[{"name":"bug"}]}]`)
+	}))
+	defer host.Close()
+	t.Setenv("GITHUB_API_URL", host.URL)
+	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv("GH_TOKEN", "")
+	git := mustLook(t, "git")
+	t.Setenv("PATH", filepath.Dir(git)+string(os.PathListSeparator)+t.TempDir())
+	run := func(args ...string) (string, error) {
+		return quiet(t, func() error { return cmdFactory(ctx, append(args, "-c", cfg, "-C", repo)) })
+	}
+	if out, err := run("issues"); err != nil || !strings.Contains(out, "#7") || !strings.Contains(out, "bug") {
+		t.Fatalf("issues: %v %s", err, out)
+	}
+	for _, bad := range [][]string{{"import"}, {"import", "x7"}, {"import", "99"}, {"pr"}, {"pr", "no-such-item"}} {
+		if _, err := run(bad...); err == nil {
+			t.Errorf("%v was accepted", bad)
+		}
+	}
+	if out, err := run("import", "#7"); err != nil || !strings.Contains(out, "queued") {
+		t.Fatalf("import: %v %s", err, out)
+	}
+	if out, err := run("import", "7"); err != nil || !strings.Contains(out, "already on the line") {
+		t.Errorf("import again: %v %s", err, out)
+	}
+	if out, _ := run("issues"); !regexp.MustCompile(`#7.*\d{4}-`).MatchString(out) {
+		t.Errorf("issues shows the item on the line: %s", out)
+	}
+}
+
+func mustLook(t *testing.T, name string) string {
+	t.Helper()
+	p, err := exec.LookPath(name)
+	if err != nil {
+		t.Skip(name + " not found")
+	}
+	return p
 }

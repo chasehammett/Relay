@@ -230,13 +230,7 @@ func (p *Pipeline) tallyTeam(rep *Report) {
 		return
 	}
 	if p.TeamPrefix != "" { // a shared floor channel: count only this run's agents
-		var ours []team.Message
-		for _, m := range all {
-			if strings.HasPrefix(m.From, p.TeamPrefix) || strings.HasPrefix(m.To, p.TeamPrefix) {
-				ours = append(ours, m)
-			}
-		}
-		all = ours
+		all = runMessages(all, p.TeamPrefix)
 	}
 	st := &TeamStats{Board: p.board.Path(), Messages: len(all), ByKind: map[string]int{}}
 	holders := map[string]map[string]bool{}
@@ -261,6 +255,25 @@ func (p *Pipeline) tallyTeam(rep *Report) {
 		p.team.spent = spent
 	}
 	rep.Team = st
+}
+
+// runMessages keeps a shared channel's messages from or to this run's
+// agents. They join under pool names, so a member is known by the seat it
+// joined for, which carries the run's prefix.
+func runMessages(all []team.Message, prefix string) []team.Message {
+	ours := map[string]bool{}
+	for _, m := range all {
+		if m.Kind == team.KindJoin && strings.HasPrefix(m.Seat, prefix) {
+			ours[m.From] = true
+		}
+	}
+	var out []team.Message
+	for _, m := range all {
+		if ours[m.From] || ours[m.To] || strings.HasPrefix(m.From, prefix) || strings.HasPrefix(m.To, prefix) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // Kinds returns the stats' kinds in order, for display.
