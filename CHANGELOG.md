@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.11.0 (December 29, 2026)
+
+### Added
+- **`relay mine` and `relay eval` beyond Go.** New parsers: `vitest` and `jest` (the JSON reporter), and `junit` (a JUnit XML report, which covers pytest, Maven, Gradle, cargo nextest, dotnet test, RSpec, PHPUnit and go-junit-report). Test files are recognized by each ecosystem's conventions. `{tests}` in the test command runs only the commit's own test files, `-setup` prepares every checkout (for example by linking one shared `node_modules`), and `-max-files` skips commits too large for one model. Mined 10 tasks from a private Next.js and TypeScript app.
+
+### Fixed
+- Test output from stdout and stderr could be interleaved mid-line while being collected. Reports are now read from stdout alone, and the shared buffer is locked.
+
 ## v0.10.0 (December 29, 2026)
 
 The first benchmark on hosted open models: Gemma 4 31B, Nemotron 3.5 Super and gpt-oss-20b through OpenRouter, 135 graded attempts. See [docs/benchmark-results](docs/benchmark-results/README.md).

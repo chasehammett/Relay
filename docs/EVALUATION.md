@@ -12,7 +12,7 @@ So relay builds its tasks from **git history written after the models' training 
 
 A candidate is a non-merge commit that changes both code and tests. For each one:
 
-1. **Split the commit.** Changes to `*_test.go` and `testdata/` become the hidden `test_patch`. Everything else is the `patch`, the human fix that solvers never see.
+1. **Split the commit.** Test files become the hidden `test_patch`: for Go, `*_test.go` and `testdata/`; for every other `-parser`, each ecosystem's conventions (`*.test.ts`, `*.spec.js`, `test_*.py`, `*_spec.rb`, `*Test.java`, `*Tests.cs`, and anything under `tests/`, `__tests__/`, `spec/` or `src/test/`). Everything else is the `patch`, the human fix that solvers never see. Tests that live inside source files, as Rust unit tests do, cannot be hidden this way, so such commits are rejected.
 2. **Run three states.** Each is run `-runs` times (default 2):
    - *base*: the parent commit with its original tests
    - *pre*: the parent commit plus the hidden tests
@@ -83,6 +83,31 @@ relay report -results results.jsonl -out report.md
 - Results are appended, and a rerun skips combinations already done, so an interrupted sweep resumes.
 - `-seeds 3` repeats every attempt, which matters because agents are not deterministic.
 - `results.trace.jsonl` holds an OpenTelemetry trace of every run.
+
+### Other languages
+
+`-parser` picks how per-test results are read. `{tests}` in `-test-cmd` stands for the commit's own test files, so a big suite runs only what the commit touched. `-setup` runs a shell command in every checkout first, and `-max-files` skips commits too large for one model's context.
+
+| parser | reads | covers |
+| --- | --- | --- |
+| `gotest` (default) | `go test -json` | Go |
+| `vitest`, `jest` | the JSON reporter on stdout | TypeScript and JavaScript |
+| `junit` | a JUnit XML report written to `{report}` (a file, or a directory of `*.xml`) | pytest, Maven, Gradle, cargo nextest, dotnet test, RSpec, PHPUnit, go-junit-report |
+| `exit` | the exit code | anything; the whole command is one test |
+
+A TypeScript repository with one shared install, as used on a private Next.js app (2,893 Vitest tests; a full run takes five minutes, a commit's own files take seconds):
+
+```sh
+relay mine -repo ~/src/app -parser vitest -max-files 6 \
+  -test-cmd "env NODE_ENV=test node_modules/.bin/vitest run --reporter=json --passWithNoTests --coverage.enabled=false {tests}" \
+  -setup 'ln -s "$RELAY_EVAL_REPO/node_modules" node_modules && echo node_modules >> "$(git rev-parse --git-path info/exclude)"'
+```
+
+Python:
+
+```sh
+relay mine -repo ~/src/lib -parser junit -test-cmd "python3 -m pytest -q --junitxml={report} {tests}"
+```
 
 **Caution:** mining runs the repository's own tests. Only mine repositories you trust, or do it in a container.
 

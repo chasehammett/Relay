@@ -27,7 +27,9 @@ func cmdMine(ctx context.Context, args []string) error {
 	stmt := fs.String("statement", "subject", "task text: subject (commit subject only) or message (full message, may describe the fix)")
 	stmtFile := fs.String("statements", "", "JSON object mapping commit SHA to task text, e.g. the linked issue")
 	testCmd := fs.String("test-cmd", strings.Join(eval.DefaultGoTestCmd, " "), "test command, split on spaces")
-	parser := fs.String("parser", eval.ParserGoTest, "gotest (go test -json) or exit (whole command is one test)")
+	parser := fs.String("parser", eval.ParserGoTest, "gotest (go test -json), vitest or jest (--reporter=json / --json), junit (a JUnit XML report the command writes to {report}: pytest, Maven, Gradle, cargo nextest, dotnet, RSpec, PHPUnit), or exit (whole command is one test)")
+	setup := fs.String("setup", "", "shell command run in every checkout first, e.g. linking a shared node_modules; $RELAY_EVAL_REPO is the source repo")
+	maxFiles := fs.Int("max-files", 0, "skip commits that change more than this many code files (0 = no limit)")
 	out := fs.String("out", "tasks.jsonl", "output dataset")
 	_ = fs.Parse(args)
 
@@ -35,7 +37,7 @@ func cmdMine(ctx context.Context, args []string) error {
 		fmt.Fprintln(os.Stderr, "warning: no -since. Commits from before a model's training cutoff may be memorised, which inflates scores.")
 	}
 	opts := eval.MineOptions{Repo: *repo, Since: *since, Until: *until, Max: *max, Runs: *runs,
-		Statement: *stmt, TestCmd: strings.Fields(*testCmd), Parser: *parser, Log: os.Stderr}
+		Statement: *stmt, TestCmd: strings.Fields(*testCmd), Parser: *parser, Setup: *setup, MaxFiles: *maxFiles, Log: os.Stderr}
 	if *stmtFile != "" {
 		b, err := os.ReadFile(*stmtFile)
 		if err != nil {

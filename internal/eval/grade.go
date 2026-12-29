@@ -45,6 +45,10 @@ func Grade(ctx context.Context, in *Instance, modelPatch string, timeout time.Du
 		return r
 	}
 	defer co.Close()
+	if err := RunSetup(ctx, co.Dir, in.Repo, in.Setup); err != nil {
+		r.Status, r.Error = HarnessError, err.Error()
+		return r
+	}
 
 	kept, dropped := FilterHiddenTests(modelPatch, in.TestPatch)
 	r.Overridden = dropped

@@ -127,6 +127,11 @@ func runOne(ctx context.Context, in *Instance, s Solver, seed int, timeout time.
 		rec.Status, rec.Error = HarnessError, err.Error()
 		return rec
 	}
+	if err := RunSetup(ctx, co.Dir, in.Repo, in.Setup); err != nil {
+		co.Close()
+		rec.Status, rec.Error = HarnessError, err.Error()
+		return rec
+	}
 	start := time.Now()
 	a := s.Solve(ctx, in, co.Dir, seed)
 	if a.Duration == 0 {

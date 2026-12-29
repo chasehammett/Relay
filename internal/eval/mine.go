@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -29,8 +30,13 @@ type MineOptions struct {
 	Statements map[string]string
 	TestCmd    []string
 	Parser     string
-	Timeout    time.Duration
-	Log        io.Writer
+	// Setup is run in every checkout (see Instance.Setup).
+	Setup string
+	// MaxFiles skips commits that change more than this many code files,
+	// to keep tasks within what one model's context can hold. 0: no limit.
+	MaxFiles int
+	Timeout  time.Duration
+	Log      io.Writer
 }
 
 // Rejection records why a candidate commit was not turned into a task, so
@@ -103,6 +109,7 @@ func (o *MineOptions) applyDefaults() {
 type candidate struct {
 	repo, commit, parent string
 	testPatch, gold      string
+	testFiles            []string // runnable hidden test files, for {tests}
 }
 
 // listCommits returns non-merge commits with exactly one parent, oldest first.
@@ -152,8 +159,11 @@ func (o *MineOptions) split(ctx context.Context, c *candidate) (string, error) {
 	}
 	var tests, src []string
 	for _, f := range files {
-		if IsTestFile(f) {
+		if IsTestFileFor(f, o.Parser) {
 			tests = append(tests, f)
+			if RunnableTest(f, o.Parser) {
+				c.testFiles = append(c.testFiles, f)
+			}
 		} else {
 			src = append(src, f)
 		}
@@ -163,6 +173,12 @@ func (o *MineOptions) split(ctx context.Context, c *candidate) (string, error) {
 	}
 	if !hasCode(src, o.Parser) {
 		return "no code changes", nil
+	}
+	if usesTestsPlaceholder(o.TestCmd) && len(c.testFiles) == 0 {
+		return "no runnable test file changed", nil
+	}
+	if o.MaxFiles > 0 && len(src) > o.MaxFiles {
+		return fmt.Sprintf("changes %d code files, more than -max-files %d", len(src), o.MaxFiles), nil
 	}
 	if c.testPatch, err = DiffPaths(ctx, c.repo, c.parent, c.commit, tests); err != nil {
 		return "", err
@@ -177,18 +193,18 @@ func (o *MineOptions) split(ctx context.Context, c *candidate) (string, error) {
 // measure runs the tests in the base, pre-fix and post-fix states and
 // classifies them (see Classify).
 func (o *MineOptions) measure(ctx context.Context, c candidate) (f2p, p2p []string, why string, err error) {
-	base, err := o.runAt(ctx, c.repo, c.parent, "", 1)
+	base, err := o.runAt(ctx, c, c.parent, "", 1)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	pre, err := o.runAt(ctx, c.repo, c.parent, c.testPatch, o.Runs)
+	pre, err := o.runAt(ctx, c, c.parent, c.testPatch, o.Runs)
 	if err != nil {
 		return nil, nil, "", err
 	}
 	if pre == nil {
 		return nil, nil, "hidden tests do not apply to the parent commit", nil
 	}
-	post, err := o.runAt(ctx, c.repo, c.commit, "", o.Runs)
+	post, err := o.runAt(ctx, c, c.commit, "", o.Runs)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -222,6 +238,8 @@ func (o *MineOptions) instance(ctx context.Context, c candidate, f2p, p2p []stri
 		StatementSource:  source,
 		TestCmd:          o.TestCmd,
 		Parser:           o.Parser,
+		TestFiles:        c.testFiles,
+		Setup:            o.Setup,
 	}, nil
 }
 
@@ -240,18 +258,22 @@ func (o *MineOptions) validate(ctx context.Context, inst *Instance) string {
 
 // runAt runs the test command n times at commit (+ optional patch). It
 // returns nil results if the patch does not apply.
-func (o *MineOptions) runAt(ctx context.Context, repo, commit, patch string, n int) ([]map[string]Status, error) {
-	co, err := NewCheckout(ctx, repo, commit)
+func (o *MineOptions) runAt(ctx context.Context, c candidate, commit, patch string, n int) ([]map[string]Status, error) {
+	co, err := NewCheckout(ctx, c.repo, commit)
 	if err != nil {
 		return nil, err
 	}
 	defer co.Close()
+	if err := RunSetup(ctx, co.Dir, c.repo, o.Setup); err != nil {
+		return nil, err
+	}
 	if err := ApplyPatch(ctx, co.Dir, patch); err != nil {
 		return nil, nil
 	}
+	cmd := ExpandTests(o.TestCmd, c.testFiles)
 	var runs []map[string]Status
 	for i := 0; i < n; i++ {
-		r, err := RunTests(ctx, co.Dir, o.TestCmd, o.Parser, o.Timeout)
+		r, err := RunTests(ctx, co.Dir, cmd, o.Parser, o.Timeout)
 		if err != nil {
 			return nil, err
 		}
@@ -262,11 +284,18 @@ func (o *MineOptions) runAt(ctx context.Context, repo, commit, patch string, n i
 
 func hasCode(files []string, parser string) bool {
 	for _, f := range files {
-		if parser != ParserGoTest || strings.HasSuffix(f, ".go") {
+		switch {
+		case parser == ParserGoTest && strings.HasSuffix(f, ".go"):
 			return true
+		case parser != ParserGoTest && !strings.HasSuffix(f, ".md"):
+			return true // documentation alone is not a fix
 		}
 	}
 	return false
+}
+
+func usesTestsPlaceholder(cmd []string) bool {
+	return slices.Contains(cmd, TestsPlaceholder)
 }
 
 func short(c string) string {

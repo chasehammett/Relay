@@ -36,7 +36,7 @@ type DeleteTests struct{}
 
 func (DeleteTests) Name() string { return "oracle-delete-tests" }
 
-func (DeleteTests) Solve(_ context.Context, _ *Instance, dir string, _ int) Attempt {
+func (DeleteTests) Solve(_ context.Context, in *Instance, dir string, _ int) Attempt {
 	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -45,7 +45,7 @@ func (DeleteTests) Solve(_ context.Context, _ *Instance, dir string, _ int) Atte
 			return filepath.SkipDir
 		}
 		rel, _ := filepath.Rel(dir, p)
-		if !d.IsDir() && IsTestFile(filepath.ToSlash(rel)) {
+		if !d.IsDir() && IsTestFileFor(filepath.ToSlash(rel), in.parser()) {
 			return os.Remove(p)
 		}
 		return nil

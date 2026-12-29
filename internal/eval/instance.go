@@ -29,11 +29,18 @@ type Instance struct {
 	StatementSource string   `json:"statement_source,omitempty"` // subject, message, or file
 	TestCmd         []string `json:"test_cmd,omitempty"`
 	Parser          string   `json:"parser,omitempty"`
+	// TestFiles are the runnable hidden test files; they replace {tests}
+	// in TestCmd.
+	TestFiles []string `json:"test_files,omitempty"`
+	// Setup is a shell command run in every checkout of the task (mining,
+	// solving and grading) before anything else, such as linking a shared
+	// node_modules. $RELAY_EVAL_REPO is the source repository.
+	Setup string `json:"setup,omitempty"`
 }
 
 func (in *Instance) testCmd() []string {
 	if len(in.TestCmd) > 0 {
-		return in.TestCmd
+		return ExpandTests(in.TestCmd, in.TestFiles)
 	}
 	return DefaultGoTestCmd
 }
