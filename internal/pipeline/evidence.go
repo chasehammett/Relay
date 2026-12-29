@@ -199,18 +199,25 @@ func (c *catalog) prompt() string {
 	for _, e := range list {
 		fmt.Fprintf(&b, "- event:%s  (task %s: %s -> %s)\n", e.ID, e.Task, e.From, e.To)
 	}
-	if tests := c.testsRan(40); len(tests) > 0 {
-		b.WriteString("TESTS the gates ran, closest to the change first:\n")
-		for _, t := range tests {
-			fmt.Fprintf(&b, "- test:%s  (%s)\n", t.name, t.where)
-		}
-	}
+	c.writeTests(&b)
 	b.WriteString("- test:<name>  (a test listed above, or another whose name appears in a gate's output; a test that did not run cannot be cited)\n")
 	b.WriteString("- file:<path>:<line> may also point at an unchanged line of the merged code\n")
 	if len(c.goalIDs) > 0 {
 		fmt.Fprintf(&b, "The goal numbers its requirements: judge each of %s by that id. One marked [regression] is existing behaviour that must keep working: show it with a test that ran and passed; no changed line is needed.\n", strings.Join(c.goalIDs, ", "))
 	}
 	return b.String()
+}
+
+// writeTests lists the tests the gates ran, closest to the change first.
+func (c *catalog) writeTests(b *strings.Builder) {
+	tests := c.testsRan(40)
+	if len(tests) == 0 {
+		return
+	}
+	b.WriteString("TESTS the gates ran, closest to the change first:\n")
+	for _, t := range tests {
+		fmt.Fprintf(b, "- test:%s  (%s)\n", t.name, t.where)
+	}
 }
 
 type ranTest struct{ name, where string }
