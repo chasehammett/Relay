@@ -47,7 +47,7 @@ func (s *Survey) Markdown(max int) string {
 			if g.Check != "" {
 				fmt.Fprintf(&b, ", done when `%s` passes", g.Check)
 			}
-			b.WriteString("\n")
+			fmt.Fprintf(&b, "\n   `relay run -route %s -goal-file goal-%d.md`\n", g.Route, i+1)
 		}
 	}
 	if len(s.Human) > 0 {

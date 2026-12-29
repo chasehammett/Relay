@@ -78,7 +78,7 @@ func (p *Pipeline) firstPlan(ctx context.Context, goal string) (Plan, error) {
 		}
 		return plan, err
 	}
-	p.logf("solo first: one worker takes the whole goal; the team takes over only if it does not pass")
+	p.logf("solo first: one worker takes the whole goal; the team takes over only if its work lands and is refused")
 	return soloPlan(goal, "One worker tries the whole goal first."), nil
 }
 

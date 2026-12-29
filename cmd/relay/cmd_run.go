@@ -32,6 +32,7 @@ func cmdRun(ctx context.Context, mode string, args []string) error {
 	cfgPath := fs.String("c", "relay.json", "config file")
 	dir := fs.String("C", ".", "repository to work in")
 	goalFile := fs.String("goal-file", "", "read the goal from a file")
+	route := fs.String("route", "", "solo: one worker first, the team only if its work is refused (solo_first); team: plan from the start. Default: relay.json")
 	fs.StringVar(&fixtureMode.record, "record", "", "record every agent call (and the change it made) to this file")
 	fs.StringVar(&fixtureMode.replay, "replay", "", "replay agent calls from a recording instead of calling the agents")
 	_ = fs.Parse(args)
@@ -43,6 +44,15 @@ func cmdRun(ctx context.Context, mode string, args []string) error {
 	p, err := newPipeline(ctx, *cfgPath)
 	if err != nil {
 		return err
+	}
+	switch *route {
+	case "":
+	case "solo":
+		p.Cfg.SoloFirst = true
+	case "team":
+		p.Cfg.SoloFirst = false
+	default:
+		return fmt.Errorf("-route is solo or team, not %q", *route)
 	}
 	run, err := openRun(ctx, p, *dir, "cli run")
 	if err != nil {

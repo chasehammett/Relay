@@ -131,3 +131,16 @@ func TestSmallCommands(t *testing.T) {
 		t.Error("an unknown command should fail")
 	}
 }
+
+func TestRunRouteFlag(t *testing.T) {
+	repo, cfg := scriptRepo(t)
+	if err := cmdRun(context.Background(), "run", []string{"-c", cfg, "-C", repo, "-route", "sideways", "x"}); err == nil || !strings.Contains(err.Error(), "solo or team") {
+		t.Errorf("a bad route: %v", err)
+	}
+	out, err := quiet(t, func() error {
+		return cmdRun(context.Background(), "run", []string{"-c", cfg, "-C", repo, "-route", "solo", "say hello"})
+	})
+	if err == nil || !strings.Contains(out, "solo first: one worker") || !strings.Contains(out, "team_after_failed_solo") {
+		t.Errorf("solo route: %v\n%s", err, out)
+	}
+}

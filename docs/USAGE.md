@@ -22,7 +22,7 @@ relay trust                                  # allow the commands relay.json run
 relay agent "add rate limiting to /login"    # one agent in this checkout, through relay's harness
 relay agent -plan "add rate limiting"        # read-only: a plan, no changes
 relay plan "add rate limiting to /login"     # see the plan only
-relay run  "add rate limiting to /login"     # plan, implement, verify (-record calls.jsonl to keep it)
+relay run  "add rate limiting to /login"     # plan, implement, verify (-record calls.jsonl to keep it; -route solo|team)
 relay team log -follow                       # with "team" on: watch the agents talk while they work
 relay view <run-id> -open                    # HTML timeline: every call, retry, fallback and gate, with cost
 relay pr   <run-id>                          # push the result and open a GitHub pull request
@@ -36,7 +36,7 @@ relay pr   <run-id>                          # push the result and open a GitHub
 relay survey                             # run the project's checks, read its code and plan documents: no model calls
 relay survey -goals 5 -focus "security"  # then one read-only planner call turns the findings into goals
 relay survey -goals 5 -queue             # and queues them on the factory line
-relay run -goal-file .git/relay/survey/<time>/goal-1.md
+relay run -route solo -goal-file .git/relay/survey/<time>/goal-1.md   # SURVEY.md prints each goal's command
 ```
 
 The deterministic pass costs nothing and does most of the work:
