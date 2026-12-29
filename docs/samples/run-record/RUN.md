@@ -1,4 +1,4 @@
-# Run 20261229-082014-128912
+# Run 20261229-082935-6bf7ab
 
 > A view of this run's checkpoint (`report.json`), rebuilt each time the run saves one. Relay never reads this file: editing it changes nothing, grants nothing and cannot advance the run.
 
@@ -6,19 +6,19 @@
 | --- | --- |
 | Goal | two files |
 | Repository | repo |
-| Base | `5e2c73f9f044` |
-| Integration | `relay/20261229-082014-128912/integration` at `8c652ba0d530` |
-| Workflow | cli resume · v0.8.3+dirty |
+| Base | `3bb02df7748d` |
+| Integration | `relay/20261229-082935-6bf7ab/integration` at `94e6b5a712d9` |
+| Workflow | cli resume · v0.9.0 |
 | Policy | relay.json sha256:5365c49a8d4164a2 |
 | Phase | passed, round 1 |
-| Updated | 2026-12-29T08:20:15Z |
+| Updated | 2026-12-29T08:29:36Z |
 
 ## Verified
 
-- gates: pass at `8c652ba0d530`
-- verifier: pass at `8c652ba0d530`
+- gates: pass at `94e6b5a712d9`
+- verifier: pass at `94e6b5a712d9`
 - proof: not configured
-- outcome: **verified_success**, `outcomes/ro-e51ba5257c49123269b3.json`
+- outcome: **verified_success**, `outcomes/ro-4b1aeab19a4fd534a6cb.json`
 
 ## Tasks
 
@@ -27,7 +27,7 @@
 
 ## Next safe action
 
-Review the change: `git diff 5e2c73f9f044..relay/20261229-082014-128912/integration`. Merge it or open a pull request (`relay pr 20261229-082014-128912`).
+Review the change: `git diff 3bb02df7748d..relay/20261229-082935-6bf7ab/integration`. Merge it or open a pull request (`relay pr 20261229-082935-6bf7ab`).
 
 ## Evidence
 

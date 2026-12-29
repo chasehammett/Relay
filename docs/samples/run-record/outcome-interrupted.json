@@ -1,15 +1,15 @@
 {
   "contract": "relay.run-outcome/v1",
-  "id": "ro-cbb98a560e7f97560684",
-  "run": "20261229-082014-128912",
-  "checkpoint": "sha256:dd066523158a25d66ffce8eda072c9141f18328490e7b2784d7cda9309309c3b",
+  "id": "ro-ec38efefab7c3f82ca0b",
+  "run": "20261229-082935-6bf7ab",
+  "checkpoint": "sha256:965572e06fbc1969202b6ad2ea9186eac2e45fa5d1e4bc347fe361aa832823df",
   "repo": "repo",
-  "base": "5e2c73f9f044cbcdb168e6374acdc35484a40123",
-  "integration": "relay/20261229-082014-128912/integration",
-  "result_revision": "83f5d046d0e3e63caaf9272417014768730d62e2",
+  "base": "3bb02df7748d201122a9c2dcfdf489bf0ab46421",
+  "integration": "relay/20261229-082935-6bf7ab/integration",
+  "result_revision": "527e86e73484c24d0ab6db9ed84705ce8b01fc07",
   "execution": {
     "workflow": "cli run",
-    "relay_version": "v0.8.3+dirty",
+    "relay_version": "v0.9.0",
     "policy": "relay.json sha256:5365c49a8d4164a2",
     "agents": [
       {
@@ -33,8 +33,8 @@
     ],
     "state": "interrupted",
     "rounds": 1,
-    "started_at": "2026-12-29T08:20:14.811660096Z",
-    "observed_at": "2026-12-29T08:20:15.154563507Z"
+    "started_at": "2026-12-29T08:29:35.478253546Z",
+    "observed_at": "2026-12-29T08:29:35.785965441Z"
   },
   "evidence": {
     "local": {
@@ -68,7 +68,7 @@
   "disposition": "interrupted",
   "reason": "context canceled",
   "usage": {
-    "elapsed_ms": 342,
+    "elapsed_ms": 307,
     "measured_cost_usd": 0
   },
   "unavailable": [

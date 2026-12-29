@@ -1,16 +1,16 @@
 {
   "contract": "relay.run-outcome/v1",
-  "id": "ro-e51ba5257c49123269b3",
-  "run": "20261229-082014-128912",
-  "checkpoint": "sha256:364c72fa4b5b0c992fe93a7e51c4ccb46c5711334fceb28e8e8321464390249b",
-  "previous": "ro-cbb98a560e7f97560684",
+  "id": "ro-4b1aeab19a4fd534a6cb",
+  "run": "20261229-082935-6bf7ab",
+  "checkpoint": "sha256:257a2f83f66feeafd67feae7ce2b169216fb0da4e0ceec3e290fc736f76dc8cc",
+  "previous": "ro-ec38efefab7c3f82ca0b",
   "repo": "repo",
-  "base": "5e2c73f9f044cbcdb168e6374acdc35484a40123",
-  "integration": "relay/20261229-082014-128912/integration",
-  "result_revision": "8c652ba0d53064ac1ba8165b2bdb069e61bb0e8b",
+  "base": "3bb02df7748d201122a9c2dcfdf489bf0ab46421",
+  "integration": "relay/20261229-082935-6bf7ab/integration",
+  "result_revision": "94e6b5a712d9faac56b47a9eed8d50dcd9c2d8eb",
   "execution": {
     "workflow": "cli resume",
-    "relay_version": "v0.8.3+dirty",
+    "relay_version": "v0.9.0",
     "policy": "relay.json sha256:5365c49a8d4164a2",
     "agents": [
       {
@@ -34,15 +34,15 @@
     ],
     "state": "passed",
     "rounds": 1,
-    "started_at": "2026-12-29T08:20:14.811660096Z",
-    "observed_at": "2026-12-29T08:20:15.479783858Z"
+    "started_at": "2026-12-29T08:29:35.478253546Z",
+    "observed_at": "2026-12-29T08:29:36.10985771Z"
   },
   "evidence": {
     "local": {
       "gates": {
         "name": "gates",
         "result": "pass",
-        "revision": "8c652ba0d53064ac1ba8165b2bdb069e61bb0e8b"
+        "revision": "94e6b5a712d9faac56b47a9eed8d50dcd9c2d8eb"
       },
       "proof": {
         "name": "proof",
@@ -51,7 +51,7 @@
       "verifier": {
         "name": "verifier",
         "result": "pass",
-        "revision": "8c652ba0d53064ac1ba8165b2bdb069e61bb0e8b"
+        "revision": "94e6b5a712d9faac56b47a9eed8d50dcd9c2d8eb"
       }
     },
     "integration": {
@@ -68,9 +68,9 @@
     ]
   },
   "disposition": "verified_success",
-  "reason": "gates and verifier passed at 8c652ba0d530",
+  "reason": "gates and verifier passed at 94e6b5a712d9",
   "usage": {
-    "elapsed_ms": 668,
+    "elapsed_ms": 631,
     "measured_cost_usd": 0
   },
   "unavailable": [
