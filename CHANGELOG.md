@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.8.1 (December 29, 2026)
+
+### Security
+- **Builds use Go 1.26.12.** go.mod asked for Go 1.26.0 and named 1.26.12 only as a preferred toolchain. CI and the release builds installed 1.26.0, so the v0.7.0 and v0.8.0 binaries were likely built with a Go that has 45 known standard-library vulnerabilities (in net/http, net/http/httputil, mime/multipart and crypto/x509), and CI's lint check failed on them. Both modules now require Go 1.26.12. Use v0.8.1 or later.
+
 ## v0.8.0 (December 29, 2026)
 
 What a run on a rented GPU taught: with Qwen3-Coder 30B and Gemma 4 E4B, every attempt, relay or solo, ended without changing code. See [docs/benchmark-results](docs/benchmark-results/README.md).

@@ -1,8 +1,6 @@
 module github.com/chasehammett/relay/desktop
 
-go 1.26.0
-
-toolchain go1.26.12
+go 1.26.12
 
 require (
 	github.com/chasehammett/relay v0.0.0
