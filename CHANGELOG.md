@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
-## v0.15.0 (unreleased)
+## v0.15.0 (December 29, 2026)
 
 ### Added
 - **`relay survey` finds the work in a repository.** It runs the project's checks, reads plan and status documents for open work, collects code markers and checks the agent instructions, all without a model. With `-goals`, one read-only planner call turns the findings into goals with numbered requirements, a check command and a solo or team route, plus a list of what only a person can do; `-queue` puts them on the factory line. See [USAGE.md](docs/USAGE.md#find-the-work).
