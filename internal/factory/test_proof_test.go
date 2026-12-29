@@ -75,7 +75,9 @@ func TestTestProofGate(t *testing.T) {
 	}
 	receipt := o.receipt
 
-	fakeWorker(t, true, func(map[string]any) (map[string]any, error) { return nil, errors.New("worker down ghp_" + strings.Repeat("b", 36)) })
+	fakeWorker(t, true, func(map[string]any) (map[string]any, error) {
+		return nil, errors.New("worker down ghp_" + strings.Repeat("b", 36))
+	})
 	if o := r.f.runTestProof(ctx, it, st); o.result != "error" || strings.Contains(o.summary, "ghp_bbbb") {
 		t.Errorf("worker error: %+v", o)
 	}
