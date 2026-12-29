@@ -2,6 +2,17 @@
 
 The harness fixes are on `codex/line-verification` at `eb9ebef`. They preserve private candidate patches when workers exhaust their turns, stop identical retries, skip the verifier for empty integration diffs, and record tool outcomes. The full Go test suite passed before that push.
 
+## Latest retest on RTX 5090
+
+At Relay revision `7da4609`, Qwen3-Coder 30B ran the clamp case through both arms with the same file hints, 12 turns, 4,096-token context, one planned task, and transport retries disabled.
+
+- **Solo passed**, with 1/1 hidden regressions and 3/3 existing tests in about 3 seconds. The patch changes the upper-bound branch to return `upper`.
+- **Relay produced an empty integration patch** in about 28 seconds. The planner made two successful `edit_file` calls despite its read-only instruction. Both worker invocations made two edits and passed their task gates. Relay recorded one merge redo, no landed task, and skipped the verifier. The trace has no merge stderr, so the exact merge failure remains unconfirmed.
+- **Confirmed fixture reproduction for the suspected cause.** On the same disposable base, an uncommitted edit to the fixture's clamp.go caused Git to refuse a merge of the reference fix with “Your local changes … would be overwritten by merge.” The index had no unmerged entries. `PlanOnly` runs the planner in the integration checkout, and `workspace.Repo.Merge` wrapped every merge command failure as a conflict (fixed in v0.8.2). Together these explain a plausible failure path for the live run.
+- **Timing and spend.** Median tunneled HTTP was 344 ms. The first inference probe took 50.5 seconds and warm probes took about 356 ms each. Vast showed zero instances after teardown. The balance fell by $0.58 ($9.71 to $9.13). Most of the estimate came from roughly 20 GB of inbound Ollama and model bytes, with about five minutes of compute. No new rental is open.
+
+[Retest rows, passing solo patch, and timing](rtx5090-clamp.json)
+
 ## Evidence
 
 - **Cloud run at `c4aa2b0`**. Qwen3-Coder 30B Q4_K_M and NVIDIA Gemma 4 E4B Q4_K_M each ran three synthetic Go cases in Relay and solo. All 12 attempts produced empty patches. The fixtures covered upper-bound clamp, singleton inclusive range, and already-aligned round-up. All three reference patches passed and all six empty or test-deletion controls were rejected.
@@ -12,7 +23,7 @@ The harness fixes are on `codex/line-verification` at `eb9ebef`. They preserve p
 
 [Sanitized attempt results](attempts.jsonl)
 
-## Since this run
+## Since the RTX 3090 run
 
 - A builder (and the solo arm) that says it is done without changing a file is told so once and asked to make the change or say why none is needed. Both arms get the same follow-up, so the comparison stays fair.
 - Failed `edit_file` and `write_file` calls are counted by reason in the harness stats (`edit_failures`: `old_not_found`, `old_not_unique`, `old_empty`, `no_change`, `missing_file`, `bad_arguments`, `path_outside_checkout`, `git_dir`, `hook_blocked`, `other`). No paths or code are kept.
@@ -20,8 +31,14 @@ The harness fixes are on `codex/line-verification` at `eb9ebef`. They preserve p
 
 These address resume step 1 without a GPU. The next run should show whether the empty patches came from models quitting early or from edits that failed, and which kind.
 
+## Since the RTX 5090 retest
+
+- **The planner edit came from old code.** The retest ran `7da4609`, whose pipeline predates read-only planners. On `main`, planner, verifier and advisor calls are read-only, and relay's harness refuses `edit_file`, `write_file` and their aliases in those calls (tested under five tool names). CLI agents get their own read-only flags where the CLI has one.
+- **Merges no longer lose a fix to a dirty checkout.** `workspace.Repo.Merge` discards uncommitted changes in the integration checkout before merging and logs their paths. That covers anything that still edits it in place, such as a CLI agent without a read-only mode. It reports a conflict only when Git left conflicted files, and otherwise returns Git's own message, clipped to 800 characters.
+- **Regression tests** cover a stray edit in the integration checkout, a real conflict, a merge that fails without conflicts, and the retest's scenario end to end (`TestPlannerEditDoesNotBlockTheFix`). That last test fails on the old merge code.
+
 ## Resume here
 
-1. Reproduce a failed `edit_file` call with a deterministic fixture and add safe, actionable error categories or feedback. Preserve the patch review and test-proof boundaries in `eb9ebef`.
-2. Rerun the clamp alone with the same budget and file hints in both arms. Record attempted edits, edit failure reasons, verified fixes, and cold versus warm timing. Run the other two cases only after the smoke test yields actionable evidence.
-3. Use one verified on-demand GPU with more headroom if the next remote test is approved. Keep Relay and hidden checks local, capture the model digest and actual rental quote, and remove the rental at finish. No follow-up GPU is running.
+1. Rerun only the clamp pair on current `main` (v0.8.2 or later), with the 5090 settings: Qwen3-Coder 30B, 12 turns, 4,096-token context, one task, the same file hints in both arms. Expect relay to land the worker's fix. If it does not, the run log now names any discarded stray paths and any real merge error.
+2. Record each arm's `harness` totals (`edits`, `no_edits`, `edit_failures`) alongside the rows, as in `rtx5090-clamp.json`.
+3. Run the other two cases only after the clamp pair lands in both arms. Keep relay and the hidden checks local, record the model digest and the rental quote, and destroy the rental at the end.

@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.8.2 (December 29, 2026)
+
+### Fixed
+- **A correct fix could be lost at merge time.** In an RTX 5090 retest, solo fixed the clamp bug while relay's builders made the same fix and landed nothing: an edit left in the integration checkout made Git refuse the merge, and relay treated every failed merge as a conflict and redid the task. Merges now discard uncommitted changes in the integration checkout first and log their paths, report a conflict only when Git left conflicted files, and otherwise show Git's own message.
+
 ## v0.8.1 (December 29, 2026)
 
 ### Security
