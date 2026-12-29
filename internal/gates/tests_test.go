@@ -69,3 +69,11 @@ func TestFailureDigest(t *testing.T) {
 		t.Error("a digest of nothing")
 	}
 }
+
+func TestParseTAP(t *testing.T) {
+	got := ParseTests("TAP version 13\nok 1 - serves the preview\nnot ok 2 - sends security headers\nok 3 - later # SKIP no db\n")
+	want := []Test{{"serves the preview", false}, {"sends security headers", true}, {"later", false}}
+	if len(got) != 3 || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Errorf("TAP: %+v", got)
+	}
+}

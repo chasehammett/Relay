@@ -125,6 +125,10 @@ func OpenAt(ctx context.Context, dir, runID, ref string) (*Repo, error) {
 	return r, nil
 }
 
+// ExcludeRelay keeps .relay/ out of git status in root, as a run does, for
+// commands that write there without starting a run.
+func ExcludeRelay(root string) error { return exclude(root, ".relay/") }
+
 func exclude(root, pattern string) error {
 	gitDir, err := git(context.Background(), root, "rev-parse", "--git-common-dir")
 	if err != nil {

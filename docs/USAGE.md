@@ -28,6 +28,26 @@ relay view <run-id> -open                    # HTML timeline: every call, retry,
 relay pr   <run-id>                          # push the result and open a GitHub pull request
 ```
 
+## Find the work
+
+`relay survey` looks at a repository and says what needs doing, before anyone writes a goal:
+
+```sh
+relay survey                             # run the project's checks, read its code and plan documents: no model calls
+relay survey -goals 5 -focus "security"  # then one read-only planner call turns the findings into goals
+relay survey -goals 5 -queue             # and queues them on the factory line
+relay run -goal-file .relay/survey/<time>/goal-1.md
+```
+
+The deterministic pass costs nothing and does most of the work:
+
+- **Checks.** It runs `relay.json`'s gates, or each step of a `package.json` test script that chains other scripts (in order, so a smoke test still gets its build), or the stack's test and lint commands. A failing check is the top finding, with the failing tests and the lines that say why. A check that runs out of time is reported as the survey's limit (`-check-timeout`), not as broken code.
+- **Plan documents.** Markdown at the root and under `docs/` is split into sections, and a section that describes open work ("not yet implemented", "Open:", "Next:", an unticked box) becomes a finding with those sentences. Plans and status files rank above logs of past sessions; a dated heading from the last few weeks ranks higher.
+- **Markers.** TODO, FIXME, HACK and XXX in tracked code, one finding per file.
+- **Agent instructions.** Problems the ICM walk test finds (`relay icm check`).
+
+Every finding has a stable id, so a goal can say which findings it covers. With `-goals`, the planner writes each goal with numbered requirements (`R1: ...`, `[regression]` for behaviour that must keep working), a check command, a route (`solo` for one area, `team` for several independent parts) and a size, and lists separately the work only a person can do: an owner's token, a vendor account, an outside test. The call is read-only and stops at `-budget` (default $0.10). Everything is written to `.relay/survey/<time>/` (`survey.json`, `SURVEY.md`, `goal-N.md`), which git status ignores.
+
 ## What else it does
 
 - **Interrupted, or crashed?** Ctrl-C stops cleanly (agent processes included). A checkpoint is written after every task. `relay resume <run-id>` keeps what landed, checking git itself in case relay was killed between a merge and its checkpoint, and redoes only the rest.

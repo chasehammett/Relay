@@ -42,9 +42,10 @@ type Test struct {
 
 // testLine finds test names in common runners' verbose output: Go
 // ("--- PASS: TestX"), Vitest and Jest ("✓ name", "× name", "✕ name"),
-// pytest ("x.py::name PASSED").
+// pytest ("x.py::name PASSED") and TAP, as node --test prints it
+// ("not ok 3 - name").
 var (
-	testLine = regexp.MustCompile(`(?m)^\s*(?:--- (PASS|FAIL): (\S+)|([✓√×✕✗]) (.+?)(?: \d+ms)?\s*$|(\S+::\S+) (PASSED|FAILED))`)
+	testLine = regexp.MustCompile(`(?m)^\s*(?:--- (PASS|FAIL): (\S+)|([✓√×✕✗]) (.+?)(?: \d+ms)?\s*$|(\S+::\S+) (PASSED|FAILED)|(not ok|ok) \d+ - (.+?)(?: # (?:SKIP|TODO).*)?\s*$)`)
 	ansi     = regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]")
 )
 
@@ -98,12 +99,12 @@ func ParseTests(out string) []Test {
 	var tests []Test
 	seen := map[string]bool{}
 	for _, m := range testLine.FindAllStringSubmatch(ansi.ReplaceAllString(out, ""), -1) {
-		name := strings.TrimSpace(m[2] + m[4] + m[5])
+		name := strings.TrimSpace(m[2] + m[4] + m[5] + m[8])
 		if name == "" || seen[name] {
 			continue
 		}
 		seen[name] = true
-		failed := m[1] == "FAIL" || m[6] == "FAILED" || strings.ContainsAny(m[3], "×✕✗")
+		failed := m[1] == "FAIL" || m[6] == "FAILED" || m[7] == "not ok" || strings.ContainsAny(m[3], "×✕✗")
 		tests = append(tests, Test{Name: name, Failed: failed})
 	}
 	return tests

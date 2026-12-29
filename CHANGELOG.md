@@ -2,6 +2,20 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.15.0 (unreleased)
+
+### Added
+- **`relay survey` finds the work in a repository.** It runs the project's checks, reads plan and status documents for open work, collects code markers and checks the agent instructions, all without a model. With `-goals`, one read-only planner call turns the findings into goals with numbered requirements, a check command and a solo or team route, plus a list of what only a person can do; `-queue` puts them on the factory line. See [USAGE.md](docs/USAGE.md#find-the-work).
+- Gates read test names from their whole output, before it is clipped, including failing Vitest and Jest marks and TAP from `node --test`. A failed gate carries a digest (the failing tests and the lines that say why) that retries read first.
+
+### Changed
+- **The verifier's prompt follows the evidence mode.** In strict mode it used to say a passing gate was enough, then the verdict was overruled for citing one. It now asks for a named test or proof artifact, and lists the tests nearest the change first.
+- **A solo_first run whose solo worker never passed the gates stops there** instead of paying a team of the same workers to repeat it (0 of 6 rescued on the private app benchmark, at half the run's cost). `team_after_failed_solo` restores the old behaviour. The team still takes over when solo's work landed and the verifier refused it.
+
+### Fixed
+- Eight state files were written through a fixed `name.tmp`, so two writers at once could rename each other's temporary file away, and none synced. All file writes now go through `internal/fileio`.
+- The replay recorder read git's standard error into recorded patches, so a warning could corrupt a replay. Every package now runs git through `workspace.Git`, which keeps it out.
+
 ## v0.14.0 (December 29, 2026)
 
 The fixes the v0.13 benchmark called for.
