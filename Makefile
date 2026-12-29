@@ -6,7 +6,7 @@ GOCYCLO     := github.com/fzipp/gocyclo/cmd/gocyclo@v0.6.0
 # Non-test functions above this cyclomatic complexity fail the lint.
 MAX_COMPLEXITY := 15
 
-.PHONY: build check lint test demo sim eval-demo spec-check pentest notices
+.PHONY: cover build check lint test demo sim eval-demo spec-check pentest notices
 
 build:            ## build bin/relay
 	go build -o bin/relay ./cmd/relay
@@ -15,6 +15,9 @@ check:            ## format, vet, race tests with coverage
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
 	go vet ./...
 	go test -race -cover ./...
+
+cover:            ## statement coverage across packages and the CLI binary (scripts/cover.sh)
+	sh scripts/cover.sh
 
 lint:             ## static analysis, unchecked errors, vulnerabilities, complexity budget, doc references
 	go run $(STATICCHECK) -checks all ./...

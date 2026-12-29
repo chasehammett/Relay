@@ -66,6 +66,7 @@ scripts/                benchmark.sh, recorded-run.sh, the pentest, the docs, li
 
 ```sh
 make check     # gofmt, go vet, go test -race -cover
+make cover     # the real figure: every package's tests plus the CLI binary, merged
 make lint      # staticcheck (all checks), errcheck, govulncheck, complexity budget, doc references
 make sim       # 26 multi-agent factory scenarios against scripted model personas
 make pentest   # attack a running panel: tokens, cross-site, DNS rebinding, traversal, symlinks, team channel, proof files

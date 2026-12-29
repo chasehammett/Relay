@@ -21,6 +21,9 @@ The fixes the v0.13 benchmark called for.
 ### Fixed
 - **A planner that never gave a usable plan ended the run with nothing.** One worker now takes the whole goal instead.
 - **A solver's own new test file could break grading**: a test named like a hidden one stops Go compiling. Test files a solver creates are now set aside when grading (edits to existing tests still count). Regrading the v0.14 calc results turned two such "failures" into the passes they were.
+- **A Line run's team stats were empty.** On the shared floor channel agents join under pool names, so counting by the item's prefix matched nothing, and advisor answers given through `relay team ask` were not charged to the run. Members are now found by the seat they joined for.
+- Stopping a panel console session while it was still checking out reported `failed`; it now reports `stopped`.
+- Statement coverage rose from 80.5% to about 90%. The test-proof gate is now tested off Apple Silicon with a stand-in worker.
 
 ## v0.13.0 (December 29, 2026)
 

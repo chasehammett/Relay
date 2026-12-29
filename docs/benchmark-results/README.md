@@ -2,6 +2,25 @@
 
 The harness fixes are on `codex/line-verification` at `eb9ebef`. They preserve private candidate patches when workers exhaust their turns, stop identical retries, skip the verifier for empty integration diffs, and record tool outcomes. The full Go test suite passed before that push.
 
+## v0.14: strict evidence, stated requirements
+
+December 29, through OpenRouter, one seed per arm, about $1.35 in all. Records: [v014-strict-evidence.json](v014-strict-evidence.json).
+
+What changed since v0.13: the calc tasks were rebuilt with tests that check several values each, so a hardcoded answer no longer passes and all three qualify. Solvers now get the case's numbered requirements and the interface they must provide. The verifier runs in strict mode by default: a requirement counts as satisfied only on a named test seen in a gate's output, or on a proof artifact. Solver-written test files are left out of grading, so a solver test that reuses a hidden test's name cannot break the grade.
+
+**Calc, three models, relay and `solo_first` (v14b run) and solo (v14):** 27 of 27 resolved. Relay accepted 14 of its 18 and rejected 4 correct fixes. All 4 were gpt-oss citing a whole gate instead of a named test, which is what strict mode is meant to refuse. Relay arms cost $0.134 against $0.016 for solo.
+
+**Private TypeScript app, Gemma 4 31B, 10 qualified tasks with written requirements:**
+
+| arm | resolved | relay's own pass | false accepts | false rejects | cost |
+|---|---|---|---|---|---|
+| solo | 2/10 | n/a | n/a | n/a | $0.18 |
+| solo_first | 2/10 | 0/10 | 0 | 2 | $0.89 |
+
+The finding that matters: **the gate passed on 7 relay attempts and the hidden tests reject 5 of them. Strict mode rejected all 5**, where v0.13's default mode accepted 7 such attempts. The price is the 2 correct fixes it also rejected. In every one of the 7 the verifier cited changed lines and the passing gate, but never a test by name, though the gate's Vitest output listed them. So strict mode is holding the line, and the cheap verifier is the weak part. Next: show the verifier the named tests that cover each changed file, and measure whether it then cites them. Do not relax the rule.
+
+Stating the requirements helped the solvers: solo went from 0/10 to 2/10. `solo_first` still costs five times as much as solo for the same result here.
+
 ## v0.13: grounded verifier and qualified cases
 
 December 29, through OpenRouter, one seed per arm, $0.75 in all. Records: [v013-grounded.json](v013-grounded.json).
