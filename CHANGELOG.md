@@ -2,6 +2,20 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.10.0 (December 29, 2026)
+
+The first benchmark on hosted open models: Gemma 4 31B, Nemotron 3.5 Super and gpt-oss-20b through OpenRouter, 135 graded attempts. See [docs/benchmark-results](docs/benchmark-results/README.md).
+
+### Added
+- **`solo_first`.** Round 1 skips the planner: one worker takes the whole goal, the gates run inside its call, and the verifier checks the result as usual. Only if it does not pass does the planner plan round 2 for the team, seeing the code as it is and the verifier's reasons. On the benchmark, it solved all 45 runs at 41% to 87% of full relay's cost. Records show `team_took_over`.
+- Harness stats count `repeats` (a failing call made again unchanged) and a new edit failure reason, `already_applied`.
+
+### Fixed
+- **A worker that had already made its edit retried it until its turns ran out.** `edit_file` now says when an edit is already applied, or when the file already holds the text, and a repeated failing call comes back with a note that repeating it will not help.
+- **Workers spent turns looking for a way to run the tests.** They are now told that the pipeline runs the checks when they reply. Planners are told not to ask workers to run them.
+- **The planner learned `max_tasks` only from a rejected plan,** which cost a second planner call. It is now in the planner's instructions.
+- **gpt-oss leaked `<|channel|>` into tool names**, and Amazon Bedrock rejected the follow-up requests with HTTP 400. Tool names are now cleaned before they go back into the conversation, and `search_file` maps to `grep`.
+
 ## v0.9.1 (December 29, 2026)
 
 ### Added

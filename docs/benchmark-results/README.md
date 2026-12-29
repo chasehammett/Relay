@@ -2,6 +2,29 @@
 
 The harness fixes are on `codex/line-verification` at `eb9ebef`. They preserve private candidate patches when workers exhaust their turns, stop identical retries, skip the verifier for empty integration diffs, and record tool outcomes. The full Go test suite passed before that push.
 
+## OpenRouter runs, December 29
+
+Three open models from three labs, each pinned to one host through OpenRouter (Gemma 4 31B and gpt-oss-20b on Amazon Bedrock, Nemotron 3.5 Super on Together). Every role used the same model. The three synthetic Go bugs (upper-bound clamp, inclusive singleton range, already-aligned round-up) were rebuilt as fix commits and mined with `relay mine`, one hidden failing test each. Each model ran every bug 5 times per arm: 135 graded attempts for about $0.27, and $0.56 for the whole session with the diagnostic runs. Relay's own metering came within 2% of what OpenRouter billed ($0.548 against $0.556). Relay revision `b5cf2531e617`.
+
+| model | solo | relay | relay `solo_first` |
+| --- | --- | --- | --- |
+| Gemma 4 31B | 15/15, $0.0021 | 15/15, $0.0024 | 15/15, $0.0010 |
+| Nemotron 3.5 Super | 15/15, $0.0017 | 15/15, $0.0035 | 15/15, $0.0025 |
+| gpt-oss-20b | 14/15, $0.0007 | 15/15, $0.0022 | 15/15, $0.0019 |
+
+Average cost per attempt. The oracles behaved: all 15 reference fixes passed, and all 30 empty or test-deleting patches were rejected.
+
+- **On bugs this small, the models solve them alone.** Relay matched or beat solo on every model, but cost up to three times as much. These bugs do not separate the arms on accuracy. Harder tasks will, such as the ones `relay mine` takes from real commits.
+- **`solo_first` keeps relay's checks at close to solo's cost.** It cost 41% to 87% of full relay. On Gemma it cost less than plain solo, because a worker told that the pipeline runs the tests stops when the fix is in, while solo Gemma spent 9 to 15 turns re-reading and re-editing on two of the bugs. The team never had to take over.
+- **Most of the work was fixing relay, found by reading transcripts through a logging proxy.** In the first Gemma runs, relay lost to solo (4 of 5 against 5 of 5 on the clamp bug) and its builders used 15 to 20 turns to solo's 4. Four harness bugs caused it, all fixed in `b5cf2531e617`, and all of them apply to both arms:
+  1. A worker that had already made its edit retried it until its turns ran out. `edit_file` now says when an edit is already applied, and a repeated failing call is called out.
+  2. The planner told workers to "run `go test`", and workers with no command tool spent 10 to 15 turns hunting for a way. Workers are now told that the pipeline runs the checks, and planners are told not to ask.
+  3. The planner learned `max_tasks` only from a rejected plan, which cost a second planner call per run. It is now stated up front.
+  4. gpt-oss leaked `<|channel|>` into tool names, and Amazon Bedrock rejected the next request with HTTP 400. Names are now cleaned before they go back into the history. That took relay from 2 to 15 of 15 and solo from 8 to 14 of 15.
+- **Pin the host.** Nemotron on Crusoe hit that host's shared rate limit (HTTP 429) before most calls, so it measured the host. The same model on Together solved everything. `extra_body` pins one host, so both arms always reach the same deployment.
+
+[Per-attempt results, settings and exclusions](openrouter-calc.json). Error bodies are left out, because OpenRouter's include the account's user ID.
+
 ## Latest retest on RTX 5090
 
 At Relay revision `7da4609`, Qwen3-Coder 30B ran the clamp case through both arms with the same file hints, 12 turns, 4,096-token context, one planned task, and transport retries disabled.
