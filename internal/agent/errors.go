@@ -52,6 +52,12 @@ func newHTTPError(resp *http.Response, url, body string) *HTTPError {
 	return e
 }
 
+// ErrTurnLimit marks an agent invocation that exhausted its model replies.
+var ErrTurnLimit = errors.New("hit max turns")
+
+// ErrToolArguments marks a provider rejection of malformed model-generated tool arguments.
+var ErrToolArguments = errors.New("invalid model tool arguments")
+
 // ErrTimeout marks an agent call stopped by its own time limit.
 var ErrTimeout = errors.New("agent timed out")
 
@@ -67,7 +73,7 @@ func retryableStatus(code int) bool {
 // Unknown errors are retryable: that is the safe default for a failure relay
 // cannot see into.
 func Retryable(err error) bool {
-	if err == nil || errors.Is(err, context.Canceled) {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, ErrTurnLimit) || errors.Is(err, ErrToolArguments) {
 		return false
 	}
 	var he *HTTPError
@@ -92,7 +98,7 @@ func Retryable(err error) bool {
 // Transport reports whether err is a failure of the endpoint or process,
 // as opposed to an agent that ran but did not manage the task.
 func Transport(err error) bool {
-	if err == nil {
+	if err == nil || errors.Is(err, ErrTurnLimit) || errors.Is(err, ErrToolArguments) {
 		return false
 	}
 	var he *HTTPError

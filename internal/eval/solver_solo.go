@@ -22,5 +22,5 @@ func (s *Solo) Solve(ctx context.Context, in *Instance, dir string, _ int) Attem
 	prompt := "Resolve this issue in the repository in the current directory. Edit the code; do not commit.\n\n" +
 		strings.TrimSpace(in.ProblemStatement)
 	res, err := s.Agent.Run(ctx, agent.Request{Role: "solo", Prompt: prompt, Dir: dir})
-	return Attempt{CostUSD: res.CostUSD, Duration: res.Duration, Err: err}
+	return Attempt{CostUSD: res.CostUSD, Duration: res.Duration, Err: err, Harness: res.Harness}
 }

@@ -52,6 +52,9 @@ type Outcome struct {
 	Recovered bool `json:"recovered,omitempty"`
 	// Route says how the worker was chosen: "pool" or "difficulty:<level>".
 	Route string `json:"route,omitempty"`
+	// Candidate is a local unverified patch held outside the integration branch.
+	Candidate *workspace.Candidate `json:"candidate,omitempty"`
+	TurnLimit bool                 `json:"turn_limit,omitempty"`
 
 	budgetHit bool
 }
@@ -66,11 +69,12 @@ type Report struct {
 	Rounds      int       `json:"rounds"`
 	// RoundTasks are the tasks of the current round, kept so an interrupted
 	// run can be resumed exactly where it stopped.
-	RoundTasks  []Task          `json:"round_tasks,omitempty"`
-	GatesPassed bool            `json:"gates_passed"`
-	Verdict     Verdict         `json:"verdict"`
-	Passed      bool            `json:"passed"`
-	Resilience  ResilienceStats `json:"resilience"`
+	RoundTasks      []Task          `json:"round_tasks,omitempty"`
+	GatesPassed     bool            `json:"gates_passed"`
+	Verdict         Verdict         `json:"verdict"`
+	Passed          bool            `json:"passed"`
+	VerifierSkipped bool            `json:"verifier_skipped,omitempty"`
+	Resilience      ResilienceStats `json:"resilience"`
 	// State is the run's state machine position (see state.go).
 	State   string  `json:"state"`
 	CostUSD float64 `json:"metered_cost_usd"`
@@ -142,10 +146,7 @@ func (p *Pipeline) callOnce(ctx context.Context, a agent.Agent, c callInfo) (age
 	id := p.spend.start()
 	defer p.spend.end(id)
 	req := agent.Request{Role: c.role, Task: c.task, Prompt: c.prompt, Dir: c.dir, Check: c.check}
-	if p.OnTrace != nil {
-		role, task := c.role, c.task
-		req.Trace = func(e agent.HarnessEvent) { p.OnTrace(role, task, e) }
-	}
+
 	if p.Cfg.BudgetUSD > 0 {
 		// Checked after every model turn, counting what other calls running
 		// right now have spent so far, so a long tool loop or several
@@ -156,6 +157,7 @@ func (p *Pipeline) callOnce(ctx context.Context, a agent.Agent, c callInfo) (age
 		}
 	}
 	ctx, span := startAgentSpan(ctx, a, c)
+	req.Trace = p.harnessTrace(span, c)
 	res, err := a.Run(ctx, req)
 	defer endAgentSpan(span, res, err)
 	res.Agent = a.Name()
@@ -305,7 +307,7 @@ func (p *Pipeline) rounds(ctx context.Context, rep *Report) error {
 			rep.Passed = true
 			return nil
 		}
-		if round >= p.Cfg.MaxRounds {
+		if round >= p.Cfg.MaxRounds || len(next) == 0 {
 			return nil
 		}
 		rep.Rounds, rep.RoundTasks = round+1, next
@@ -319,14 +321,25 @@ func (p *Pipeline) rounds(ctx context.Context, rep *Report) error {
 func (p *Pipeline) verifyRound(ctx context.Context, rep *Report) (bool, []Task, error) {
 	round := rep.Rounds
 	p.logf("round %d: running gates on merged result", round)
-	vctx, vspan := telemetry.Tracer().Start(ctx, "relay.verify", trace.WithAttributes(telemetry.Round.Int(round)))
-	defer vspan.End()
-	gres, ok := gates.Run(vctx, p.Repo.IntegDir, p.Cfg.Gates)
-	rep.GatesPassed = ok
 	diff, err := p.Repo.Diff(ctx)
 	if err != nil {
 		return false, nil, err
 	}
+	rep.VerifierSkipped = strings.TrimSpace(diff) == ""
+	if rep.VerifierSkipped {
+		rep.GatesPassed = false
+		rep.Verdict = Verdict{Summary: "Nothing landed on the integration branch. Verification skipped."}
+		p.logf("round %d: %s", round, rep.Verdict.Summary)
+		retryable := retryableOutcomes(rep, round)
+		if len(retryable) == 0 {
+			return false, nil, nil
+		}
+		return false, fixTasks(round+1, rep.Verdict, true, nil, retryable, p.Cfg.MaxFixTasks), nil
+	}
+	vctx, vspan := telemetry.Tracer().Start(ctx, "relay.verify", trace.WithAttributes(telemetry.Round.Int(round)))
+	defer vspan.End()
+	gres, ok := gates.Run(vctx, p.Repo.IntegDir, p.Cfg.Gates)
+	rep.GatesPassed = ok
 	p.logf("round %d: verifying with %s", round, p.Verifier.Name())
 	verdict, err := p.verify(vctx, round, rep.Goal, rep.Plan, rep.Outcomes, redact.String(gates.Report(gres)), diff)
 	vspan.SetAttributes(attribute.Bool("relay.verifier.pass", verdict.Pass), telemetry.GatePass.Bool(ok))
@@ -339,11 +352,27 @@ func (p *Pipeline) verifyRound(ctx context.Context, rep *Report) (bool, []Task, 
 	// The verifier and the gates only see what merged. A planned task that
 	// never landed means the plan was not carried out, whatever they say.
 	// A run that changed nothing cannot have achieved a code goal.
-	changed := strings.TrimSpace(diff) != ""
-	if verdict.Pass && ok && len(unlanded) == 0 && changed {
+	if verdict.Pass && ok && len(unlanded) == 0 {
 		return true, nil, nil
 	}
-	return false, fixTasks(round+1, verdict, ok, gres, unlanded, p.Cfg.MaxFixTasks), nil
+	retryable := retryableOutcomes(rep, round)
+	if verdict.Pass && ok && len(retryable) == 0 {
+		return false, nil, nil
+	}
+	return false, fixTasks(round+1, verdict, ok, gres, retryable, p.Cfg.MaxFixTasks), nil
+}
+
+// retryableOutcomes keeps existing fix rounds for ordinary failures. Turn
+// exhaustion requires a changed budget or review and must not rerun blindly.
+func retryableOutcomes(rep *Report, round int) []Outcome {
+	outcomes := notLanded(outcomesInRound(rep.Outcomes, round))
+	var retryable []Outcome
+	for _, o := range outcomes {
+		if !o.TurnLimit {
+			retryable = append(retryable, o)
+		}
+	}
+	return retryable
 }
 
 func outcomesInRound(all []Outcome, round int) []Outcome {

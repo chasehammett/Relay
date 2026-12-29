@@ -14,6 +14,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -165,7 +166,16 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		}
 		t, err := h.turnRetrying(ctx, m, msgs, tools, st, emit)
 		if err != nil {
-			return finish(fmt.Errorf("agent %s: %w", h.name, err))
+			// The provider rejected a model reply before we got the raw tool call.
+			// Give it one correction inside the original turn limit.
+			if !errors.Is(err, ErrToolArguments) || st.Unparsed != 0 || turn+1 >= maxTurns {
+				return finish(fmt.Errorf("agent %s: %w", h.name, err))
+			}
+			st.Turns++
+			st.Unparsed++
+			emit(HarnessEvent{Kind: "repair", Detail: "provider rejected tool arguments; asked again", Err: true})
+			msgs = append(msgs, hMsg{Role: "user", Text: unparsedCall})
+			continue
 		}
 		st.Turns++
 		res.InputTokens += t.InTokens
@@ -202,7 +212,7 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		res.Output = t.Text
 		return finish(nil)
 	}
-	return finish(fmt.Errorf("agent %s: hit max turns (%d)", h.name, maxTurns))
+	return finish(fmt.Errorf("agent %s: %w (%d)", h.name, ErrTurnLimit, maxTurns))
 }
 
 // runCalls runs a turn's tool calls and returns their result messages.

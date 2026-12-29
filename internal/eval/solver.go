@@ -3,6 +3,8 @@ package eval
 import (
 	"context"
 	"time"
+
+	"github.com/chasehammett/relay/internal/agent"
 )
 
 // Attempt is what a solver reports. Patch may be left empty, in which case
@@ -13,6 +15,7 @@ type Attempt struct {
 	Duration time.Duration
 	Err      error
 	Note     string
+	Harness  *agent.HarnessStats
 	Orch     *Orchestration // set by orchestrating solvers
 }
 

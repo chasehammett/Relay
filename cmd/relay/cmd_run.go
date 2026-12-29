@@ -214,6 +214,9 @@ func printSummary(ctx context.Context, repo *workspace.Repo, rep *pipeline.Repor
 	fmt.Println("tasks:")
 	for _, o := range rep.Outcomes {
 		fmt.Printf("  r%d %-12s %-10s attempts=%d agent=%s\n", o.Round, o.Task.ID, o.Status, o.Attempts, o.Agent)
+		if c := o.Candidate; c != nil {
+			fmt.Printf("    unverified patch: %s (base %s, %d files)\n", filepath.Join(repo.RunDir(), c.Patch), c.Base, c.Files)
+		}
 	}
 	if stat, err := repo.DiffStat(ctx); err == nil && stat != "" {
 		fmt.Println("changes:")

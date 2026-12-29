@@ -4,6 +4,7 @@ package eval
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -36,7 +37,10 @@ type Orchestration struct {
 	VerdictPass bool `json:"verifier_pass"`
 	SelfPass    bool `json:"self_pass"` // relay's own final verdict: gates and verifier both passed
 
-	VerifierSummary string `json:"verifier_summary,omitempty"`
+	VerifierSummary  string                `json:"verifier_summary,omitempty"`
+	VerifierSkipped  bool                  `json:"verifier_skipped,omitempty"`
+	HeldCandidates   int                   `json:"held_candidates,omitempty"`
+	CandidatePatches []workspace.Candidate `json:"candidate_patches,omitempty"`
 
 	CallRetries  int `json:"call_retries"`
 	Fallbacks    int `json:"fallbacks"`
@@ -54,8 +58,11 @@ func orchestrationFrom(rep *pipeline.Report) *Orchestration {
 	if len(summary) > 600 {
 		summary = append(summary[:600], '…')
 	}
-	o.VerifierSummary = string(summary)
+	o.VerifierSummary, o.VerifierSkipped = string(summary), rep.VerifierSkipped
 	for _, t := range rep.Outcomes {
+		if t.Candidate != nil {
+			o.HeldCandidates++
+		}
 		if t.Round > 1 {
 			o.FixTasks++
 		}
@@ -99,9 +106,10 @@ func ConfigRoles(cfg *config.Config) RolesFactory {
 
 // RelaySolver is relay itself as a solver: planner, workers with gates and retries, verifier.
 type RelaySolver struct {
-	ID    string
-	Cfg   *config.Config
-	Roles RolesFactory
+	ID           string
+	Cfg          *config.Config
+	Roles        RolesFactory
+	candidateDir string
 }
 
 func (s *RelaySolver) Name() string { return s.ID }
@@ -134,6 +142,11 @@ func (s *RelaySolver) Solve(ctx context.Context, in *Instance, dir string, seed 
 	a := Attempt{CostUSD: led.Total(), Duration: time.Since(start), Err: runErr}
 	if rep != nil {
 		a.Orch = orchestrationFrom(rep)
+		if s.candidateDir != "" && a.Orch.HeldCandidates > 0 {
+			patches, err := archiveCandidates(s.candidateDir, repo.RunDir(), rep.Outcomes)
+			a.Orch.CandidatePatches = patches
+			a.Err = errors.Join(a.Err, err)
+		}
 	}
 	// Whatever landed on the integration branch is the answer, passed or not:
 	// the hidden tests, not relay's own verdict, decide.
