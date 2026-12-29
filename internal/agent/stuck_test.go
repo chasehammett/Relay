@@ -91,3 +91,11 @@ func TestOtherFailureIsKept(t *testing.T) {
 		t.Error("Add keeps it")
 	}
 }
+
+func TestBrowserPathsReachChecks(t *testing.T) {
+	env := ShellEnvironment([]string{"PLAYWRIGHT_BROWSERS_PATH=/opt/pw", "NODE_EXTRA_CA_CERTS=/ca.pem", "OPENROUTER_API_KEY=secret"}, nil)
+	joined := strings.Join(env, "\n")
+	if !strings.Contains(joined, "PLAYWRIGHT_BROWSERS_PATH=/opt/pw") || !strings.Contains(joined, "NODE_EXTRA_CA_CERTS") || strings.Contains(joined, "secret") {
+		t.Errorf("env: %v", env)
+	}
+}

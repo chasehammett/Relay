@@ -288,6 +288,11 @@ var shellPassthrough = map[string]bool{
 	"HTTP_PROXY": true, "HTTPS_PROXY": true, "NO_PROXY": true,
 	"http_proxy": true, "https_proxy": true, "no_proxy": true,
 	"SSL_CERT_FILE": true, "SSL_CERT_DIR": true,
+	// Where test tools keep browsers and trust roots. Not secrets; without
+	// them a project's browser tests fail under relay with the browser
+	// installed (Playwright looked in its default folder instead).
+	"PLAYWRIGHT_BROWSERS_PATH": true, "PUPPETEER_CACHE_DIR": true, "XDG_CACHE_HOME": true,
+	"NODE_EXTRA_CA_CERTS": true, "REQUESTS_CA_BUNDLE": true, "CURL_CA_BUNDLE": true,
 }
 
 // ShellEnvironment filters env down to the passthrough list plus extra names.
