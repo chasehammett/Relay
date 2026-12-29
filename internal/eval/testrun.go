@@ -55,7 +55,7 @@ const ReportPlaceholder = "{report}"
 
 // TestsPlaceholder in a test command is replaced by the task's test files,
 // so each run covers only the tests the commit touched. A big suite (five
-// minutes for SupplyNerve's 2,893 Vitest tests) then takes seconds a run.
+// minutes for a 2,893-test Vitest suite) then takes seconds a run.
 const TestsPlaceholder = "{tests}"
 
 // SuiteTest is the single test name used by the exit parser.
