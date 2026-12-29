@@ -175,3 +175,8 @@ An `anthropic` agent calls `POST /v1/messages` with `x-api-key` and `anthropic-v
 - `TestAgentCommand`: `relay agent` end to end on the built binary.
 - `TestAgentPlanModeChangesNothing`, `TestReadOnlyCallCannotChangeFiles`, `TestPlannerAndVerifierCallsAreReadOnly`: read-only calls offer no write tool and change nothing.
 - `TestPreToolHookBlocksACallAndTellsTheModelWhy`, `TestPreToolHookFailsClosed`, `TestPreToolHookSeesNoSecrets`: tool hooks.
+
+## Repository instructions
+
+CLI agents read their own instruction file natively: Claude Code reads `CLAUDE.md`, Codex and OpenCode read `AGENTS.md`, Gemini CLI reads `GEMINI.md`. Models relay drives through its own harness get the same: the system prompt carries the repository's entry file (`AGENTS.md`, or failing that `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.windsurfrules` or `CONVENTIONS.md`), with `@file` imports followed and nothing read from outside the checkout. The first time a model reads, lists or edits files in a folder that has a `CONTEXT.md` contract, the contract comes back with that tool result, once per run. This is ICM's "load only what the step needs": a small entry file up front, each folder's contract when the work reaches it. `relay icm check` walks a repository the same way, and `relay icm pointers` writes the files that lead each tool to `AGENTS.md`. (`TestHarnessModelsGetTheWorkspaceInstructions`)
+

@@ -29,7 +29,7 @@ import (
 func TestBinaryEndToEnd(t *testing.T) {
 	tmp := t.TempDir()
 	bin := filepath.Join(tmp, "relay")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+	if out, err := goBuild(bin).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 
@@ -86,6 +86,7 @@ esac
     "verifier": {"type": "cli", "command": ["`+scripts+`/verifier.sh", "{prompt}"]}
   },
   "roles": {"planner": "planner", "worker": "worker", "verifier": "verifier"},
+  "verifier_evidence": "lenient",
   "gates": [{"name": "test", "run": "test ! -f test.sh || sh test.sh"}]
 }`), 0o644)
 
@@ -156,7 +157,7 @@ func writeExec(t *testing.T, path, body string) {
 func TestCtrlCThenResume(t *testing.T) {
 	tmp := t.TempDir()
 	bin := filepath.Join(tmp, "relay")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+	if out, err := goBuild(bin).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	mark := filepath.Join(tmp, "interrupt-once")
@@ -181,7 +182,7 @@ echo '{"pass":true,"summary":"ok","issues":[]}'
 		"p":{"type":"cli","command":["./planner.sh","{prompt}"]},
 		"w":{"type":"cli","command":["./worker.sh","{prompt}"]},
 		"v":{"type":"cli","command":["./verifier.sh","{prompt}"]}},
-		"roles":{"planner":"p","worker":"w","verifier":"v"}}`), 0o644)
+		"roles":{"planner":"p","worker":"w","verifier":"v"},"verifier_evidence":"lenient"}`), 0o644)
 
 	repo := filepath.Join(tmp, "repo")
 	os.MkdirAll(repo, 0o755)
@@ -270,7 +271,7 @@ echo '{"pass":true,"summary":"ok","issues":[]}'
 func TestPRCommand(t *testing.T) {
 	tmp := t.TempDir()
 	bin := filepath.Join(tmp, "relay")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+	if out, err := goBuild(bin).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	repo, bare := filepath.Join(tmp, "repo"), filepath.Join(tmp, "remote.git")
@@ -296,7 +297,7 @@ func TestPRCommand(t *testing.T) {
 	writeExec(t, filepath.Join(tmp, "w.sh"), "#!/bin/sh\necho a > a.txt\n")
 	writeExec(t, filepath.Join(tmp, "v.sh"), "#!/bin/sh\necho '{\"pass\":true,\"summary\":\"done\",\"issues\":[]}'\n")
 	cfg := filepath.Join(tmp, "relay.json")
-	os.WriteFile(cfg, []byte(`{"agents":{"p":{"type":"cli","command":["./p.sh","{prompt}"]},"w":{"type":"cli","command":["./w.sh","{prompt}"]},"v":{"type":"cli","command":["./v.sh","{prompt}"]}},"roles":{"planner":"p","worker":"w","verifier":"v"}}`), 0o644)
+	os.WriteFile(cfg, []byte(`{"agents":{"p":{"type":"cli","command":["./p.sh","{prompt}"]},"w":{"type":"cli","command":["./w.sh","{prompt}"]},"v":{"type":"cli","command":["./v.sh","{prompt}"]}},"roles":{"planner":"p","worker":"w","verifier":"v"},"verifier_evidence":"lenient"}`), 0o644)
 	out, err := exec.Command(bin, "run", "-c", cfg, "-C", repo, "add a.txt").CombinedOutput()
 	if err != nil {
 		t.Fatalf("run: %v\n%s", err, out)
@@ -335,7 +336,7 @@ func TestPRCommand(t *testing.T) {
 func TestTuneCommand(t *testing.T) {
 	tmp := t.TempDir()
 	bin := filepath.Join(tmp, "relay")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+	if out, err := goBuild(bin).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	var lines []string
@@ -347,7 +348,7 @@ func TestTuneCommand(t *testing.T) {
 	results := filepath.Join(tmp, "results.jsonl")
 	os.WriteFile(results, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 	cfg := filepath.Join(tmp, "relay.json")
-	os.WriteFile(cfg, []byte(`{"agents":{"strong":{"type":"cli","command":["./s.sh","{prompt}"]},"cheap":{"type":"cli","command":["./c.sh","{prompt}"]}},"roles":{"planner":"strong","worker":"strong","verifier":"strong"}}`), 0o644)
+	os.WriteFile(cfg, []byte(`{"agents":{"strong":{"type":"cli","command":["./s.sh","{prompt}"]},"cheap":{"type":"cli","command":["./c.sh","{prompt}"]}},"roles":{"planner":"strong","worker":"strong","verifier":"strong"},"verifier_evidence":"lenient"}`), 0o644)
 	tuned := filepath.Join(tmp, "tuned.json")
 	out, err := exec.Command(bin, "tune", "-results", results, "-c", cfg, "-o", tuned).CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "worker      cheap") || !strings.Contains(string(out), "escalation  strong") {
@@ -358,7 +359,7 @@ func TestTuneCommand(t *testing.T) {
 		t.Fatalf("tuned config:\n%s", b)
 	}
 	// A config the tuner cannot make valid is refused, not written.
-	os.WriteFile(cfg, []byte(`{"agents":{"strong":{"type":"cli","command":["./s.sh","{prompt}"]}},"roles":{"planner":"strong","worker":"strong","verifier":"strong"}}`), 0o644)
+	os.WriteFile(cfg, []byte(`{"agents":{"strong":{"type":"cli","command":["./s.sh","{prompt}"]}},"roles":{"planner":"strong","worker":"strong","verifier":"strong"},"verifier_evidence":"lenient"}`), 0o644)
 	if out, err := exec.Command(bin, "tune", "-results", results, "-c", cfg, "-o", tuned+"2").CombinedOutput(); err == nil || !strings.Contains(string(out), `"cheap"`) {
 		t.Fatalf("missing agent should fail: %v %s", err, out)
 	}
@@ -370,7 +371,7 @@ func TestTuneCommand(t *testing.T) {
 func TestSecretsAreRedactedFromRunFiles(t *testing.T) {
 	tmp := t.TempDir()
 	bin := filepath.Join(tmp, "relay")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+	if out, err := goBuild(bin).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	repo, _ := mcpRepo(t)
@@ -409,7 +410,7 @@ func TestSecretsAreRedactedFromRunFiles(t *testing.T) {
 func TestRunFilesShareIDs(t *testing.T) {
 	tmp := t.TempDir()
 	bin := filepath.Join(tmp, "relay")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+	if out, err := goBuild(bin).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	repo, release := mcpRepo(t)
@@ -465,7 +466,7 @@ func TestRunFilesShareIDs(t *testing.T) {
 func TestRecordThenReplay(t *testing.T) {
 	tmp := t.TempDir()
 	bin := filepath.Join(tmp, "relay")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+	if out, err := goBuild(bin).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	repo, release := mcpRepo(t)
@@ -504,7 +505,7 @@ func TestRecordThenReplay(t *testing.T) {
 func TestAgentCommand(t *testing.T) {
 	tmp := t.TempDir()
 	bin := filepath.Join(tmp, "relay")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+	if out, err := goBuild(bin).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	turn := 0
@@ -547,6 +548,7 @@ func TestAgentCommand(t *testing.T) {
 	}
 	cfg := fmt.Sprintf(`{"agents": {"local": {"type": "openai", "base_url": %q, "model_id": "qwen3-coder:30b"}},
 		"roles": {"planner": "local", "worker": "local", "verifier": "local"},
+		"verifier_evidence": "lenient",
 		"gates": [{"name": "spelling", "run": "grep -q 'return \"hello\"' greet.go"}]}`, srv.URL)
 	cfgPath := filepath.Join(tmp, "relay.json")
 	os.WriteFile(cfgPath, []byte(cfg), 0o644)
@@ -578,7 +580,7 @@ func TestAgentCommand(t *testing.T) {
 func TestAgentPlanModeChangesNothing(t *testing.T) {
 	tmp := t.TempDir()
 	bin := filepath.Join(tmp, "relay")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+	if out, err := goBuild(bin).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	var offered []string
@@ -611,7 +613,7 @@ func TestAgentPlanModeChangesNothing(t *testing.T) {
 	os.WriteFile(filepath.Join(repo, "greet.go"), []byte(src), 0o644)
 	cfgPath := filepath.Join(tmp, "relay.json")
 	os.WriteFile(cfgPath, []byte(fmt.Sprintf(`{"agents": {"local": {"type": "openai", "base_url": %q, "model_id": "m", "allow_shell": true}},
-		"roles": {"planner": "local", "worker": "local", "verifier": "local"}}`, srv.URL)), 0o644)
+		"roles": {"planner": "local", "worker": "local", "verifier": "local"}, "verifier_evidence": "lenient"}`, srv.URL)), 0o644)
 	cmd := exec.Command(bin, "agent", "-plan", "-c", cfgPath, "-C", repo, "make Hello return hello")
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

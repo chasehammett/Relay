@@ -3,3 +3,4 @@ bin/
 dist/
 # The desktop start page is source, not a build product.
 !/desktop/frontend/dist/
+/coverage/

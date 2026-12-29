@@ -81,12 +81,22 @@ func reply(req request) map[string]any {
 	case strings.Contains(first, "You are the PLANNER"):
 		return say(`{"summary":"one focused change","tasks":[{"id":"impl","title":"implement the feature","instructions":"write the feature note","acceptance":"the note exists","difficulty":"easy"}]}`)
 	case strings.Contains(first, "You are the VERIFIER"):
-		return say(`{"pass": true, "summary": "the change is in place and the gates pass", "issues": []}`)
+		return say(groundedPass(first))
 	case stageRE.MatchString(first):
 		return station(stageRE.FindStringSubmatch(first)[1], first, tools)
 	}
 	return worker(first, tools)
 }
+
+// groundedPass is the verifier's reply, backed like a real one with
+// evidence relay checks: the first line the change made, from the evidence
+// list in the prompt, and the check the demo's gate prints by name.
+func groundedPass(prompt string) string {
+	line := changedRE.FindString(prompt)
+	return fmt.Sprintf(`{"pass": true, "summary": "the feature note is in place and the gate checked it", "requirements": [{"id": "R1", "text": "the feature is written down", "status": "satisfied", "evidence": [%q, "test:feature_note_exists"]}], "issues": []}`, line)
+}
+
+var changedRE = regexp.MustCompile(`file:[^\s:]+:[0-9]+`)
 
 func worker(prompt string, tools int) map[string]any {
 	name := "feature"

@@ -121,3 +121,18 @@ func FilterHiddenTests(modelPatch, testPatch string) (kept string, dropped []str
 	}
 	return b.String(), dropped
 }
+
+// dropNewTests removes the files a patch creates that are test files for
+// parser, and returns the rest and the paths it removed. Edits to existing
+// test files stay, so deleting or weakening a test still shows up.
+func dropNewTests(patch, parser string) (kept string, dropped []string) {
+	var b strings.Builder
+	for _, fp := range SplitPatch(patch) {
+		if strings.Contains(fp.Text, "\nnew file mode") && IsTestFileFor(fp.Path, parser) {
+			dropped = append(dropped, fp.Path)
+			continue
+		}
+		b.WriteString(fp.Text)
+	}
+	return b.String(), dropped
+}

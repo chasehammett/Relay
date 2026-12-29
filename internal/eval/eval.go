@@ -178,3 +178,23 @@ func Predictions(recs []Record, solver string, seed int) []Prediction {
 	}
 	return out
 }
+
+// Regrade grades each record's recorded patch again against its task's
+// hidden tests, without running any solver: for when a grading rule
+// changes. Records whose task is not in insts are kept as they were.
+func Regrade(ctx context.Context, insts []Instance, recs []Record, timeout time.Duration) []Record {
+	byID := map[string]*Instance{}
+	for i := range insts {
+		byID[insts[i].InstanceID] = &insts[i]
+	}
+	out := make([]Record, len(recs))
+	for i, r := range recs {
+		out[i] = r
+		in := byID[r.InstanceID]
+		if in == nil || r.Status == HarnessError && r.ModelPatch == "" || ctx.Err() != nil {
+			continue
+		}
+		out[i].GradeResult = Grade(ctx, in, r.ModelPatch, timeout)
+	}
+	return out
+}

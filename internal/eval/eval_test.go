@@ -159,7 +159,7 @@ func TestPipelineAndSoloSolvers(t *testing.T) {
 			return agent.Result{Output: out, CostUSD: 0.05}, nil
 		}}
 	}
-	cfg := &config.Config{MaxAttempts: 2, Parallel: 1, MaxRounds: 1, Gates: []config.Gate{{Name: "build", Run: "go build ./..."}}}
+	cfg := &config.Config{VerifierEvidence: "lenient", MaxAttempts: 2, Parallel: 1, MaxRounds: 1, Gates: []config.Gate{{Name: "build", Run: "go build ./..."}}}
 	pipe := &RelaySolver{ID: "relay-scripted", Cfg: cfg, Roles: func(context.Context) (config.RoleAgents, error) {
 		return config.RoleAgents{Planner: static("planner", plan), Worker: fixer,
 			Verifier: static("verifier", `{"pass":true,"summary":"ok","issues":[]}`)}, nil

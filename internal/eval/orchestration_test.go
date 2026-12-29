@@ -61,7 +61,7 @@ var secondTryWorker = agent.Func{ID: "cheap", F: func(_ context.Context, r agent
 
 func TestAblationsIsolateRetries(t *testing.T) {
 	in := clampInstance(t)
-	cfg := &config.Config{MaxAttempts: 2, Parallel: 1, MaxRounds: 2,
+	cfg := &config.Config{VerifierEvidence: "lenient", MaxAttempts: 2, Parallel: 1, MaxRounds: 2,
 		Gates: []config.Gate{{Name: "build", Run: "go build ./..."}}}
 	roles := func(context.Context) (config.RoleAgents, error) {
 		return config.RoleAgents{Planner: scripted("strong", clampPlan), Worker: secondTryWorker,
@@ -129,7 +129,7 @@ func TestFalseAcceptIsMeasured(t *testing.T) {
 		src := strings.Replace(string(b), "return lo // bug: should be hi", "return hi - 1", 1)
 		return agent.Result{Output: "done"}, os.WriteFile(p, []byte(src), 0o644)
 	}}
-	cfg := &config.Config{MaxAttempts: 1, Parallel: 1, MaxRounds: 1,
+	cfg := &config.Config{VerifierEvidence: "lenient", MaxAttempts: 1, Parallel: 1, MaxRounds: 1,
 		Gates: []config.Gate{{Name: "build", Run: "go build ./..."}}}
 	s := &RelaySolver{ID: "relay-lenient", Cfg: cfg, Roles: func(context.Context) (config.RoleAgents, error) {
 		return config.RoleAgents{Planner: scripted("p", clampPlan), Worker: wrongFix, Verifier: scripted("v", verdictPass)}, nil
@@ -161,7 +161,7 @@ func TestVerifierFalseRejectIsMeasuredSeparately(t *testing.T) {
 		src := strings.Replace(string(b), "return lo // bug: should be hi", "return hi", 1)
 		return agent.Result{Output: "done"}, os.WriteFile(p, []byte(src), 0o644)
 	}}
-	cfg := &config.Config{MaxAttempts: 1, Parallel: 1, MaxRounds: 1,
+	cfg := &config.Config{VerifierEvidence: "lenient", MaxAttempts: 1, Parallel: 1, MaxRounds: 1,
 		Gates: []config.Gate{{Name: "test", Run: "go test ./..."}}}
 	s := &RelaySolver{ID: "relay-doubter", Cfg: cfg, Roles: func(context.Context) (config.RoleAgents, error) {
 		return config.RoleAgents{Planner: scripted("p", clampPlan), Worker: rightFix,

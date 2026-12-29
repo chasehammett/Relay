@@ -29,7 +29,7 @@ func TestChaosScenarios(t *testing.T) {
 			return agent.Result{Output: "done"}, os.WriteFile(p, []byte(src), 0o644)
 		}}
 	}
-	cfg := &config.Config{MaxAttempts: 2, Parallel: 1, MaxRounds: 2,
+	cfg := &config.Config{VerifierEvidence: "lenient", MaxAttempts: 2, Parallel: 1, MaxRounds: 2,
 		Gates:      []config.Gate{{Name: "build", Run: "go build ./..."}},
 		Resilience: config.Resilience{BackoffSeconds: 0.001}}
 	strongFixer := fixer("strong")

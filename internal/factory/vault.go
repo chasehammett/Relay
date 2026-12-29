@@ -24,6 +24,7 @@ import (
 
 	"github.com/chasehammett/relay/internal/clip"
 	"github.com/chasehammett/relay/internal/config"
+	"github.com/chasehammett/relay/internal/icm"
 )
 
 // VaultDir is where the line's vault lives: <repo>/.relay/vault.
@@ -140,8 +141,8 @@ rewrites them. Change the line in relay.json instead.
 	}
 	// ICM naming: tools that look for another entry file get a one-line
 	// pointer to AGENTS.md, never a second copy.
-	for name, body := range map[string]string{"CLAUDE.md": "@AGENTS.md\n", "GEMINI.md": "@./AGENTS.md\n"} {
-		if err := writeNote(filepath.Join(dir, name), body); err != nil {
+	for _, p := range icm.Pointers {
+		if err := writeNote(filepath.Join(dir, filepath.FromSlash(p.Path)), p.Body); err != nil {
 			return err
 		}
 	}

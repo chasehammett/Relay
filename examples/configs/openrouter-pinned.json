@@ -25,7 +25,7 @@
     }
   },
   "roles": {"planner": "gpt-oss", "worker": "gemma", "verifier": "gpt-oss"},
-  "gates": [{"name": "tests", "run": "go test ./...", "timeout_minutes": 10}],
+  "gates": [{"name": "tests", "run": "go test -v ./...", "timeout_minutes": 10}],
   "max_attempts": 2,
   "max_rounds": 2
 }

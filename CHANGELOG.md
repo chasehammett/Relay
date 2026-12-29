@@ -2,6 +2,26 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.14.0 (December 29, 2026)
+
+The fixes the v0.13 benchmark called for.
+
+### Changed
+- **Strict evidence is the default.** A satisfied requirement needs a line the change made and a named test seen in a gate's output, or a proof artifact; a passing gate on its own no longer counts, because it says nothing about which behaviour it checked. `"verifier_evidence": "lenient"` restores the old rule. The evidence list now names the tests the gates ran (Go, Vitest, Jest and pytest output), and the example configs and `relay init` use gates that print test names (`go test -v`).
+- A requirement marked `[regression]` (existing behaviour that must keep working) is shown by a named test that ran, with no changed line needed.
+- `relay eval -cases` gives solvers the case's numbered requirements after the task text, so they see the interface and behaviour the hidden tests check; qualification leak-checks that whole text.
+
+### Added
+- **`interface_unstated`.** Qualification flags a case whose hidden tests call a function or import a file the gold fix creates while the text a solver reads never names it: a correct fix with another name would fail.
+- **The calc benchmark is reproducible**: `examples/benchmarks/calc/build.sh` builds it with fixed commits, every hidden test checks several values, and its case files ship with it. The old version had two tasks that accepted a hardcoded fix.
+- **`relay regrade`** grades recorded patches again under the current rules, with no model calls.
+- **ICM for every agent.** `internal/icm` finds a repository's instructions wherever a tool keeps them (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, Copilot, Cursor, Windsurf, `CONVENTIONS.md`), follows `@` imports, and runs the walk test. Models relay drives through its harness now get the entry file in their system prompt and each folder's `CONTEXT.md` contract the first time they touch it, as CLI agents read their files natively. `relay icm check` and `relay icm pointers` bring this to any repository; relay's repository and the vault carry pointers for Claude Code, Gemini CLI, Copilot, Cursor and Windsurf.
+- **`scripts/cover.sh`** measures statement coverage across packages and through the binary the CLI tests run, and lists each package's uncovered statements.
+
+### Fixed
+- **A planner that never gave a usable plan ended the run with nothing.** One worker now takes the whole goal instead.
+- **A solver's own new test file could break grading**: a test named like a hidden one stops Go compiling. Test files a solver creates are now set aside when grading (edits to existing tests still count). Regrading the v0.14 calc results turned two such "failures" into the passes they were.
+
 ## v0.13.0 (December 29, 2026)
 
 ### Added

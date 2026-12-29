@@ -18,7 +18,10 @@ case "$p" in
     { echo "# $goal_title"; echo; echo "Implemented by $2."; } >> "features-$f"
     echo "wrote features-$f" ;;
   *"You are the VERIFIER"*)
-    printf '{"pass": true, "summary": "the feature file is present", "issues": []}\n' ;;
+    # Back the pass with evidence relay checks: a line the change made and
+    # the check the gate printed by name.
+    line=$(printf '%s' "$1" | grep -o 'file:[^ ]*:[0-9][0-9]*' | head -n 1)
+    printf '{"pass": true, "summary": "the feature file is present", "requirements": [{"id": "R1", "text": "the feature is written down", "status": "satisfied", "evidence": ["%s", "test:feature_note_exists"]}], "issues": []}\n' "$line" ;;
   *"You are the plan-review station"*|*"You are the qa station"*)
     printf '## %s\n\nChecked against the spec. No blocking problems.\n\nVERDICT: PASS\n' "$title" ;;
   *"You are the review station"*)

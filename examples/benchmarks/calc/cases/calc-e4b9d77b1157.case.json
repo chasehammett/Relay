@@ -1,0 +1,42 @@
+{
+  "contract": "relay.case/v1",
+  "instance_id": "calc-e4b9d77b1157",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "A value that is already a multiple of m is returned unchanged.",
+      "tests": [
+        "relay.local/calc::TestRoundUpAligned"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Other values round up to the next multiple of m.",
+      "tests": [
+        "relay.local/calc::TestRoundUpUnaligned"
+      ],
+      "regression": true
+    }
+  ],
+  "known_bad": [
+    {
+      "name": "round-down",
+      "violates": "R2",
+      "note": "rounds to the nearest lower multiple",
+      "patch": "diff --git a/roundup.go b/roundup.go\n--- a/roundup.go\n+++ b/roundup.go\n@@ -3,5 +3,5 @@ package calc\n // RoundUp rounds n up to the next multiple of m (m > 0). A value that is\n // already a multiple of m is returned unchanged.\n func RoundUp(n, m int) int {\n-\treturn (n/m + 1) * m\n+\treturn n / m * m\n }\n"
+    },
+    {
+      "name": "hardcode-8",
+      "violates": "R1",
+      "note": "special-cases the value the hidden test uses",
+      "patch": "diff --git a/roundup.go b/roundup.go\n--- a/roundup.go\n+++ b/roundup.go\n@@ -3,5 +3,8 @@ package calc\n // RoundUp rounds n up to the next multiple of m (m > 0). A value that is\n // already a multiple of m is returned unchanged.\n func RoundUp(n, m int) int {\n+\tif n == 8 {\n+\t\treturn 8\n+\t}\n \treturn (n/m + 1) * m\n }\n"
+    }
+  ],
+  "accepted_alternatives": [
+    {
+      "name": "modulo",
+      "note": "returns n when n%m == 0",
+      "patch": "diff --git a/roundup.go b/roundup.go\n--- a/roundup.go\n+++ b/roundup.go\n@@ -3,5 +3,8 @@ package calc\n // RoundUp rounds n up to the next multiple of m (m > 0). A value that is\n // already a multiple of m is returned unchanged.\n func RoundUp(n, m int) int {\n+\tif n%m == 0 {\n+\t\treturn n\n+\t}\n \treturn (n/m + 1) * m\n }\n"
+    }
+  ]
+}

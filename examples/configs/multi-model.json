@@ -14,7 +14,7 @@
     "rotate_on_retry": true,
     "by_difficulty": { "hard": "claude" }
   },
-  "gates": [ { "name": "build", "run": "go build ./..." }, { "name": "test", "run": "go test ./..." } ],
+  "gates": [ { "name": "build", "run": "go build ./..." }, { "name": "test", "run": "go test -v ./..." } ],
   "max_attempts": 3, "escalation_attempts": 1, "parallel": 3, "max_rounds": 2, "budget_usd": 15,
   "resilience": { "fallbacks": { "ergo": "kimi", "kimi": "claude", "codex": "claude" } }
 }

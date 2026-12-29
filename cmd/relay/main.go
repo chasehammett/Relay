@@ -46,6 +46,9 @@ Run it as a software factory:
   relay factory add|ls|show|approve|reject|retry|cancel|run   work items from the terminal
   relay factory graph|lint|lessons|vault|issues|workflows     the blueprint, what the line learned, trackers, CI
 
+Structure it:
+  relay icm check | pointers [-C dir]                     ICM walk test; pointer files for every agent
+
 Describe it:
   relay spec   [-c relay.json]                            export as an Oracle Agent Spec flow
 
@@ -56,6 +59,7 @@ Measure it:
   relay cases  -cases cases [-results results.jsonl] -open  review page: requirements, gold, probes, verdicts
   relay eval   -tasks tasks.jsonl -cases cases -ablate relay.json -chaos relay.json
   relay report -results results.jsonl [-cases cases]
+  relay regrade -tasks tasks.jsonl -results results.jsonl -out new.jsonl   grade recorded patches again
   relay export -results results.jsonl -solver relay      (SWE-bench predictions)
   relay skills [-pack pstack] [name]                     the skill library; a name prints that skill
   relay tune   -results results.jsonl -c relay.json -o tuned.json   routing advice from solo baselines
@@ -99,8 +103,10 @@ var commands = map[string]func(ctx context.Context, args []string) error{
 	"qualify": cmdQualify,
 	"review":  func(_ context.Context, a []string) error { return cmdReview(a) },
 	"cases":   cmdCases,
+	"icm":     func(_ context.Context, a []string) error { return cmdICM(a) },
 	"report":  func(_ context.Context, a []string) error { return cmdReport(a) },
 	"export":  func(_ context.Context, a []string) error { return cmdExport(a) },
+	"regrade": cmdRegrade,
 	"skills":  func(_ context.Context, a []string) error { return cmdSkills(a) },
 	"tune":    func(_ context.Context, a []string) error { return cmdTune(a) },
 	"setup":   cmdSetup,

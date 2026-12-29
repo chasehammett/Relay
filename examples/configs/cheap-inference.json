@@ -15,7 +15,7 @@
   },
   "roles": { "planner": "claude", "worker": "local", "escalation": "deepseek", "verifier": "claude" },
   "routing": { "pool": ["local", "groq"], "rotate_on_retry": true, "by_difficulty": { "hard": "deepseek" } },
-  "gates": [ { "name": "test", "run": "go test ./..." } ],
+  "gates": [ { "name": "test", "run": "go test -v ./..." } ],
   "budget_usd": 5,
   "max_attempts": 3, "escalation_attempts": 1,
   "resilience": { "call_retries": 2, "fallbacks": { "groq": "openrouter", "local": "groq" } }

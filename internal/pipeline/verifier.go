@@ -24,7 +24,7 @@ func (p *Pipeline) verify(ctx context.Context, round int, goal string, plan Plan
 		}
 		var w wireVerdict
 		if err := decodeJSON(res.Output, &w); err == nil {
-			return settle(w, cat, p.Cfg.VerifierEvidence), nil
+			return settle(w, cat, evidenceMode(p.Cfg.VerifierEvidence)), nil
 		} else {
 			lastErr = err
 		}

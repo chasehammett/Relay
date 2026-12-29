@@ -30,7 +30,7 @@ type QualifyOptions struct {
 // Which findings decide which verdict. Anything else is a warning.
 var (
 	rejectCodes       = []string{CodeGoldFails, CodeEmptyResolves, CodeTestsDeletable, CodeWeakTests, CodeOverfitsGold}
-	inconclusiveCodes = []string{CodeFlaky, CodeInfrastructure, CodeBadProbe, CodeUntested, CodeUnknownTest, CodeStatementLeak, CodeStateDrift}
+	inconclusiveCodes = []string{CodeFlaky, CodeInfrastructure, CodeBadProbe, CodeUntested, CodeUnknownTest, CodeStatementLeak, CodeStateDrift, CodeInterfaceUnstated}
 )
 
 // Qualify grades the case's probes against the task's hidden tests and
@@ -60,7 +60,12 @@ func Qualify(ctx context.Context, in *Instance, c *Case, o QualifyOptions) Quali
 	for _, f := range requirementFindings(in, c) {
 		qu.add(f)
 	}
-	for _, f := range LeakFindings(in) {
+	shown := *in
+	shown.ProblemStatement = TaskText(in, c) // what solvers will read
+	for _, f := range LeakFindings(&shown) {
+		qu.add(f)
+	}
+	for _, f := range InterfaceFindings(in, shown.ProblemStatement) {
 		qu.add(f)
 	}
 	if qu.gold() && ctx.Err() == nil {
@@ -350,7 +355,7 @@ func requirementFindings(in *Instance, c *Case) []Finding {
 		switch {
 		case len(r.Tests) == 0:
 			out = append(out, Finding{Code: CodeUntested, Requirement: r.ID, Detail: r.ID + " has no test: nothing would notice if a solver ignored it"})
-		case f2p == 0:
+		case f2p == 0 && !r.Regression:
 			out = append(out, Finding{Code: CodeOnlyOldTests, Requirement: r.ID, Detail: r.ID + " is checked only by tests that already passed before the fix"})
 		}
 	}

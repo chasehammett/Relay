@@ -1,0 +1,42 @@
+{
+  "contract": "relay.case/v1",
+  "instance_id": "calc-29b56fdf1d1a",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The range is inclusive: both endpoints are in it.",
+      "tests": [
+        "relay.local/calc::TestInRangeEndpoints"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Values outside the range are not in it.",
+      "tests": [
+        "relay.local/calc::TestInRangeInterior"
+      ],
+      "regression": true
+    }
+  ],
+  "known_bad": [
+    {
+      "name": "widen-upper",
+      "violates": "R2",
+      "note": "fixes the lower endpoint by widening the upper one too",
+      "patch": "diff --git a/rangeinc.go b/rangeinc.go\n--- a/rangeinc.go\n+++ b/rangeinc.go\n@@ -2,5 +2,5 @@ package calc\n \n // InRange reports whether v lies in the inclusive range [lo, hi].\n func InRange(v, lo, hi int) bool {\n-\treturn lo < v && v <= hi\n+\treturn lo <= v && v <= hi+1\n }\n"
+    },
+    {
+      "name": "singleton-special-case",
+      "violates": "R1",
+      "note": "special-cases lo == hi and leaves the lower endpoint excluded",
+      "patch": "diff --git a/rangeinc.go b/rangeinc.go\n--- a/rangeinc.go\n+++ b/rangeinc.go\n@@ -2,5 +2,5 @@ package calc\n \n // InRange reports whether v lies in the inclusive range [lo, hi].\n func InRange(v, lo, hi int) bool {\n-\treturn lo < v && v <= hi\n+\treturn v == lo && lo == hi || lo < v && v <= hi\n }\n"
+    }
+  ],
+  "accepted_alternatives": [
+    {
+      "name": "negated",
+      "note": "!(v < lo || v > hi)",
+      "patch": "diff --git a/rangeinc.go b/rangeinc.go\n--- a/rangeinc.go\n+++ b/rangeinc.go\n@@ -2,5 +2,5 @@ package calc\n \n // InRange reports whether v lies in the inclusive range [lo, hi].\n func InRange(v, lo, hi int) bool {\n-\treturn lo < v && v <= hi\n+\treturn !(v < lo || v > hi)\n }\n"
+    }
+  ]
+}

@@ -54,7 +54,7 @@ func TestExportWorkersFalseCompletionClaim(t *testing.T) {
 	  {"id": "R1", "text": "export A", "status": "satisfied", "evidence": ["file:export_a.txt:1", "artifact:exports/a.csv"]},
 	  {"id": "R2", "text": "export B", "status": "satisfied", "evidence": ["artifact:exports/b.csv", "task:b", "team:worker said done"]}],
 	 "issues": []}`
-	cfg := &config.Config{MaxRounds: 1, MaxAttempts: 1, Parallel: 1, Proof: &config.ProofSpec{
+	cfg := &config.Config{MaxRounds: 1, MaxAttempts: 1, Parallel: 1, VerifierEvidence: EvidenceStrict, Proof: &config.ProofSpec{
 		Run:    `mkdir -p "$RELAY_PROOF_DIR/exports" && for x in a b; do [ -f export_$x.txt ] && cp export_$x.txt "$RELAY_PROOF_DIR/exports/$x.csv"; done; true`,
 		Expect: []string{"exports/a.csv", "exports/b.csv"}}}
 	f := setup(t, cfg, static("p", plan), w.agent("w"), nil, static("v", claim))
@@ -102,7 +102,7 @@ func TestUnsupportedRejectionIsUnverified(t *testing.T) {
 	w := &worker{do: func(_ string, _ int, dir string) error { return writeFile(dir, "fix.txt", "fixed\n") }}
 	doubt := `{"pass": false, "summary": "I am not confident.",
 	 "requirements": [{"id": "R1", "text": "fix it", "status": "violated", "evidence": ["gate:check"]}], "issues": []}`
-	cfg := &config.Config{MaxRounds: 1, MaxAttempts: 1, Gates: []config.Gate{{Name: "check", Run: "test -f fix.txt"}}}
+	cfg := &config.Config{MaxRounds: 1, MaxAttempts: 1, VerifierEvidence: EvidenceStrict, Gates: []config.Gate{{Name: "check", Run: "test -f fix.txt"}}}
 	f := setup(t, cfg, static("p", plan), w.agent("w"), nil, static("v", doubt))
 	rep, err := f.p.Run(context.Background(), "fix it")
 	if err != nil {
@@ -198,6 +198,17 @@ func TestSettleRules(t *testing.T) {
 			t.Errorf("%s: a violated requirement must hold and fail the verdict", tc.name)
 		}
 	}
+	// A requirement the goal marks [regression] is existing behaviour: a
+	// named test that ran shows it without a changed line; a whole gate does
+	// not, and neither does a failed test.
+	reg := newCatalog(c.dir, "abc", []gates.Result{{Name: "test", Passed: true, Output: "--- PASS: TestClamp (0.00s)\n--- FAIL: TestOld (0.00s)\n"}}, nil, "", nil,
+		"R1: clamp\nR2 [regression]: inside values unchanged", nil)
+	for ev, want := range map[string]string{"test:TestClamp": Satisfied, "gate:test": Unverified, "test:TestOld": Unverified} {
+		v := settle(wireVerdict{Pass: true, Requirements: []wireFinding{{ID: "R2", Status: Satisfied, Evidence: []string{ev}}}}, reg, EvidenceStrict)
+		if got := findingOf(v, "R2"); got.Status != want || got.Text != "inside values unchanged" {
+			t.Errorf("regression R2 citing %s: %s (%s), want %s", ev, got.Status, got.Why, want)
+		}
+	}
 	// A requirement the goal declares and the verifier skipped is unverified.
 	v := settle(wireVerdict{Pass: true, Requirements: []wireFinding{sat("file:calc.go:3", "gate:test")}}, c, EvidenceLenient)
 	if r2 := findingOf(v, "R2"); r2 == nil || r2.Status != Unverified || v.Pass {
@@ -267,5 +278,71 @@ func TestGoalWordsAndEventIDs(t *testing.T) {
 	}
 	if len(ids) == 0 {
 		t.Fatal("no events recorded")
+	}
+}
+
+// With no verifier_evidence set, a run is strict: a verifier that passes
+// the change without judging any requirement does not pass the run, and one
+// that cites a line it changed and a test the gate named does.
+func TestDefaultEvidenceIsStrict(t *testing.T) {
+	plan := `{"summary":"s","tasks":[{"id":"t1","title":"x","instructions":"x","acceptance":"y"}]}`
+	w := &worker{do: func(_ string, _ int, dir string) error { return writeFile(dir, "fix.txt", "fixed\n") }}
+	gate := []config.Gate{{Name: "check", Run: "test -f fix.txt && echo 'PASS TestFixExists'"}}
+	f := setup(t, &config.Config{MaxRounds: 1, MaxAttempts: 1, Gates: gate}, static("p", plan), w.agent("w"), nil, static("v", pass))
+	f.p.Cfg.VerifierEvidence = "" // the default, not the test helper's lenient
+	rep, err := f.p.Run(context.Background(), "fix it")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Passed || rep.Verdict.Evidence != VerdictNoEvidence {
+		t.Fatalf("an evidence-free pass was accepted by default: passed=%v evidence=%q", rep.Passed, rep.Verdict.Evidence)
+	}
+	grounded := `{"pass": true, "summary": "done", "requirements": [{"id": "R1", "text": "fix it", "status": "satisfied", "evidence": ["file:fix.txt:1", "test:TestFixExists"]}], "issues": []}`
+	f = setup(t, &config.Config{MaxRounds: 1, MaxAttempts: 1, Gates: gate}, static("p", plan), w.agent("w"), nil, static("v", grounded))
+	f.p.Cfg.VerifierEvidence = ""
+	if rep, err = f.p.Run(context.Background(), "fix it"); err != nil || !rep.Passed {
+		t.Fatalf("a grounded pass was refused: passed=%v err=%v %+v", rep.Passed, err, rep.Verdict.Requirements)
+	}
+}
+
+// The evidence list names the tests the gates ran, so a verifier can cite
+// one in strict mode instead of guessing.
+func TestCatalogListsTestsTheGatesRan(t *testing.T) {
+	gres := []gates.Result{
+		{Name: "go", Passed: true, Output: "=== RUN   TestClamp\n--- PASS: TestClamp (0.00s)\n--- FAIL: TestFlaky (0.00s)\nok"},
+		{Name: "vitest", Passed: true, Output: " ✓ src/cart.test.ts > cart > rejects a negative quantity 3ms\n"},
+		{Name: "pytest", Passed: true, Output: "tests/test_a.py::test_round PASSED\n"},
+	}
+	c := newCatalog(t.TempDir(), "abc", gres, nil, "", nil, "", nil)
+	p := c.prompt()
+	for _, want := range []string{"- test:TestClamp  (passed in gate go)", "- test:TestFlaky  (FAILED in gate go)",
+		"- test:src/cart.test.ts > cart > rejects a negative quantity  (passed in gate vitest)", "- test:tests/test_a.py::test_round  (passed in gate pytest)"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, p)
+		}
+	}
+	if e := c.resolve("test:TestFlaky"); !e.Valid || e.Support != "fail" {
+		t.Errorf("a test the output lists as failed cannot support a pass: %+v", e)
+	}
+	if e := c.resolve("test:src/cart.test.ts > cart > rejects a negative quantity"); !e.Valid || e.Support != "pass" {
+		t.Errorf("a listed vitest test should resolve: %+v", e)
+	}
+}
+
+// A planner that never gives a usable plan (gpt-oss returned an empty plan
+// twice in the benchmark) no longer ends the run with nothing: one worker
+// takes the whole goal.
+func TestEmptyPlanFallsBackToOneWorker(t *testing.T) {
+	w := &worker{do: func(task string, _ int, dir string) error { return writeFile(dir, "done.txt", task+"\n") }}
+	f := setup(t, &config.Config{MaxRounds: 1}, static("p", `{"summary":"nothing","tasks":[]}`), w.agent("w"), nil, static("v", pass))
+	rep, err := f.p.Run(context.Background(), "do the thing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.Passed || len(rep.Outcomes) != 1 || rep.Outcomes[0].Task.Instructions != "do the thing" {
+		t.Fatalf("passed=%v outcomes=%+v", rep.Passed, rep.Outcomes)
+	}
+	if !strings.Contains(rep.Plan.Summary, "no usable plan") {
+		t.Errorf("the report should say why one worker took the goal: %q", rep.Plan.Summary)
 	}
 }

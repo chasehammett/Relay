@@ -247,6 +247,13 @@ func TestQualifyStrongCase(t *testing.T) {
 	if q.Verdict != Qualified {
 		t.Fatalf("verdict %s, reasons %+v", q.Verdict, q.Reasons)
 	}
+	if w := find(q.Warnings, CodeOnlyOldTests); w == nil || w.Requirement != "R3" {
+		t.Errorf("R3 is checked only by an old test and should be flagged, warnings %+v", q.Warnings)
+	}
+	c.Requirements[2].Regression = true
+	if q2 := Qualify(context.Background(), in, c, QualifyOptions{Runs: 1, MaxHunks: -1, Timeout: time.Minute}); find(q2.Warnings, CodeOnlyOldTests) != nil {
+		t.Errorf("a regression requirement checked by old tests is not a gap: %+v", q2.Warnings)
+	}
 	if w := find(q.Warnings, CodeUnexercisedHunk); w == nil || !strings.Contains(w.Patch, "cache.go:") {
 		t.Errorf("the comment-only gold hunk should be flagged as untested, warnings %+v", q.Warnings)
 	}
@@ -483,5 +490,59 @@ func TestGoldHunks(t *testing.T) {
 	}
 	if strings.Contains(h[0].Without, "failed reload returns its error") || !strings.Contains(h[0].Without, "Sub(e.at)") {
 		t.Errorf("first probe should drop only the comment:\n%s", h[0].Without)
+	}
+}
+
+// Solvers read the task text plus the case's numbered requirements, and
+// qualification leak-checks all of it: a requirement that quotes a hidden
+// test's name leaves the case inconclusive.
+func TestTaskTextAndRequirementLeaks(t *testing.T) {
+	in, c := ttlCase(t, testExpired, testReloadError)
+	text := TaskText(in, c)
+	if !strings.Contains(text, "Requirements:\nR1: A value older than the TTL is reloaded, not served stale.\nR2: ") {
+		t.Fatalf("task text:\n%s", text)
+	}
+	c.Requirements[1].Text = "TestReloadErrorIsReturned must pass"
+	q := Qualify(context.Background(), in, c, QualifyOptions{Runs: 1, MaxHunks: -1, Timeout: time.Minute})
+	if f := find(q.Reasons, CodeStatementLeak); f == nil || q.Verdict != Inconclusive {
+		t.Fatalf("a requirement naming a hidden test was not caught: %s %+v", q.Verdict, q.Reasons)
+	}
+}
+
+// A solver that fixes the bug and adds its own test named like the hidden
+// one must still be graded on the hidden tests: its new test file is set
+// aside, instead of the duplicate name breaking the build (a benchmark run
+// scored a gold-identical fix as failed this way).
+func TestSolverTestFileIsSetAside(t *testing.T) {
+	in, _ := ttlCase(t, testExpired, testReloadError)
+	own := "diff --git a/cache_own_test.go b/cache_own_test.go\nnew file mode 100644\n--- /dev/null\n+++ b/cache_own_test.go\n@@ -0,0 +1,5 @@\n+package cache\n+\n+import \"testing\"\n+\n+func TestExpiredIsReloaded(t *testing.T) {}\n"
+	g := Grade(context.Background(), in, in.Patch+own, 2*time.Minute)
+	if !g.Resolved || len(g.SetAside) != 1 || g.SetAside[0] != "cache_own_test.go" {
+		t.Fatalf("resolved=%v status=%s set aside %v", g.Resolved, g.Status, g.SetAside)
+	}
+	// It cannot rescue a wrong fix either: the empty fix plus a passing
+	// test of its own still fails.
+	if g := Grade(context.Background(), in, own, 2*time.Minute); g.Resolved {
+		t.Fatal("a solver's own test resolved the task")
+	}
+}
+
+// A hidden test that calls a function and imports a file the gold fix
+// creates asks the solver to guess them, unless the text states them.
+func TestInterfaceFindings(t *testing.T) {
+	in := &Instance{
+		Patch: "diff --git a/lib/thing.ts b/lib/thing.ts\nnew file mode 100644\n--- /dev/null\n+++ b/lib/thing.ts\n@@ -0,0 +1,3 @@\n+export async function readThing(id: string) {\n+  return id;\n+}\n" +
+			"diff --git a/old.go b/old.go\n--- a/old.go\n+++ b/old.go\n@@ -1,1 +1,1 @@\n-func Existing() {}\n+func Existing() { _ = 1 }\n",
+		TestPatch: "diff --git a/tests/thing.test.ts b/tests/thing.test.ts\nnew file mode 100644\n--- /dev/null\n+++ b/tests/thing.test.ts\n@@ -0,0 +1,3 @@\n+import { readThing } from \"../lib/thing\";\n+const { Existing } = await import(\"../old\");\n+test(\"reads\", () => expect(readThing(\"a\")).toBe(\"a\"));\n",
+	}
+	got := InterfaceFindings(in, "Read a thing.")
+	if len(got) != 2 || !strings.Contains(got[0].Detail, "readThing") || !strings.Contains(got[1].Detail, "lib/thing.ts") {
+		t.Fatalf("findings: %+v", got)
+	}
+	if strings.Contains(got[0].Detail, "Existing") {
+		t.Error("a name that existed before the fix was reported as new")
+	}
+	if got := InterfaceFindings(in, "Export readThing from lib/thing.ts; it reads a thing."); len(got) != 0 {
+		t.Fatalf("a stated interface was still reported: %+v", got)
 	}
 }

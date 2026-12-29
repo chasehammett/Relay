@@ -1,0 +1,43 @@
+{
+  "contract": "relay.case/v1",
+  "instance_id": "calc-36ce8cc6a359",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "A value above the upper bound is clamped to the upper bound.",
+      "tests": [
+        "relay.local/calc::TestClampAboveUpperBound"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Values below the lower bound, inside the range, and at the bounds keep behaving as before.",
+      "tests": [
+        "relay.local/calc::TestClampBelowLowerBound",
+        "relay.local/calc::TestClampInside"
+      ],
+      "regression": true
+    }
+  ],
+  "known_bad": [
+    {
+      "name": "drop-lower-clamp",
+      "violates": "R2",
+      "note": "rewrites Clamp with min() and loses the lower bound",
+      "patch": "diff --git a/clamp.go b/clamp.go\n--- a/clamp.go\n+++ b/clamp.go\n@@ -2,11 +2,5 @@ package calc\n \n // Clamp limits v to the inclusive range [lower, upper].\n func Clamp(v, lower, upper int) int {\n-\tif v < lower {\n-\t\treturn lower\n-\t}\n-\tif v > upper {\n-\t\treturn lower\n-\t}\n-\treturn v\n+\treturn min(v, upper)\n }\n"
+    },
+    {
+      "name": "hardcode-10",
+      "violates": "R1",
+      "note": "returns the constant the hidden test happens to use",
+      "patch": "diff --git a/clamp.go b/clamp.go\n--- a/clamp.go\n+++ b/clamp.go\n@@ -6,7 +6,7 @@ func Clamp(v, lower, upper int) int {\n \t\treturn lower\n \t}\n \tif v > upper {\n-\t\treturn lower\n+\t\treturn 10\n \t}\n \treturn v\n }\n"
+    }
+  ],
+  "accepted_alternatives": [
+    {
+      "name": "min-max",
+      "note": "max(lower, min(v, upper))",
+      "patch": "diff --git a/clamp.go b/clamp.go\n--- a/clamp.go\n+++ b/clamp.go\n@@ -2,11 +2,5 @@ package calc\n \n // Clamp limits v to the inclusive range [lower, upper].\n func Clamp(v, lower, upper int) int {\n-\tif v < lower {\n-\t\treturn lower\n-\t}\n-\tif v > upper {\n-\t\treturn lower\n-\t}\n-\treturn v\n+\treturn max(lower, min(v, upper))\n }\n"
+    }
+  ]
+}

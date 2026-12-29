@@ -4,7 +4,7 @@
     "local-big":   { "type": "cli", "command": ["./station.sh", "{prompt}", "local-big"] }
   },
   "roles": { "planner": "local-big", "worker": "local-small", "verifier": "local-big" },
-  "gates": [],
+  "gates": [{ "name": "notes", "run": "ls features-*.md && echo PASS feature_note_exists" }],
   "factory": {
     "wip": 2,
     "stages": [

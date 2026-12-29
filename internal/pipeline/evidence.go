@@ -37,9 +37,24 @@ const (
 
 // Evidence modes (config verifier_evidence).
 const (
-	EvidenceLenient = ""       // satisfied needs a changed line and any passing check
-	EvidenceStrict  = "strict" // satisfied needs a changed line and a named test or artifact, and a verdict with no requirements cannot pass
+	// EvidenceStrict, the default: "satisfied" needs a line the change made
+	// and a named test seen in a gate's output or a proof artifact, and a
+	// verdict that judges no requirement cannot pass. A gate that passed
+	// says nothing about which behaviour it checked, so on its own it is
+	// not evidence.
+	EvidenceStrict = "strict"
+	// EvidenceLenient accepts any passing gate as the check that ran, and a
+	// line within two of a change. Opt-in, for gates that cannot name tests.
+	EvidenceLenient = "lenient"
 )
+
+// evidenceMode is a config value as a mode: empty means strict.
+func evidenceMode(v string) string {
+	if v == EvidenceLenient {
+		return EvidenceLenient
+	}
+	return EvidenceStrict
+}
 
 // Evidence is one citation, as the verifier wrote it and as relay found it.
 type Evidence struct {
@@ -91,15 +106,18 @@ type catalog struct {
 	expected  []string          // expected proof evidence that is missing
 	goalIDs   []string          // requirement ids the goal itself declares
 	goalText  map[string]string // and the goal's own words for each
+	regress   map[string]bool   // goal requirements marked [regression]
 	events    map[string]Event  // task events this run recorded, by id
 	eventList []Event
 }
 
-var goalReq = regexp.MustCompile(`(?m)^\s*[-*]?\s*\**(R\d+)\**\s*[:.)]\s*(.*)$`)
+// goalReq reads a numbered requirement in the goal: "R1: text", or
+// "R2 [regression]: text" for behaviour that must keep working.
+var goalReq = regexp.MustCompile(`(?m)^\s*[-*]?\s*\**(R\d+)\**\s*(\[regression\])?\s*[:.)]\s*(.*)$`)
 
 func newCatalog(dir, commit string, gres []gates.Result, pr *proof.Proof, diff string, outs []Outcome, goal string, events []Event) *catalog {
 	c := &catalog{dir: dir, commit: commit, gates: map[string]gates.Result{}, tasks: map[string]string{},
-		artifacts: map[string]string{}, goalText: map[string]string{}, events: map[string]Event{}}
+		artifacts: map[string]string{}, goalText: map[string]string{}, regress: map[string]bool{}, events: map[string]Event{}}
 	c.changed, c.text = changedLinesWithText(diff)
 	for _, e := range events {
 		if e.Kind == "task" && e.ID != "" {
@@ -125,7 +143,8 @@ func newCatalog(dir, commit string, gres []gates.Result, pr *proof.Proof, diff s
 	for _, m := range goalReq.FindAllStringSubmatch(goal, -1) {
 		if !containsStr(c.goalIDs, m[1]) {
 			c.goalIDs = append(c.goalIDs, m[1])
-			c.goalText[m[1]] = strings.TrimSpace(m[2])
+			c.goalText[m[1]] = strings.TrimSpace(m[3])
+			c.regress[m[1]] = m[2] != ""
 		}
 	}
 	return c
@@ -180,12 +199,55 @@ func (c *catalog) prompt() string {
 	for _, e := range list {
 		fmt.Fprintf(&b, "- event:%s  (task %s: %s -> %s)\n", e.ID, e.Task, e.From, e.To)
 	}
+	for _, t := range c.testsRan(40) {
+		fmt.Fprintf(&b, "- test:%s  (%s)\n", t.name, t.where)
+	}
 	b.WriteString("- test:<name>  (a test whose name appears in a gate's output; a test that did not run cannot be cited)\n")
 	b.WriteString("- file:<path>:<line> may also point at an unchanged line of the merged code\n")
 	if len(c.goalIDs) > 0 {
-		fmt.Fprintf(&b, "The goal numbers its requirements: judge each of %s by that id.\n", strings.Join(c.goalIDs, ", "))
+		fmt.Fprintf(&b, "The goal numbers its requirements: judge each of %s by that id. One marked [regression] is existing behaviour that must keep working: show it with a test that ran and passed; no changed line is needed.\n", strings.Join(c.goalIDs, ", "))
 	}
 	return b.String()
+}
+
+type ranTest struct{ name, where string }
+
+// testLine finds test names in common runners' verbose output: Go
+// ("--- PASS: TestX"), Vitest and Jest ("✓ name"), pytest ("x.py::name PASSED").
+var testLine = regexp.MustCompile(`(?m)^\s*(?:--- (PASS|FAIL): (\S+)|[✓√] (.+?)(?: \d+ms)?$|(\S+::\S+) (PASSED|FAILED))`)
+
+// testsRan lists, at most max, the tests the gates' output names, so the
+// verifier can cite one that actually ran instead of guessing a name.
+func (c *catalog) testsRan(max int) []ranTest {
+	var out []ranTest
+	seen := map[string]bool{}
+	for _, n := range c.gateOrder {
+		g := c.gates[n]
+		for _, m := range testLine.FindAllStringSubmatch(g.Output, -1) {
+			name, status := firstNonEmpty(m[2], m[3], m[4]), "passed"
+			if m[1] == "FAIL" || m[5] == "FAILED" {
+				status = "FAILED"
+			}
+			if name == "" || seen[name] {
+				continue
+			}
+			seen[name] = true
+			out = append(out, ranTest{name, fmt.Sprintf("%s in gate %s", status, n)})
+			if len(out) == max {
+				return out
+			}
+		}
+	}
+	return out
+}
+
+func firstNonEmpty(ss ...string) string {
+	for _, s := range ss {
+		if s = strings.TrimSpace(s); s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 func passWord(ok bool) string {
@@ -237,6 +299,15 @@ func (c *catalog) resolveTest(e *Evidence, name string) {
 	if name == "" {
 		e.Note = "no test named"
 		return
+	}
+	for _, t := range c.testsRan(1 << 20) {
+		if t.name == name {
+			e.Valid, e.Support, e.Note = true, "pass", t.where
+			if strings.HasPrefix(t.where, "FAILED") {
+				e.Support = "fail"
+			}
+			return
+		}
 	}
 	for _, n := range c.gateOrder {
 		g := c.gates[n]
@@ -376,7 +447,7 @@ func (c *catalog) ground(in []wireFinding, mode string) ([]RequirementFinding, b
 		claimed := f.Status
 		switch f.Status {
 		case Satisfied:
-			f.Why = c.satisfiedGap(f.Evidence, mode)
+			f.Why = c.satisfiedGap(f.Evidence, mode, c.regress[f.ID])
 		case Violated:
 			f.Why = violatedGap(f.Evidence)
 		case Unverified:
@@ -405,9 +476,11 @@ func (c *catalog) ground(in []wireFinding, mode string) ([]RequirementFinding, b
 // satisfiedGap says what a "satisfied" judgement lacks, or "" if it holds:
 // a line the merged diff changed, a check that ran and passed, and nothing
 // cited that failed.
-func (c *catalog) satisfiedGap(ev []Evidence, mode string) string {
+func (c *catalog) satisfiedGap(ev []Evidence, mode string, regression bool) string {
 	changed, ran, failed, invalid := support(ev, mode)
 	switch {
+	case regression && !invalid && !failed && ran:
+		return "" // existing behaviour: a test that ran and passed shows it
 	case invalid:
 		return "cites evidence that does not exist"
 	case failed:

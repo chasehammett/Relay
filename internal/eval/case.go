@@ -51,6 +51,9 @@ type Requirement struct {
 	ID    string   `json:"id"` // R1, R2, ...
 	Text  string   `json:"text"`
 	Tests []string `json:"tests,omitempty"`
+	// Regression marks a requirement that existing behaviour keeps working,
+	// so tests that already passed before the fix are the right check.
+	Regression bool `json:"regression,omitempty"`
 }
 
 // CasePatch is a fix written to probe the grading: a known-bad one the
@@ -88,22 +91,23 @@ type Finding struct {
 
 // Finding codes.
 const (
-	CodeGoldFails       = "gold_fails"           // the reference fix does not resolve its own task
-	CodeEmptyResolves   = "empty_resolves"       // changing nothing already passes
-	CodeTestsDeletable  = "tests_deletable"      // deleting the tests passes
-	CodeWeakTests       = "weak_tests"           // a known-bad fix passes
-	CodeOverfitsGold    = "overfits_gold"        // an accepted alternative fails
-	CodeFlaky           = "flaky"                // the same patch graded differently across runs
-	CodeInfrastructure  = "infrastructure"       // the harness could not run a grade
-	CodeBadProbe        = "bad_probe"            // an authored probe patch does not apply
-	CodeUntested        = "requirement_untested" // a requirement no hidden test checks
-	CodeOnlyOldTests    = "requirement_not_new"  // a requirement checked only by tests that already passed
-	CodeUnknownTest     = "unknown_test"         // a requirement names a test the task does not grade
-	CodeUnmappedTest    = "unmapped_test"        // a FAIL_TO_PASS test no requirement claims
-	CodeNoRequirements  = "no_requirements"      // nothing is numbered, so coverage cannot be checked
-	CodeStatementLeak   = "statement_leak"       // the task text reveals hidden tests or the gold fix
-	CodeUnexercisedHunk = "unexercised_hunk"     // dropping part of the gold fix still passes
-	CodeStateDrift      = "state_drift"          // a test no longer behaves as it did when the task was mined
+	CodeGoldFails         = "gold_fails"           // the reference fix does not resolve its own task
+	CodeEmptyResolves     = "empty_resolves"       // changing nothing already passes
+	CodeTestsDeletable    = "tests_deletable"      // deleting the tests passes
+	CodeWeakTests         = "weak_tests"           // a known-bad fix passes
+	CodeOverfitsGold      = "overfits_gold"        // an accepted alternative fails
+	CodeFlaky             = "flaky"                // the same patch graded differently across runs
+	CodeInfrastructure    = "infrastructure"       // the harness could not run a grade
+	CodeBadProbe          = "bad_probe"            // an authored probe patch does not apply
+	CodeUntested          = "requirement_untested" // a requirement no hidden test checks
+	CodeOnlyOldTests      = "requirement_not_new"  // a requirement checked only by tests that already passed
+	CodeUnknownTest       = "unknown_test"         // a requirement names a test the task does not grade
+	CodeUnmappedTest      = "unmapped_test"        // a FAIL_TO_PASS test no requirement claims
+	CodeNoRequirements    = "no_requirements"      // nothing is numbered, so coverage cannot be checked
+	CodeStatementLeak     = "statement_leak"       // the task text reveals hidden tests or the gold fix
+	CodeUnexercisedHunk   = "unexercised_hunk"     // dropping part of the gold fix still passes
+	CodeStateDrift        = "state_drift"          // a test no longer behaves as it did when the task was mined
+	CodeInterfaceUnstated = "interface_unstated"   // the tests need a name or file the task text never states
 )
 
 // TestState is one graded test across the three states mining uses: the
@@ -167,6 +171,28 @@ type Review struct {
 	Link       string `json:"link,omitempty"`
 	// Reviewed is the digest of the qualification the reviewer looked at.
 	Reviewed string `json:"reviewed"`
+}
+
+// TaskText is what a solver is given: the task's own text, then the case's
+// numbered requirements, one "R1: ..." line each, as a linked issue or a
+// written spec would state them. Qualification checks this whole text for
+// leaks, so a requirement may say what must be true but never quote a hidden
+// test or the gold fix. The verifier judges each R line in these words.
+func TaskText(in *Instance, c *Case) string {
+	if c == nil || len(c.Requirements) == 0 {
+		return in.ProblemStatement
+	}
+	var b strings.Builder
+	b.WriteString(strings.TrimSpace(in.ProblemStatement))
+	b.WriteString("\n\nRequirements:\n")
+	for _, r := range c.Requirements {
+		tag := ""
+		if r.Regression {
+			tag = " [regression]" // existing behaviour: shown by a test that ran, not a changed line
+		}
+		fmt.Fprintf(&b, "%s%s: %s\n", r.ID, tag, strings.TrimSpace(r.Text))
+	}
+	return b.String()
 }
 
 // Effective is the verdict that decides scoring: the latest review that

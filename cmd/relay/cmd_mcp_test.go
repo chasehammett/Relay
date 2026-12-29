@@ -34,7 +34,7 @@ func mcpRepo(t *testing.T) (repo, release string) {
 	writeExec(t, filepath.Join(tmp, "p.sh"), "#!/bin/sh\necho '{\"summary\":\"s\",\"tasks\":[{\"id\":\"t1\",\"title\":\"add a.txt\",\"instructions\":\"x\",\"acceptance\":\"y\"}]}'\n")
 	writeExec(t, filepath.Join(tmp, "w.sh"), "#!/bin/sh\nwhile [ ! -e "+release+" ]; do sleep 0.05; done\necho a > a.txt\n")
 	writeExec(t, filepath.Join(tmp, "v.sh"), "#!/bin/sh\necho '{\"pass\":true,\"summary\":\"done\",\"issues\":[]}'\n")
-	cfg := `{"agents":{"p":{"type":"cli","command":["` + tmp + `/p.sh","{prompt}"]},"w":{"type":"cli","command":["` + tmp + `/w.sh","{prompt}"]},"v":{"type":"cli","command":["` + tmp + `/v.sh","{prompt}"]}},"roles":{"planner":"p","worker":"w","verifier":"v"}}`
+	cfg := `{"agents":{"p":{"type":"cli","command":["` + tmp + `/p.sh","{prompt}"]},"w":{"type":"cli","command":["` + tmp + `/w.sh","{prompt}"]},"v":{"type":"cli","command":["` + tmp + `/v.sh","{prompt}"]}},"roles":{"planner":"p","worker":"w","verifier":"v"},"verifier_evidence":"lenient"}`
 	os.WriteFile(filepath.Join(repo, "relay.json"), []byte(cfg), 0o644)
 	exec.Command("git", "-C", repo, "add", "relay.json").Run()
 	exec.Command("git", "-C", repo, "commit", "-qm", "config").Run()
@@ -138,7 +138,7 @@ func TestMCPServer(t *testing.T) {
 func TestMCPStdio(t *testing.T) {
 	tmp := t.TempDir()
 	bin := filepath.Join(tmp, "relay")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+	if out, err := goBuild(bin).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	repo, _ := mcpRepo(t)

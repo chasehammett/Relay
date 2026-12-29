@@ -7,6 +7,7 @@ package pipeline
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -43,7 +44,23 @@ func (p *Pipeline) PlanOnly(ctx context.Context, goal string) (Plan, error) {
 		}
 		prompt += "\n\nYour previous reply was rejected: " + lastErr.Error() + "\nReply again with only valid JSON."
 	}
-	return Plan{}, lastErr
+	return Plan{}, &PlanRejected{Err: lastErr}
+}
+
+// PlanRejected is a planner that answered, but never with a usable plan.
+// It is the model's failure, not the run's: a run falls back to one worker
+// taking the whole goal rather than ending with nothing.
+type PlanRejected struct{ Err error }
+
+func (e *PlanRejected) Error() string { return e.Err.Error() }
+func (e *PlanRejected) Unwrap() error { return e.Err }
+
+// soloPlan hands one worker the whole goal.
+func soloPlan(goal, summary string) Plan {
+	return Plan{Solo: true, Summary: summary, Tasks: []Task{{
+		ID: "solo", Title: "Do the whole goal", Instructions: goal,
+		Acceptance: "The goal is met and the project's checks pass.",
+	}}}
 }
 
 // firstPlan is round 1's plan: the planner's, or for solo_first one task
@@ -51,13 +68,18 @@ func (p *Pipeline) PlanOnly(ctx context.Context, goal string) (Plan, error) {
 func (p *Pipeline) firstPlan(ctx context.Context, goal string) (Plan, error) {
 	if !p.Cfg.SoloFirst {
 		p.logf("planning with %s...", p.Planner.Name())
-		return p.PlanOnly(ctx, goal)
+		plan, err := p.PlanOnly(ctx, goal)
+		var rejected *PlanRejected
+		if errors.As(err, &rejected) {
+			p.logf("the planner gave no usable plan (%v); one worker takes the whole goal instead", rejected.Err)
+			plan = soloPlan(goal, "The planner gave no usable plan, so one worker takes the whole goal.")
+			plan.Solo = false // no team to hand over to: this is the plan
+			return plan, nil
+		}
+		return plan, err
 	}
 	p.logf("solo first: one worker takes the whole goal; the team takes over only if it does not pass")
-	return Plan{Solo: true, Summary: "One worker tries the whole goal first.", Tasks: []Task{{
-		ID: "solo", Title: "Do the whole goal", Instructions: goal,
-		Acceptance: "The goal is met and the project's checks pass.",
-	}}}, nil
+	return soloPlan(goal, "One worker tries the whole goal first."), nil
 }
 
 // teamTakesOver plans round 2 of a solo_first run whose solo attempt did
@@ -77,6 +99,12 @@ func (p *Pipeline) teamTakesOver(ctx context.Context, rep *Report) ([]Task, erro
 	}
 	p.logf("solo attempt did not pass; planning with %s for the team...", p.Planner.Name())
 	plan, err := p.PlanOnly(ctx, why.String())
+	var rejected *PlanRejected
+	if errors.As(err, &rejected) {
+		p.logf("the planner gave no usable plan (%v); one worker tries again with the reasons", rejected.Err)
+		plan, err = soloPlan(why.String(), "The planner gave no usable plan, so one worker tries again."), nil
+		plan.Solo = false
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -85,7 +85,8 @@ type HarnessStats struct {
 	// that repeating it will not help.
 	Repeats int `json:"repeats,omitempty"`
 
-	failed map[string]int // failed calls by tool and arguments, this run
+	failed    map[string]int  // failed calls by tool and arguments, this run
+	contracts map[string]bool // CONTEXT.md files already shown this run
 }
 
 // HarnessEvent is one step of the loop, for live display (relay agent).
@@ -118,10 +119,10 @@ var (
 )
 
 // turnRetrying is one model turn with in-place retries of transient errors.
-func (h harness) turnRetrying(ctx context.Context, m chatModel, msgs []hMsg, tools []toolSpec, st *HarnessStats, emit func(HarnessEvent)) (hTurn, error) {
+func (h harness) turnRetrying(ctx context.Context, m chatModel, system string, msgs []hMsg, tools []toolSpec, st *HarnessStats, emit func(HarnessEvent)) (hTurn, error) {
 	wait := turnBackoff
 	for attempt := 0; ; attempt++ {
-		t, err := m.turn(ctx, harnessSystem, msgs, tools)
+		t, err := m.turn(ctx, system, msgs, tools)
 		// On the first turn there is nothing to keep: fail fast and let the
 		// resilience layer retry or fall back, so a dead endpoint costs no
 		// extra waiting here.
@@ -179,6 +180,7 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		maxChecks = 2
 	}
 	cw := newContextWindow(h.contextTokens)
+	system := systemFor(req.Dir)
 	tools, prompt := h.toolsFor(req)
 	msgs := []hMsg{{Role: "user", Text: prompt}}
 	resultCap := cw.resultCap()
@@ -187,7 +189,7 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		if cw.over(msgs) {
 			msgs = h.compact(ctx, m, msgs, cw, st, &res, emit)
 		}
-		t, err := h.turnRetrying(ctx, m, msgs, tools, st, emit)
+		t, err := h.turnRetrying(ctx, m, system, msgs, tools, st, emit)
 		if err != nil {
 			if !askAgainAfterRejection(err, st, turn+1 < maxTurns, emit) {
 				return finish(fmt.Errorf("agent %s: %w", h.name, err))
@@ -290,6 +292,9 @@ func (h harness) runCalls(ctx context.Context, req Request, t hTurn, tools []too
 			st.ToolErrors++
 		case n == "write_file" || n == "edit_file":
 			st.Edits++
+		}
+		if !isErr {
+			text += st.contractNote(req.Dir, n, c.Args)
 		}
 		emit(HarnessEvent{Kind: "tool", Tool: canonicalTool(c.Name), Detail: argSummary(c.Args), Err: isErr})
 		out = append(out, hMsg{Role: "tool", CallID: c.ID, Name: c.Name, Text: capResult(text, resultCap), IsErr: isErr})

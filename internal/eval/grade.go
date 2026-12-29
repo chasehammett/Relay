@@ -31,7 +31,12 @@ type GradeResult struct {
 	FailedF2P  []string `json:"failed_f2p,omitempty"`
 	FailedP2P  []string `json:"failed_p2p,omitempty"`
 	Overridden []string `json:"overridden_test_files,omitempty"` // solver edits to hidden test files, discarded
-	Error      string   `json:"error,omitempty"`
+	// SetAside lists test files the solver created. They are left out of
+	// grading: the hidden tests are the referee, and a solver's own new test
+	// can neither rescue a wrong fix nor break the build (a test with the
+	// same name as a hidden one does not compile beside it).
+	SetAside []string `json:"set_aside_test_files,omitempty"`
+	Error    string   `json:"error,omitempty"`
 }
 
 // Grade applies the solver's patch and then the hidden tests to a fresh
@@ -52,6 +57,7 @@ func Grade(ctx context.Context, in *Instance, modelPatch string, timeout time.Du
 
 	kept, dropped := FilterHiddenTests(modelPatch, in.TestPatch)
 	r.Overridden = dropped
+	kept, r.SetAside = dropNewTests(kept, in.parser())
 	if err := ApplyPatch(ctx, co.Dir, kept); err != nil {
 		r.Status, r.Error = ApplyFailed, err.Error()
 		return r

@@ -32,7 +32,7 @@ const Sample = `{
   },
   "gates": [
     { "name": "build", "run": "go build ./..." },
-    { "name": "test",  "run": "go test ./..." }
+    { "name": "test",  "run": "go test -v ./..." }
   ],
   "max_attempts": 3,
   "escalation_attempts": 1,

@@ -8,7 +8,7 @@
   },
   "roles": { "planner": "gpt", "worker": "groq", "escalation": "gpt", "verifier": "gpt" },
   "routing": { "pool": ["groq", "openrouter"], "rotate_on_retry": true },
-  "gates": [ { "name": "test", "run": "go test ./..." } ],
+  "gates": [ { "name": "test", "run": "go test -v ./..." } ],
   "max_attempts": 3, "escalation_attempts": 1, "parallel": 3, "max_rounds": 2, "budget_usd": 10,
   "resilience": { "fallbacks": { "groq": "openrouter", "openrouter": "gpt" } }
 }

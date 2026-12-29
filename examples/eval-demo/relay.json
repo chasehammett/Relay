@@ -1,14 +1,68 @@
 {
   "agents": {
-    "planner":         { "type": "cli", "command": ["./planner.sh", "{prompt}"] },
-    "worker":          { "type": "cli", "command": ["./worker.sh", "{prompt}"] },
-    "backup-worker":   { "type": "cli", "command": ["./worker.sh", "{prompt}"] },
-    "verifier":        { "type": "cli", "command": ["./verifier.sh", "{prompt}"] },
-    "backup-verifier": { "type": "cli", "command": ["./verifier.sh", "{prompt}"] }
+    "planner": {
+      "type": "cli",
+      "command": [
+        "./planner.sh",
+        "{prompt}"
+      ]
+    },
+    "worker": {
+      "type": "cli",
+      "command": [
+        "./worker.sh",
+        "{prompt}"
+      ]
+    },
+    "backup-worker": {
+      "type": "cli",
+      "command": [
+        "./worker.sh",
+        "{prompt}"
+      ]
+    },
+    "verifier": {
+      "type": "cli",
+      "command": [
+        "./verifier.sh",
+        "{prompt}"
+      ]
+    },
+    "backup-verifier": {
+      "type": "cli",
+      "command": [
+        "./verifier.sh",
+        "{prompt}"
+      ]
+    }
   },
-  "roles": { "planner": "planner", "worker": "worker", "escalation": "backup-worker", "verifier": "verifier" },
-  "routing": { "pool": ["worker", "backup-worker"], "rotate_on_retry": true },
-  "gates": [ { "name": "build", "run": "go build ./..." }, { "name": "vet", "run": "go vet ./..." } ],
+  "roles": {
+    "planner": "planner",
+    "worker": "worker",
+    "escalation": "backup-worker",
+    "verifier": "verifier"
+  },
+  "routing": {
+    "pool": [
+      "worker",
+      "backup-worker"
+    ],
+    "rotate_on_retry": true
+  },
+  "gates": [
+    {
+      "name": "build",
+      "run": "go build ./..."
+    },
+    {
+      "name": "vet",
+      "run": "go vet ./..."
+    },
+    {
+      "name": "test",
+      "run": "go test -v ./..."
+    }
+  ],
   "max_attempts": 2,
   "escalation_attempts": 1,
   "parallel": 1,
@@ -17,6 +71,9 @@
     "call_retries": 1,
     "backoff_seconds": 0.05,
     "breaker_threshold": 3,
-    "fallbacks": { "worker": "backup-worker", "verifier": "backup-verifier" }
+    "fallbacks": {
+      "worker": "backup-worker",
+      "verifier": "backup-verifier"
+    }
   }
 }

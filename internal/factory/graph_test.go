@@ -5,6 +5,7 @@ package factory
 
 import (
 	"errors"
+	"github.com/chasehammett/relay/internal/icm"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -198,8 +199,11 @@ func TestVaultIsAWalkableWorkspace(t *testing.T) {
 	if n := strings.Count(read("AGENTS.md"), "\n"); n > 60 {
 		t.Errorf("AGENTS.md is %d lines; an entry file routes and stays under 60", n)
 	}
-	if read("CLAUDE.md") != "@AGENTS.md\n" || read("GEMINI.md") != "@./AGENTS.md\n" {
-		t.Error("CLAUDE.md and GEMINI.md should be one-line pointers to AGENTS.md")
+	if read("CLAUDE.md") != "@AGENTS.md\n" || read("GEMINI.md") != "@./AGENTS.md\n" || !strings.Contains(read(".cursor/rules/agents.mdc"), "alwaysApply: true") {
+		t.Error("every agent's file should be a pointer to AGENTS.md")
+	}
+	if problems := icm.Check(v); len(problems) != 0 {
+		t.Errorf("the vault fails the ICM walk test: %v", problems)
 	}
 	review := read("line/03-review.md")
 	for _, want := range []string{"## Inputs", "the document the previous station wrote ([[02-build]])", "## Process", "## Outputs", "## Check", "A model: the answer must end `VERDICT: PASS`."} {

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/eval"
@@ -56,6 +57,7 @@ func cmdEval(ctx context.Context, args []string) error {
 		var keep []eval.Instance
 		for _, in := range insts {
 			if c := caseSet[in.InstanceID]; c != nil && c.Effective() == eval.Qualified {
+				in.ProblemStatement = eval.TaskText(&in, c) // solvers see the numbered requirements
 				keep = append(keep, in)
 			} else {
 				fmt.Fprintf(os.Stderr, "skipping %s: case is not qualified\n", in.InstanceID)
@@ -225,6 +227,39 @@ func cmdReport(args []string) error {
 		return os.WriteFile(*out, []byte(rep), 0o644)
 	}
 	return nil
+}
+
+// cmdRegrade grades recorded patches again under the current grading rules.
+func cmdRegrade(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("regrade", flag.ExitOnError)
+	tasks := fs.String("tasks", "tasks.jsonl", "dataset the results were graded on")
+	results := fs.String("results", "results.jsonl", "results file from relay eval")
+	out := fs.String("out", "", "where to write the regraded results (required; the original is kept)")
+	_ = fs.Parse(args)
+	if *out == "" || *out == *results {
+		return errors.New("-out must name a new file; the original results are kept")
+	}
+	insts, err := eval.ReadJSONL[eval.Instance](*tasks)
+	if err != nil {
+		return err
+	}
+	recs, err := eval.ReadJSONL[eval.Record](*results)
+	if err != nil {
+		return err
+	}
+	re := eval.Regrade(ctx, insts, recs, 10*time.Minute)
+	changed := 0
+	for i := range re {
+		if re[i].Resolved != recs[i].Resolved || re[i].Status != recs[i].Status {
+			changed++
+			fmt.Printf("%-28s %-22s seed %d  %s -> %s\n", re[i].InstanceID, re[i].Solver, re[i].Seed, recs[i].Status, re[i].Status)
+		}
+	}
+	if err := writeJSONL(*out, re); err != nil {
+		return err
+	}
+	fmt.Printf("%d record(s) regraded, %d changed; written to %s\n", len(re), changed, *out)
+	return ctx.Err()
 }
 
 func cmdExport(args []string) error {

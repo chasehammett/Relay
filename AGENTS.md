@@ -1,6 +1,6 @@
 # relay: start here
 
-relay is a Go CLI that runs coding agents as a team and measures the result against hidden tests. This file routes; it holds no content. Every working folder has a `CONTEXT.md` contract: read it before changing that folder.
+relay is a Go CLI that runs coding agents as a team and measures the result against hidden tests. This file routes; it holds no content. CLAUDE.md, GEMINI.md and the Copilot, Cursor and Windsurf files point here. Every working folder has a `CONTEXT.md` contract: read it before changing that folder.
 
 ## Where things live
 
@@ -27,6 +27,7 @@ relay is a Go CLI that runs coding agents as a team and measures the result agai
 | add a demo or a config example | `examples/CONTEXT.md` |
 | add a repository check or script | `scripts/CONTEXT.md` |
 | a config field | `internal/config/` and [DESIGN.md](docs/DESIGN.md#configuration-reference) |
+| how agents find instructions, the ICM walk test, pointer files | `internal/icm/` (`relay icm check`) |
 
 ## Rules for every change
 

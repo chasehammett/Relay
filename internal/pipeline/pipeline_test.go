@@ -113,6 +113,12 @@ func setup(t *testing.T, cfg *config.Config, planner, wk, esc, verifier agent.Ag
 	if cfg.MaxRounds == 0 {
 		cfg.MaxRounds = 2
 	}
+	// These tests exercise orchestration with scripted verdicts that judge
+	// no requirement. The evidence rules, strict by default, are tested in
+	// evidence_test.go, which sets the mode it means.
+	if cfg.VerifierEvidence == "" {
+		cfg.VerifierEvidence = EvidenceLenient
+	}
 	noSleep := func(context.Context, time.Duration) error { return nil }
 	// Every pipeline test also checks the state machine: any illegal
 	// transition fails the test.

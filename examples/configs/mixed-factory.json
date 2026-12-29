@@ -8,7 +8,7 @@
                      "output": "claude-json", "read_only_args": ["--permission-mode", "plan"], "timeout_minutes": 30 }
   },
   "roles": { "planner": "claude", "worker": "local", "escalation": "claude-code", "verifier": "claude" },
-  "gates": [ { "name": "build", "run": "go build ./..." }, { "name": "test", "run": "go test ./..." } ],
+  "gates": [ { "name": "build", "run": "go build ./..." }, { "name": "test", "run": "go test -v ./..." } ],
   "max_attempts": 3, "escalation_attempts": 1, "parallel": 2, "max_rounds": 2, "budget_usd": 10,
   "factory": {
     "wip": 2,

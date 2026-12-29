@@ -318,7 +318,13 @@ func newRepo(sc Scenario, url string) (string, error) {
 	if sc.Setup != nil {
 		sc.Setup(repo)
 	}
-	cfg, _ := json.MarshalIndent(sc.Config(url), "", "  ")
+	conf := sc.Config(url)
+	// The scenarios test the line's mechanics with personas whose verdicts
+	// judge no requirement; evidence rules are tested in internal/pipeline.
+	if _, set := conf["verifier_evidence"]; !set {
+		conf["verifier_evidence"] = "lenient"
+	}
+	cfg, _ := json.MarshalIndent(conf, "", "  ")
 	_ = os.WriteFile(filepath.Join(repo, "relay.json"), cfg, 0o644)
 	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "."}, {"-c", "user.name=sim", "-c", "user.email=sim@example.com", "commit", "-q", "-m", "init"}} {
 		if out, err := sh(repo, time.Minute, "git", args...); err != nil {

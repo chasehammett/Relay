@@ -2,7 +2,7 @@
 
 How the code is laid out, how it is tested, and the checks every change must pass.
 
-The repository is an ICM workspace (Interpretable Context Methodology): [AGENTS.md](AGENTS.md) is the small entry file that routes a person or an agent to the right folder, `CLAUDE.md` points at it, and each working folder (`cmd/relay/`, `internal/pipeline/`, `internal/agent/`, `internal/eval/`, `internal/factory/`, `internal/server/`, `docs/`, `examples/`, `scripts/`) has a `CONTEXT.md` contract: what to read, what to do, what to produce, and the check that decides it is done. `scripts/check_docs.py` fails if a contract loses a section or the entry file stops routing to it. Commits carry the developer's own name as author, with one line saying what an agent did, if one helped.
+The repository is an ICM workspace (Interpretable Context Methodology): [AGENTS.md](AGENTS.md) is the small entry file that routes a person or an agent to the right folder, `CLAUDE.md` points at it, and each working folder (`cmd/relay/`, `internal/pipeline/`, `internal/agent/`, `internal/eval/`, `internal/factory/`, `internal/server/`, `docs/`, `examples/`, `scripts/`) has a `CONTEXT.md` contract: what to read, what to do, what to produce, and the check that decides it is done. `scripts/check_docs.py` fails if a contract loses a section or the entry file stops routing to it, and `relay icm check` (tested on this repository in `internal/icm`) runs the same walk test on any repository. Commits carry the developer's own name as author, with one line saying what an agent did, if one helped.
 
 ## Project layout
 

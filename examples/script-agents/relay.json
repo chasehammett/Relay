@@ -5,5 +5,5 @@
     "verifier": { "type": "cli", "command": ["./verifier.sh", "{prompt}"] }
   },
   "roles": { "planner": "planner", "worker": "worker", "verifier": "verifier" },
-  "gates": [ { "name": "check", "run": "test ! -f hello.sh || [ \"$(sh hello.sh)\" = hello ]" } ]
+  "gates": [ { "name": "check", "run": "test ! -f hello.sh || { [ \"$(sh hello.sh)\" = hello ] && echo 'PASS hello_prints_hello'; }" } ]
 }
