@@ -42,6 +42,9 @@ func TestPlannerEditDoesNotBlockTheFix(t *testing.T) {
 	if got := branchFile(t, f.repoDir, rep.Integration, "clamp.go"); got != "return upper\n" {
 		t.Fatalf("integration has %q, want the worker's fix\n%s", got, log.String())
 	}
+	if len(rep.Outcomes) != 1 || strings.Join(rep.Outcomes[0].Stray, ",") != "clamp.go" {
+		t.Fatalf("the outcome should list the stray path: %+v", rep.Outcomes)
+	}
 	if !strings.Contains(log.String(), "discarded uncommitted changes in the integration checkout before merging: clamp.go") {
 		t.Fatalf("the stray edit was not reported:\n%s", log.String())
 	}

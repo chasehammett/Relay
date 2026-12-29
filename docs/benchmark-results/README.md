@@ -37,8 +37,16 @@ These address resume step 1 without a GPU. The next run should show whether the 
 - **Merges no longer lose a fix to a dirty checkout.** `workspace.Repo.Merge` discards uncommitted changes in the integration checkout before merging and logs their paths. That covers anything that still edits it in place, such as a CLI agent without a read-only mode. It reports a conflict only when Git left conflicted files, and otherwise returns Git's own message, clipped to 800 characters.
 - **Regression tests** cover a stray edit in the integration checkout, a real conflict, a merge that fails without conflicts, and the retest's scenario end to end (`TestPlannerEditDoesNotBlockTheFix`). That last test fails on the old merge code.
 
+## Keeping the model download cheap
+
+On the 5090 run, most of the $0.58 was about 20 GB of inbound Ollama and model data, with about five minutes of GPU time. Vast bills data per byte at a rate each host sets, upload and download, so:
+
+- **Pick a host with cheap inbound data.** Rates run from free to about $50 per TB. Under about $5 per TB, the 20 GB pull costs cents.
+- **Downloading somewhere else first does not help.** Copying into an instance from another machine or from cloud storage is still inbound data on that host. Only copies between instances on the same machine or local network are free.
+- **For repeat runs, keep the model on the machine.** A Vast local volume survives destroying the instance and can be attached to a new instance on the same machine, so the model downloads once. It is tied to that machine, which has to have a free GPU next time, and it bills storage until you delete it.
+
 ## Resume here
 
 1. Rerun only the clamp pair on current `main` (v0.8.2 or later), with the 5090 settings: Qwen3-Coder 30B, 12 turns, 4,096-token context, one task, the same file hints in both arms. Expect relay to land the worker's fix. If it does not, the run log now names any discarded stray paths and any real merge error.
-2. Record each arm's `harness` totals (`edits`, `no_edits`, `edit_failures`) alongside the rows, as in `rtx5090-clamp.json`.
+2. Record each arm's `harness` totals (`edits`, `no_edits`, `edit_failures`) alongside the rows, as in `rtx5090-clamp.json`. Relay's `orchestration` now also carries `stray_discarded` and `task_errors` (redacted, clipped), so a merge failure shows up in the results instead of only in a log.
 3. Run the other two cases only after the clamp pair lands in both arms. Keep relay and the hidden checks local, record the model digest and the rental quote, and destroy the rental at the end.

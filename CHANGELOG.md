@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.8.3 (December 29, 2026)
+
+### Added
+- **Benchmark records say why relay landed nothing.** Relay's `orchestration` record carries `stray_discarded` (paths cleared from the integration checkout before merging) and `task_errors` (each failed task's error, redacted and clipped to 300 characters). Each task's outcome lists its `stray` paths.
+- Notes on keeping the model download cheap on rented GPUs, in docs/benchmark-results.
+
+### Security
+- **Redaction masks tokens by their published formats** (GitHub, GitLab, `sk-` API keys, AWS access key IDs, Slack), as well as the values of credential-looking environment variables. Text such as a committed benchmark record can carry a token this machine's environment never held.
+
 ## v0.8.2 (December 29, 2026)
 
 ### Fixed

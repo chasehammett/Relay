@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/chasehammett/relay/internal/agent"
+	"github.com/chasehammett/relay/internal/clip"
 	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/ledger"
 	"github.com/chasehammett/relay/internal/pipeline"
@@ -40,9 +41,14 @@ type Orchestration struct {
 	VerdictPass bool `json:"verifier_pass"`
 	SelfPass    bool `json:"self_pass"` // relay's own final verdict: gates and verifier both passed
 
-	VerifierSummary  string                `json:"verifier_summary,omitempty"`
-	VerifierSkipped  bool                  `json:"verifier_skipped,omitempty"`
-	HeldCandidates   int                   `json:"held_candidates,omitempty"`
+	VerifierSummary string `json:"verifier_summary,omitempty"`
+	VerifierSkipped bool   `json:"verifier_skipped,omitempty"`
+	HeldCandidates  int    `json:"held_candidates,omitempty"`
+	// StrayDiscarded counts uncommitted paths cleared from the integration
+	// checkout before merges. TaskErrors holds each task that did not land's
+	// error, redacted and clipped, such as a merge Git refused.
+	StrayDiscarded   int                   `json:"stray_discarded,omitempty"`
+	TaskErrors       []string              `json:"task_errors,omitempty"`
 	CandidatePatches []workspace.Candidate `json:"candidate_patches,omitempty"`
 
 	CallRetries  int `json:"call_retries"`
@@ -65,6 +71,10 @@ func orchestrationFrom(rep *pipeline.Report) *Orchestration {
 	for _, t := range rep.Outcomes {
 		if t.Candidate != nil {
 			o.HeldCandidates++
+		}
+		o.StrayDiscarded += len(t.Stray)
+		if t.Status != pipeline.StatusMerged && t.Error != "" && len(o.TaskErrors) < 8 {
+			o.TaskErrors = append(o.TaskErrors, t.Task.ID+": "+clip.Text(redact.String(t.Error), 300))
 		}
 		if t.Round > 1 {
 			o.FixTasks++

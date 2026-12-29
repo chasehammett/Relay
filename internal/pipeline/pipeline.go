@@ -61,6 +61,9 @@ type Outcome struct {
 	// Candidate is a local unverified patch held outside the integration branch.
 	Candidate *workspace.Candidate `json:"candidate,omitempty"`
 	TurnLimit bool                 `json:"turn_limit,omitempty"`
+	// Stray lists uncommitted paths found in the integration checkout and
+	// discarded before this task's merge (see workspace.Repo.Merge).
+	Stray []string `json:"stray,omitempty"`
 
 	budgetHit bool
 }
