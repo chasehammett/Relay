@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/chasehammett/relay/internal/agent"
+	"github.com/chasehammett/relay/internal/clip"
 	"github.com/chasehammett/relay/internal/gates"
 	"github.com/chasehammett/relay/internal/redact"
 	"github.com/chasehammett/relay/internal/telemetry"
@@ -273,7 +274,11 @@ func (p *Pipeline) attempt(ctx context.Context, o *Outcome, t Task, dir, branch 
 		p.logf("  [%s] attempt changed nothing; treating as a failure", t.ID)
 		return attemptRetry, "Your attempt finished without changing any files. The task requires a code change; make it.", nil
 	}
-	if err := p.Repo.Merge(ctx, branch, workspace.MergeMessage(o.Round, t.ID, t.Title)); err != nil {
+	stray, err := p.Repo.Merge(ctx, branch, workspace.MergeMessage(o.Round, t.ID, t.Title))
+	if len(stray) > 0 {
+		p.logf("  [%s] discarded uncommitted changes in the integration checkout before merging: %s", t.ID, clip.Text(strings.Join(stray, ", "), 300))
+	}
+	if err != nil {
 		var conflict *workspace.ConflictError
 		if errors.As(err, &conflict) {
 			return attemptConflict, "", conflict

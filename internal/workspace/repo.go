@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/chasehammett/relay/internal/clip"
 )
 
 type Repo struct {
@@ -194,17 +196,61 @@ func Commit(ctx context.Context, dir, message string) (bool, error) {
 	return err == nil, err
 }
 
-// Merge merges a task branch into integration. On conflict it aborts and
-// returns ErrConflict so the task can be redone on the new tip.
-func (r *Repo) Merge(ctx context.Context, branch, message string) error {
+// Merge merges a task branch into integration.
+//
+// Only commits belong in the integration checkout: nothing should edit it
+// in place (planners and verifiers read it, and their calls are read-only).
+// If something did leave uncommitted changes there, Git would refuse the
+// merge and the task's good work would be lost, so Merge first discards
+// them and returns their paths as stray, for the caller to report. Ignored
+// files are kept.
+//
+// A merge that leaves conflicted files is aborted and returned as a
+// ConflictError, so the task can be redone on the new tip. Any other
+// failure is returned with Git's own message: redoing the task would not
+// help.
+func (r *Repo) Merge(ctx context.Context, branch, message string) (stray []string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if stray, err = r.discardStray(ctx); err != nil {
+		return stray, fmt.Errorf("the integration checkout has uncommitted changes that could not be discarded: %w", err)
+	}
 	if _, err := git(ctx, r.IntegDir, "merge", "--no-ff", "-q", "-m", message, branch); err != nil {
 		files, _ := git(ctx, r.IntegDir, "diff", "--name-only", "--diff-filter=U")
 		_, _ = git(ctx, r.IntegDir, "merge", "--abort")
-		return &ConflictError{Files: strings.Fields(files), err: err}
+		if f := strings.Fields(files); len(f) > 0 {
+			return stray, &ConflictError{Files: f, err: err}
+		}
+		return stray, fmt.Errorf("merge %s: %s", branch, clip.Text(err.Error(), 800))
 	}
-	return nil
+	return stray, nil
+}
+
+// discardStray resets uncommitted changes and removes untracked, unignored
+// files in the integration checkout, and returns their paths.
+func (r *Repo) discardStray(ctx context.Context) ([]string, error) {
+	changed, err := git(ctx, r.IntegDir, "diff", "--name-only", "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	untracked, err := git(ctx, r.IntegDir, "ls-files", "--others", "--exclude-standard")
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, line := range strings.Split(changed+"\n"+untracked, "\n") {
+		if line != "" { // one path per line; paths may contain spaces
+			paths = append(paths, line)
+		}
+	}
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	if _, err := git(ctx, r.IntegDir, "reset", "-q", "--hard", "HEAD"); err != nil {
+		return paths, err
+	}
+	_, err = git(ctx, r.IntegDir, "clean", "-q", "-fd")
+	return paths, err
 }
 
 // ConflictError is a merge that conflicted. Files are the conflicting paths.

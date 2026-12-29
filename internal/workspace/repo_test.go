@@ -70,7 +70,7 @@ func TestTaskCommitMergeAndCleanup(t *testing.T) {
 	if ok, err := Commit(ctx, wt, "add f"); !ok || err != nil {
 		t.Fatalf("commit: %v %v", ok, err)
 	}
-	if err := r.Merge(ctx, branch, "merge t1"); err != nil {
+	if _, err := r.Merge(ctx, branch, "merge t1"); err != nil {
 		t.Fatal(err)
 	}
 	r.RemoveWorktree(ctx, wt)
@@ -108,10 +108,10 @@ func TestMergeConflictAborts(t *testing.T) {
 	os.WriteFile(filepath.Join(b, "same.txt"), []byte("b\n"), 0o644)
 	Commit(ctx, a, "a")
 	Commit(ctx, b, "b")
-	if err := r.Merge(ctx, ab, "a"); err != nil {
+	if _, err := r.Merge(ctx, ab, "a"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Merge(ctx, bb, "b"); err == nil || !strings.Contains(err.Error(), "merge conflict") {
+	if _, err := r.Merge(ctx, bb, "b"); err == nil || !strings.Contains(err.Error(), "merge conflict") {
 		t.Fatalf("want conflict, got %v", err)
 	}
 	// Integration must be left clean and mergeable after the abort.
