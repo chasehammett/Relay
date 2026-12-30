@@ -38,6 +38,11 @@
   },
   "gates": [
     {
+      "name": "style",
+      "timeout_minutes": 3,
+      "run": "files=$( { git diff --name-only \"$RELAY_BASE\"...HEAD 2>/dev/null; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -E '\\.(ts|tsx|js|jsx|mjs|mts|json|md|css)$' | sort -u | while read -r f; do [ -f \"$f\" ] && echo \"$f\"; done); [ -z \"$files\" ] && { echo 'no files changed'; exit 0; }; npx prettier --check $files || exit 1; code=$(echo \"$files\" | grep -E '\\.(ts|tsx|js|jsx|mjs|mts)$'); [ -z \"$code\" ] || npx eslint --max-warnings 0 --no-warn-ignored $code"
+    },
+    {
       "name": "typecheck",
       "run": "npx tsc --noEmit -p .",
       "timeout_minutes": 5

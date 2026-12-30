@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## Unreleased
+
+### Fixed
+- `examples/configs/codex-plus-node.json` gains a `style` gate: Prettier and ESLint on the changed files. In a head-to-head on a private app, relay's result passed the type check and related tests but failed the project's `npm test` on one unformatted file.
+
 ## v0.16.1 (December 30, 2026)
 
 ### Fixed
