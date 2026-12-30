@@ -46,6 +46,7 @@ func Profile(name, model string) (config.AgentSpec, []string, error) {
 		spec.Command = []string{"codex", "-a", "never", "exec", "--sandbox", "workspace-write", "--ephemeral",
 			"--skip-git-repo-check", "--ignore-user-config", "-c", `forced_login_method="chatgpt"`, "-m", model, "-"}
 		spec.Env = []string{"OPENAI_API_KEY="}
+		spec.ReadOnlyArgs = []string{"--sandbox", "read-only"} // planners, verifiers, surveys
 		return spec, []string{"login", "status"}, nil
 	case "claude":
 		spec.Command = []string{"claude", "-p", "--permission-mode", "acceptEdits", "--output-format", "json"}
@@ -55,6 +56,7 @@ func Profile(name, model string) (config.AgentSpec, []string, error) {
 		spec.Env = []string{"ANTHROPIC_API_KEY=", "ANTHROPIC_AUTH_TOKEN=", "CLAUDE_CODE_USE_BEDROCK=0",
 			"CLAUDE_CODE_USE_VERTEX=0", "CLAUDE_CODE_USE_FOUNDRY=0"}
 		spec.Output = "claude-json"
+		spec.ReadOnlyArgs = []string{"--permission-mode", "plan"}
 		return spec, []string{"auth", "status", "--json"}, nil
 	}
 	return spec, nil, fmt.Errorf("%q: choose codex or claude", name)

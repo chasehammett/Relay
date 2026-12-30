@@ -22,10 +22,13 @@ import (
 	"net"
 	"net/http"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/chasehammett/relay/internal/clip"
 
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime/types"
 	"github.com/aws/smithy-go"
@@ -72,6 +75,28 @@ func (e stuckError) Error() string {
 
 func (e stuckError) Is(target error) bool { return target == ErrTurnLimit }
 
+// ErrPlanLimit marks a CLI signed in with a monthly plan (Codex with
+// ChatGPT, Claude Code with a Claude account) that has used up its plan's
+// window. Retrying before the reset only fails again, so callers stop, or
+// hand the work to a fallback, and say when to resume.
+var ErrPlanLimit = errors.New("plan usage limit reached")
+
+// planLimitText is how the CLIs say so: "You've hit your usage limit. ...
+// try again at Jul 10th, 2026 2:02 PM", "You've reached your usage limit",
+// "Your usage limit is reset on ...", Claude Code's "usage limit reached".
+var planLimitText = regexp.MustCompile(`(?i)(hit|reached) your (usage|plan) limit|usage limit (is reset|reached)|limit will reset`)
+
+// planLimit returns ErrPlanLimit, with the CLI's own line (which carries
+// the reset time), when out says the plan's limit was reached.
+func planLimit(agent, out string) error {
+	for _, line := range strings.Split(out, "\n") {
+		if planLimitText.MatchString(line) {
+			return fmt.Errorf("agent %s: %w: %s", agent, ErrPlanLimit, clip.Line(strings.TrimSpace(strings.TrimLeft(line, "■ ")), 300))
+		}
+	}
+	return nil
+}
+
 // ErrToolArguments marks a provider rejection of malformed model-generated tool arguments.
 var ErrToolArguments = errors.New("invalid model tool arguments")
 
@@ -90,7 +115,7 @@ func retryableStatus(code int) bool {
 // Unknown errors are retryable: that is the safe default for a failure relay
 // cannot see into.
 func Retryable(err error) bool {
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, ErrTurnLimit) || errors.Is(err, ErrToolArguments) {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, ErrTurnLimit) || errors.Is(err, ErrToolArguments) || errors.Is(err, ErrPlanLimit) {
 		return false
 	}
 	var he *HTTPError

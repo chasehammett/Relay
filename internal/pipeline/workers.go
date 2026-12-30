@@ -14,15 +14,16 @@ import (
 	"strings"
 	"sync"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/chasehammett/relay/internal/agent"
 	"github.com/chasehammett/relay/internal/clip"
 	"github.com/chasehammett/relay/internal/gates"
 	"github.com/chasehammett/relay/internal/redact"
 	"github.com/chasehammett/relay/internal/telemetry"
 	"github.com/chasehammett/relay/internal/workspace"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
 )
 
 // execute runs tasks wave by wave. Within a wave, up to Cfg.Parallel workers
@@ -78,6 +79,10 @@ func (p *Pipeline) execute(ctx context.Context, round int, tasks []Task, onDone 
 			all = append(all, o)
 			if o.budgetHit {
 				budgetErr = fmt.Errorf("%w during task %s", ErrBudget, o.Task.ID)
+			}
+			if o.limitHit && budgetErr == nil {
+				// o.Error is the CLI's own line, with its reset time.
+				budgetErr = fmt.Errorf("%w during task %s (%s)", agent.ErrPlanLimit, o.Task.ID, o.Error)
 			}
 		}
 		if budgetErr != nil {
@@ -245,6 +250,10 @@ func (p *Pipeline) attempt(ctx context.Context, o *Outcome, t Task, dir, branch 
 		}
 		if errors.Is(err, ErrBudget) {
 			o.Error, o.budgetHit = err.Error(), true
+			return attemptStop, "", nil
+		}
+		if errors.Is(err, agent.ErrPlanLimit) {
+			o.Error, o.limitHit = err.Error(), true
 			return attemptStop, "", nil
 		}
 		p.logf("  [%s] agent error: %s", t.ID, firstLine(err.Error()))

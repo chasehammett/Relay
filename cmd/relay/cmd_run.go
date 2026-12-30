@@ -88,7 +88,10 @@ func finishRun(ctx context.Context, p *pipeline.Pipeline, run *runFiles, rep *pi
 	}
 	if runErr != nil {
 		if errors.Is(runErr, context.Canceled) {
-			return fmt.Errorf("%w; continue with: relay resume %s", runErr, p.Repo.RunID)
+			return fmt.Errorf("%w; continue with: relay resume -c %s %s", runErr, p.ConfigPath, p.Repo.RunID)
+		}
+		if errors.Is(runErr, agent.ErrPlanLimit) {
+			return fmt.Errorf("%w; what landed is kept. After the limit resets, continue with: relay resume -c %s %s", runErr, p.ConfigPath, p.Repo.RunID)
 		}
 		return runErr
 	}

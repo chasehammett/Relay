@@ -70,6 +70,7 @@ type Outcome struct {
 	FailedAt string `json:"failed_at,omitempty"`
 
 	budgetHit bool
+	limitHit  bool // the agent's monthly plan ran out of usage
 }
 
 type Report struct {
@@ -299,6 +300,7 @@ func (p *Pipeline) Run(ctx context.Context, goal string) (*Report, error) {
 		StartedAt: time.Now().UTC()}
 	ctx, end := p.startWorkflow(ctx, rep)
 	defer end()
+	ctx = gates.WithBase(ctx, p.Repo.Base)
 
 	p.runTo(ctx, rep, RunPlanning, "")
 	plan, err := p.firstPlan(ctx, goal)

@@ -201,7 +201,7 @@ echo '{"pass":true,"summary":"ok","issues":[]}'
 	if err == nil || !strings.Contains(string(out), "relay resume ") {
 		t.Fatalf("want an interrupted run that suggests resume, got %v\n%s", err, out)
 	}
-	id := regexp.MustCompile(`relay resume (\S+)`).FindStringSubmatch(string(out))[1]
+	id := regexp.MustCompile(`relay resume(?: -c \S+)? (\S+)`).FindStringSubmatch(string(out))[1]
 
 	// RLY-LC-01: the interrupted run left its view and an interrupted record.
 	runDir := filepath.Join(workspace.StateDir(repo), "runs", id)

@@ -72,7 +72,7 @@ func (s *Survey) writeGoals(b *strings.Builder) {
 		if g.Check != "" {
 			fmt.Fprintf(b, ", done when `%s` passes", g.Check)
 		}
-		fmt.Fprintf(b, "\n   `relay run -route %s -goal-file goal-%d.md`\n", g.Route, i+1)
+		fmt.Fprintf(b, "\n   `%s`\n", s.RunCommand(i))
 	}
 }
 

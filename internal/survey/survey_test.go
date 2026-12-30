@@ -253,3 +253,14 @@ func TestRunnableCheck(t *testing.T) {
 		t.Errorf("no checks ran: %q", got)
 	}
 }
+
+func TestRunCommand(t *testing.T) {
+	s := &Survey{Goals: []Goal{{Route: "solo"}, {Route: "team"}}}
+	if got := s.RunCommand(1); got != "relay run -route team -goal-file goal-2.md" {
+		t.Errorf("bare: %s", got)
+	}
+	s.Config, s.Dir = "/home/me/.relay/app.json", "/repo/.git/relay/survey/1"
+	if got := s.RunCommand(0); got != "relay run -c /home/me/.relay/app.json -route solo -goal-file /repo/.git/relay/survey/1/goal-1.md" {
+		t.Errorf("full: %s", got)
+	}
+}

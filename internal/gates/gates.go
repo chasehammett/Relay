@@ -94,6 +94,23 @@ func clipLine(l string) string {
 	return l
 }
 
+type baseKey struct{}
+
+// WithBase gives every gate run under ctx the run's base commit as
+// RELAY_BASE, so a gate can check what the whole run changed
+// (git diff --name-only "$RELAY_BASE"...HEAD), also on the merged result,
+// where nothing is uncommitted.
+func WithBase(ctx context.Context, base string) context.Context {
+	return context.WithValue(ctx, baseKey{}, base)
+}
+
+func baseEnv(ctx context.Context) []string {
+	if b, _ := ctx.Value(baseKey{}).(string); b != "" {
+		return []string{"RELAY_BASE=" + b}
+	}
+	return nil
+}
+
 // ParseTests lists the tests output names, each once, in order.
 func ParseTests(out string) []Test {
 	var tests []Test
@@ -140,7 +157,7 @@ func run(ctx context.Context, dir string, gs []config.Gate, changed []string) ([
 		}
 		gctx, span := telemetry.Tracer().Start(ctx, "relay.gate "+g.Name, trace.WithAttributes(telemetry.GateName.String(g.Name)))
 		cctx, cancel := context.WithTimeout(gctx, timeout)
-		b, err := agent.Shell(cctx, dir, g.Run, g.Env)
+		b, err := agent.ShellWith(cctx, dir, g.Run, g.Env, baseEnv(ctx))
 		cancel()
 		span.SetAttributes(telemetry.GatePass.Bool(err == nil))
 		if err != nil {

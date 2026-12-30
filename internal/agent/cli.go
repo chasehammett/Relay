@@ -99,23 +99,44 @@ func (c *CLI) Run(ctx context.Context, req Request) (Result, error) {
 	err := cmd.Run()
 	res := Result{Output: stdout.String(), Duration: time.Since(start)}
 	if err != nil {
-		if parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return res, fmt.Errorf("agent %s: %w after %v (process group killed): %s", c.ID, ErrTimeout, c.Timeout, Tail(stderr.String(), 2000))
+		timedOut := parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded)
+		return res, c.failure(err, timedOut, stdout.String(), stderr.String())
+	}
+	// Some CLIs exit 0 with only the limit message as their answer.
+	if out := strings.TrimSpace(stdout.String()); len(out) < 600 {
+		if limit := planLimit(c.ID, out); limit != nil {
+			return res, limit
 		}
-		return res, fmt.Errorf("agent %s: %w: %s", c.ID, err, Tail(stderr.String(), 2000))
 	}
 	if c.Output == OutputClaudeJSON {
-		parsed, err := parseClaudeJSON(stdout.Bytes())
-		if err != nil {
-			return res, fmt.Errorf("agent %s: %w", c.ID, err)
-		}
-		parsed.Duration = res.Duration
-		if c.Price != nil {
-			parsed.CostUSD = c.Price(parsed.InputTokens, parsed.OutputTokens)
-		}
-		return parsed, nil
+		return c.claudeResult(stdout.Bytes(), res)
 	}
 	return res, nil
+}
+
+// failure is the error for a CLI that exited non-zero: a timeout, its
+// plan's usage limit, or its own failure with the end of its stderr.
+func (c *CLI) failure(err error, timedOut bool, stdout, stderr string) error {
+	if timedOut {
+		return fmt.Errorf("agent %s: %w after %v (process group killed): %s", c.ID, ErrTimeout, c.Timeout, Tail(stderr, 2000))
+	}
+	if limit := planLimit(c.ID, stderr+"\n"+stdout); limit != nil {
+		return limit
+	}
+	return fmt.Errorf("agent %s: %w: %s", c.ID, err, Tail(stderr, 2000))
+}
+
+// claudeResult reads Claude Code's JSON answer and prices it.
+func (c *CLI) claudeResult(stdout []byte, res Result) (Result, error) {
+	parsed, err := parseClaudeJSON(stdout)
+	if err != nil {
+		return res, fmt.Errorf("agent %s: %w", c.ID, err)
+	}
+	parsed.Duration = res.Duration
+	if c.Price != nil {
+		parsed.CostUSD = c.Price(parsed.InputTokens, parsed.OutputTokens)
+	}
+	return parsed, nil
 }
 
 // OutputClaudeJSON is the CLI output mode for `claude -p --output-format json`.

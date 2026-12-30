@@ -14,6 +14,8 @@ package pipeline
 import (
 	"context"
 	"fmt"
+
+	"github.com/chasehammett/relay/internal/gates"
 )
 
 // Resume continues a run whose report was checkpointed. If the run stopped
@@ -30,6 +32,7 @@ func (p *Pipeline) Resume(ctx context.Context, rep *Report) (*Report, error) {
 	}
 	ctx, end := p.startWorkflow(ctx, rep)
 	defer end()
+	ctx = gates.WithBase(ctx, p.Repo.Base)
 	p.logf("resuming run %s at round %d", rep.RunID, rep.Rounds)
 	if rep.State == RunVerifying {
 		rep.State = RunInterrupted // killed mid-verification: run the round's rest again

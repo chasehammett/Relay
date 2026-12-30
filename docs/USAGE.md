@@ -102,9 +102,14 @@ codex login                                  # once, with your ChatGPT account (
 relay setup -cli codex -roles all            # add it as codex-login and use it for every role
 relay setup -cli codex -roles worker -model gpt-6-luna -replace   # or only for workers, on a lighter model
 relay setup -cli claude -roles planner,verifier                   # Claude Code on a Claude plan
+relay setup -skill                           # teach Codex to drive relay: installs ~/.codex/skills/relay
 ```
 
-`relay setup -cli` checks that the CLI is installed, that it is signed in with the plan rather than an API key, and that Codex offers the model (`codex debug models`); the default is `gpt-6.2-sol`. The agent clears the API key variables, so the CLI cannot fall back to billing an API key, runs one call at a time, because a plan's limits are per account, and gives each call 30 minutes. A new config gets the CLI in every role. An existing config keeps everything else; relay re-trusts it only if it was trusted before. The panel's Setup page adds the same agent. When the plan's limit is reached, its calls fail until the limit resets: plan for that with a fallback agent, or a smaller `parallel`.
+`relay setup -cli` checks that the CLI is installed, that it is signed in with the plan rather than an API key, and that Codex offers the model (`codex debug models`); the default is `gpt-6.2-sol`. The agent clears the API key variables, so the CLI cannot fall back to billing an API key, runs one call at a time, because a plan's limits are per account, and gives each call 30 minutes. A new config gets the CLI in every role. An existing config keeps everything else; relay re-trusts it only if it was trusted before. The panel's Setup page adds the same agent. When a CLI says its plan's limit is reached ("You've hit your usage limit ... try again at ..."), relay does not retry it: a fallback agent takes over if there is one, and otherwise the run stops after the current wave, keeps what landed, and prints the reset time and the `relay resume` command. [`examples/configs/codex-plus-node.json`](../examples/configs/codex-plus-node.json) is a starting config for a Node or TypeScript app on a ChatGPT plan; keep yours outside the repository, since relay refuses a dirty tree.
+
+**Codex driving relay.** With the skill installed, ask Codex to have relay work on a repository. Start that Codex session with `codex --sandbox danger-full-access`: relay starts its own Codex workers, each in its own workspace sandbox with network access, and a sandboxed session cannot start them.
+
+Every gate gets `RELAY_BASE`, the commit the run started from, so a gate can test what the whole run changed (`git diff --name-only "$RELAY_BASE"...HEAD`), also on the merged result, where nothing is uncommitted.
 
 ## Agents and routing
 

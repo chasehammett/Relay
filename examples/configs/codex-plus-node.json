@@ -1,0 +1,56 @@
+{
+  "_comment": "A Node or TypeScript app worked on by Codex on a ChatGPT plan: every role is Codex, one call at a time. Keep the config outside the repository (relay refuses a dirty tree), e.g. ~/.relay/<repo>.json. relay setup -cli codex -c ~/.relay/<repo>.json -roles all -replace re-checks the sign-in and the model.",
+  "agents": {
+    "codex-login": {
+      "type": "cli",
+      "command": [
+        "codex",
+        "-a",
+        "never",
+        "exec",
+        "--sandbox",
+        "workspace-write",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "--ignore-user-config",
+        "-c",
+        "forced_login_method=\"chatgpt\"",
+        "-m",
+        "gpt-6.2-sol",
+        "-"
+      ],
+      "stdin": true,
+      "env": [
+        "OPENAI_API_KEY="
+      ],
+      "timeout_minutes": 30,
+      "max_concurrency": 1,
+      "read_only_args": [
+        "--sandbox",
+        "read-only"
+      ]
+    }
+  },
+  "roles": {
+    "planner": "codex-login",
+    "worker": "codex-login",
+    "verifier": "codex-login"
+  },
+  "gates": [
+    {
+      "name": "typecheck",
+      "run": "npx tsc --noEmit -p .",
+      "timeout_minutes": 5
+    },
+    {
+      "name": "related-tests",
+      "timeout_minutes": 8,
+      "run": "files=$( { git diff --name-only \"$RELAY_BASE\"...HEAD 2>/dev/null; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -E '\\.(ts|tsx|js|jsx|mts)$' | sort -u); [ -z \"$files\" ] && { echo 'no code files changed'; exit 0; }; npx vitest related --run --reporter=verbose --passWithNoTests --coverage.enabled=false $files"
+    }
+  ],
+  "solo_first": true,
+  "max_attempts": 2,
+  "max_rounds": 2,
+  "max_tasks": 4,
+  "parallel": 1
+}

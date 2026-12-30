@@ -79,6 +79,23 @@ type Survey struct {
 	// token, a vendor account, an outside test).
 	Human   []string `json:"needs_a_person,omitempty"`
 	CostUSD float64  `json:"cost_usd,omitempty"`
+	// Config and Dir, when set, make each goal's printed command complete:
+	// the config to run it with and the folder its goal file is in.
+	Config string `json:"config,omitempty"`
+	Dir    string `json:"dir,omitempty"`
+}
+
+// RunCommand is the command that runs goal i (from 0).
+func (s *Survey) RunCommand(i int) string {
+	g, file := s.Goals[i], fmt.Sprintf("goal-%d.md", i+1)
+	if s.Dir != "" {
+		file = filepath.Join(s.Dir, file)
+	}
+	cfg := ""
+	if s.Config != "" {
+		cfg = "-c " + s.Config + " "
+	}
+	return fmt.Sprintf("relay run %s-route %s -goal-file %s", cfg, g.Route, file)
 }
 
 // Options say what to look at.

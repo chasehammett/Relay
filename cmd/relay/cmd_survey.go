@@ -64,6 +64,9 @@ func surveyTo(ctx context.Context, args []string, w io.Writer) error {
 		return err
 	}
 	if *goals > 0 {
+		if abs, err := filepath.Abs(*cfgPath); err == nil {
+			s.Config = abs
+		}
 		cfg, err := loadTrusted(*cfgPath)
 		if err != nil {
 			return err
@@ -98,6 +101,7 @@ func surveyTo(ctx context.Context, args []string, w io.Writer) error {
 // saveSurvey writes survey.json, SURVEY.md and one goal-N.md per goal.
 func saveSurvey(s *survey.Survey) (string, error) {
 	dir := filepath.Join(workspace.StateDir(s.Root), "survey", s.Time.Format("20060102-150405"))
+	s.Dir = dir
 	if err := fileio.WriteJSON(filepath.Join(dir, "survey.json"), s, 0o644); err != nil {
 		return "", err
 	}

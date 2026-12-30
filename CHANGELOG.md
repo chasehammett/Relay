@@ -2,10 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
-## Unreleased
+## v0.15.1 (December 30, 2026)
 
 ### Added
 - **`relay setup -cli codex|claude`** adds a CLI signed in with a ChatGPT or Claude plan as an agent from the terminal, with `-model` (checked against Codex's own list) and `-roles`. It was only in the panel before.
+- **A Codex skill for driving relay** (`relay setup -skill`, into `~/.codex/skills/relay`): check the sign-in and the sandbox, keep the config outside the repository, survey, run one goal, report, and never merge or push unasked.
+- **Plan limits stop a run cleanly.** A CLI that says its plan's usage limit is reached is not retried; a fallback takes over, or the run stops with the reset time and the `relay resume` command.
+- **`RELAY_BASE`** is set for every gate: the run's base commit, so "tests related to what changed" also covers the merged result.
+- `examples/configs/codex-plus-node.json`: every role on Codex with a ChatGPT plan, with a type check and related-tests gates.
+- The commands a survey prints for each goal now include the config and the goal file's full path, and the resume hints include `-c`.
 
 ### Fixed
 - The panel's plan-signed-in agent was tuned for a sign-in check, not for work: a 2-minute timeout, Codex's cheapest model at low effort, and Claude Code capped at 4 turns. It now allows 30 minutes, uses `gpt-6.2-sol` for Codex and the account's default for Claude Code.

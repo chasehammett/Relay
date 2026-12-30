@@ -33,26 +33,15 @@ func cmdSetup(ctx context.Context, args []string) error {
 	cli := fs.String("cli", "", "codex or claude: add that CLI, signed in with your ChatGPT or Claude plan, as an agent")
 	model := fs.String("model", "", "with -cli: the model (codex default "+subscription.DefaultCodexModel+")")
 	roles := fs.String("roles", "", "with -cli: roles to give it, comma-separated, or all (planner, worker, verifier)")
+	skill := fs.Bool("skill", false, "with -cli codex: also install the skill that teaches Codex to drive relay")
 	_ = fs.Parse(args)
 
-	if *cli != "" {
-		return setupCLI(ctx, *cfgPath, *cli, *model, *roles, *replace)
+	if *skill || *cli != "" {
+		return setupSubscription(ctx, *skill, *cfgPath, *cli, *model, *roles, *replace)
 	}
 
 	if *list {
-		tw := tabwriter.NewWriter(os.Stdout, 2, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, "ID\tMODEL\tOLLAMA\tVLLM VRAM\tLICENSE")
-		for _, m := range models.Catalog {
-			ol, vl := "-", "-"
-			if m.OllamaTag != "" {
-				ol = fmt.Sprintf("%s (%d GB)", m.OllamaTag, m.OllamaMemGiB)
-			}
-			if m.VLLMRepo != "" {
-				vl = fmt.Sprintf("%d GB", m.VLLMMemGiB)
-			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", m.ID, m.Name, ol, vl, m.License)
-		}
-		return tw.Flush()
+		return listCatalog()
 	}
 	hw := models.Detect(ctx, nil)
 	fmt.Println("machine:", hw.Describe())
@@ -134,4 +123,36 @@ func setupCLI(ctx context.Context, cfgPath, name, model, roleList string, replac
 	}
 	fmt.Println("it runs one call at a time; when your plan's limit is reached its calls fail until the limit resets")
 	return nil
+}
+
+// setupSubscription installs the Codex skill and/or adds a plan-signed-in CLI.
+func setupSubscription(ctx context.Context, skill bool, cfgPath, cli, model, roles string, replace bool) error {
+	if skill {
+		path, err := subscription.InstallCodexSkill()
+		if err != nil {
+			return err
+		}
+		fmt.Println("installed the relay skill for Codex:", path, "(restart Codex to load it)")
+	}
+	if cli == "" {
+		return nil
+	}
+	return setupCLI(ctx, cfgPath, cli, model, roles, replace)
+}
+
+// listCatalog prints the open-weight models relay setup can serve.
+func listCatalog() error {
+	tw := tabwriter.NewWriter(os.Stdout, 2, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "ID\tMODEL\tOLLAMA\tVLLM VRAM\tLICENSE")
+	for _, m := range models.Catalog {
+		ol, vl := "-", "-"
+		if m.OllamaTag != "" {
+			ol = fmt.Sprintf("%s (%d GB)", m.OllamaTag, m.OllamaMemGiB)
+		}
+		if m.VLLMRepo != "" {
+			vl = fmt.Sprintf("%d GB", m.VLLMMemGiB)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", m.ID, m.Name, ol, vl, m.License)
+	}
+	return tw.Flush()
 }

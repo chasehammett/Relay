@@ -77,3 +77,13 @@ func TestParseTAP(t *testing.T) {
 		t.Errorf("TAP: %+v", got)
 	}
 }
+
+func TestGatesSeeTheRunBase(t *testing.T) {
+	rs, ok := Run(WithBase(context.Background(), "abc123"), t.TempDir(), []config.Gate{{Name: "base", Run: `test "$RELAY_BASE" = abc123 && echo saw it`}})
+	if !ok || !strings.Contains(rs[0].Output, "saw it") {
+		t.Errorf("RELAY_BASE: %+v", rs)
+	}
+	if rs, _ := Run(context.Background(), t.TempDir(), []config.Gate{{Name: "none", Run: `test -z "$RELAY_BASE"`}}); !rs[0].Passed {
+		t.Error("no base outside a run")
+	}
+}

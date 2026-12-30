@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chasehammett/relay/internal/agent"
 	"github.com/chasehammett/relay/internal/config"
 )
 
@@ -23,6 +24,7 @@ func fakeCodex(t *testing.T, status string) {
 case "$1 $2" in
 "login status") echo "` + status + `" ;;
 "debug models") echo '{"models":[{"slug":"gpt-6.2-sol","visibility":"list"},{"slug":"gpt-6-luna","visibility":"list"},{"slug":"secret","visibility":"hide"}]}' ;;
+*) echo "$@" ;;
 esac
 `
 	os.WriteFile(filepath.Join(dir, "codex"), []byte(script), 0o755)
@@ -39,6 +41,10 @@ func TestCodexAgent(t *testing.T) {
 	cmd := strings.Join(spec.Command, " ")
 	if !strings.Contains(cmd, "-m gpt-6.2-sol -") || spec.TimeoutMinutes != 30 || spec.MaxConcurrency != 1 || spec.Env[0] != "OPENAI_API_KEY=" || !filepath.IsAbs(spec.Command[0]) {
 		t.Errorf("spec: %+v", spec)
+	}
+	ro := withReadOnly(t, spec)
+	if !strings.Contains(ro, "--sandbox read-only") || strings.Contains(ro, "workspace-write") {
+		t.Errorf("a read-only call: %s", ro)
 	}
 	if _, err := Agent(ctx, "codex", "gpt-6-luna"); err != nil {
 		t.Errorf("a listed model: %v", err)
@@ -114,4 +120,30 @@ func TestAddToConfig(t *testing.T) {
 	if _, _, err := AddToConfig(existing, "codex", spec, nil, false); err == nil {
 		t.Error("a broken config was edited")
 	}
+}
+
+func TestInstallCodexSkill(t *testing.T) {
+	t.Setenv("CODEX_HOME", t.TempDir())
+	path, err := InstallCodexSkill()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(path)
+	if !strings.HasPrefix(string(b), "---\nname: relay\ndescription: ") || !strings.HasSuffix(filepath.Dir(path), filepath.Join("skills", "relay")) {
+		t.Errorf("skill at %s: %.80s", path, b)
+	}
+}
+
+// withReadOnly is the command line a read-only call runs.
+func withReadOnly(t *testing.T, spec config.AgentSpec) string {
+	t.Helper()
+	a, err := config.Build(context.Background(), "x", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := a.Run(context.Background(), agent.Request{ReadOnly: true, Dir: t.TempDir(), Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Output
 }
