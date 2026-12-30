@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor r
 ## Unreleased
 
 ### Fixed
+- Clicking a skill on the Skills page no longer moves it to the bottom of the list. The list keeps its place when the page redraws, and scrolls only when the open skill is out of sight. On a narrow window, the page also moves to the skill's text. The issue list on the Repo page keeps its place the same way.
 - `examples/configs/codex-plus-node.json` gains a `style` gate: Prettier and ESLint on the changed files. In a head-to-head on a private app, relay's result passed the type check and related tests but failed the project's `npm test` on one unformatted file.
 
 ## v0.16.1 (December 30, 2026)

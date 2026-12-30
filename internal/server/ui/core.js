@@ -224,13 +224,17 @@ function paint() {
   const views = { line: viewLine, console: viewConsole, files: viewFiles, graph: viewGraph, blueprint: viewBlueprint, models: viewModels, skills: viewSkills, repo: viewRepo, workflows: viewWorkflows, stats: viewStats };
   // A redraw must not move what someone is reading: keep the page's place,
   // the board's, and the activity list's (unless it is at the newest line).
+  // Lists you pick from (skills, issues) keep their exact place, so picking
+  // an item does not jump the list.
   const keep = v.scrollTop, inner = [".board", ".feed ol"], at = inner.map((q) => { const el = v.querySelector(q); return el && [el.scrollLeft, el.scrollTop, el.scrollHeight]; });
+  const lists = [".sklist ul", ".rissues ul"], still = lists.map((q) => { const el = v.querySelector(q); return el ? el.scrollTop : null; });
   v.replaceChildren(views[S.view]());
   v.scrollTop = keep;
   inner.forEach((q, i) => {
     const el = at[i] && v.querySelector(q);
     if (el) { el.scrollLeft = at[i][0]; if (at[i][1] > 4) el.scrollTop = at[i][1] + el.scrollHeight - at[i][2]; }
   });
+  lists.forEach((q, i) => { const el = still[i] !== null && v.querySelector(q); if (el) el.scrollTop = still[i]; });
   moreBelow();
 }
 

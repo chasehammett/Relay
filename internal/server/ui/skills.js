@@ -21,9 +21,12 @@ async function loadSkills() {
   try { K.list = await api("GET", "/api/skills"); K.error = ""; } catch (e) { K.error = e.message; }
   if (S.view === "skills") paint();
 }
-async function readSkill(k) {
+// readSkill opens a skill. Picked by hand on a narrow window, where the
+// text sits below the list, it also brings the text into view.
+async function readSkill(k, picked) {
   const K = X.skills; K.at = k.path; K.text = "";
   paint();
+  if (picked && matchMedia("(max-width: 900px)").matches) requestAnimationFrame(() => document.querySelector(".skview")?.scrollIntoView({ block: "start", behavior: "smooth" }));
   try { const r = await api("GET", "/api/skill?path=" + encodeURIComponent(k.path)); if (K.at === k.path) { K.text = r.text; paint(); } } catch (e) { toast(e.message, true); }
 }
 // giveSkill saves the blueprint with the skill on a station: as its
@@ -53,7 +56,7 @@ function viewSkills() {
   const side = h("section", { class: "panel sklist" },
     h("div", { class: "skfilter" }, search, h("div", { class: "chips" }, h("button", { class: "chip" + (K.pack ? "" : " on"), onclick: () => { K.pack = ""; paint(); } }, "All"),
       Object.keys(PACKS).filter((p) => count[p]).map((p) => h("button", { class: "chip" + (K.pack === p ? " on" : ""), title: PACKS[p][1], onclick: () => { K.pack = K.pack === p ? "" : p; paint(); } }, `${PACKS[p][0]} ${count[p]}`)))),
-    h("ul", {}, list.length ? list.map((x) => h("li", {}, h("button", { class: "skitem" + (x.path === K.at ? " on" : ""), onclick: () => readSkill(x) },
+    h("ul", {}, list.length ? list.map((x) => h("li", {}, h("button", { class: "skitem" + (x.path === K.at ? " on" : ""), onclick: () => readSkill(x, true) },
       h("span", { class: "skname" }, x.name, x.used_by.length ? h("span", { class: "tag k-relay" }, x.used_by.join(", ")) : null, (x.warnings || []).length ? h("span", { class: "tag warn" }, "look first") : null),
       h("span", { class: "skdesc" }, trunc(x.description, 110))))) : h("li", { class: "empty" }, "No skill matches.")));
   let body = h("div", { class: "empty" }, "Pick a skill to read it.");
@@ -68,6 +71,13 @@ function viewSkills() {
       (k.warnings || []).length ? h("div", { class: "callout c-warning" }, h("div", { class: "ctitle" }, "Read this one before you use it"), "It " + k.warnings.join(", and it ") + ".") : null),
       h("div", { class: "skbody reading" }, K.text ? markdown(K.text) : h("p", { class: "muted" }, "Loading…"))];
   }
-  requestAnimationFrame(() => { const on = document.querySelector(".skitem.on"); if (on) on.scrollIntoView({ block: "nearest" }); });
+  // The list keeps its place across a redraw (paint); scroll only when the
+  // open skill is out of sight, as on first load, and then to the middle.
+  requestAnimationFrame(() => {
+    const on = document.querySelector(".skitem.on"), ul = on?.closest("ul");
+    if (!on || !ul) return;
+    const a = on.getBoundingClientRect(), b = ul.getBoundingClientRect();
+    if (a.top < b.top || a.bottom > b.bottom) on.scrollIntoView({ block: "center" });
+  });
   return h("div", { class: "skills" }, side, h("section", { class: "panel skview" }, body));
 }
