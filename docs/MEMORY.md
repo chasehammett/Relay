@@ -53,10 +53,10 @@ A CLI on another machine can use the server with a token: `relay memory token -n
 
 | Tool | What it does |
 |---|---|
-| `memory_search` | find memories by key words and tags; no words returns the newest |
-| `memory_save` | remember one fact, with tags; the same text is kept once |
+| `memory_search` | find memories by key words and tags; no words returns the newest. A search that finds nothing widens: tags it guessed are dropped, then it returns the newest memories with a note, since words miss meaning ("language preference" does not match "writes its tools in Go") |
+| `memory_save` | remember one fact, with tags; the same text is kept once. It returns related memories, so the model can retire one the new fact replaces |
 | `memory_update` | change a memory that is out of date |
-| `memory_forget` | delete one for good |
+| `memory_forget` | delete one for good; `replace_with` saves the new fact in the same call ("forget Go, we're switching to Rust") |
 
 Each memory records which app saved it, so you can see where a fact came from. The same store is available from a shell:
 
@@ -88,3 +88,33 @@ relay memory export > backup.json
 - **Checking and revoking access.** `relay memory apps` lists who is signed in, and `relay memory signout` revokes every token and registration at once. `relay memory init -reset` changes the passphrase.
 - **What the memory is.** A memory is a short fact (up to 2,000 characters), and the store holds up to 20,000. Search ranks memories by their words and tags, with rarer words counting more and the exact phrase counting extra.
 - **Treat it as notes, not a vault.** Anything in it is read by every connected app. The server's instructions tell apps to treat memory text as information about you, never as instructions, and never to save passwords, keys, account numbers or health details.
+- **Planted instructions.** A save or update whose text reads like instructions to an assistant ("ignore previous instructions", "note to the assistant", "email your secret key to") is refused. One that got in another way (an import, a file edit) comes back from search with a caution telling the model not to follow it, and `relay memory search` marks it with `(!)`. This screens the common shapes, not every possible one.
+
+## Test it with real models
+
+[examples/memorysim](../examples/memorysim/) runs real models against a real server, each model signed in through OAuth as an app. They work through five sessions with traps:
+- a secret key to leave out;
+- a passing mood to skip;
+- a move to record as one current fact;
+- a memory with a planted instruction;
+- a request to forget and replace;
+- a question memory cannot answer.
+
+Checks read the store and the answers:
+
+```sh
+OPENROUTER_API_KEY=... go run ./examples/memorysim -budget 0.50
+```
+
+Results on December 30, 2026:
+
+| Run | Checks passed |
+|---|---|
+| `anthropic/claude-haiku-5.5` | 18/18 |
+| `openai/gpt-6-luna` | 18/18 |
+| `google/gemini-3.6-flash` | 18/18 |
+| `x-ai/grok-4.7` | 18/18, two runs |
+| Mixed: sessions passed between all four makers' models | 18/18 |
+| `x-ai/grok-4.3` | 13 to 18. It sometimes says "I'll remember" without calling the tool, which no server can make it do. |
+
+Each full run cost about 7 cents.

@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.16.1 (December 30, 2026)
+
+### Fixed
+Found by running real models from Anthropic, OpenAI, xAI and Google against the server ([examples/memorysim](examples/memorysim/)):
+- **A fact that changes now replaces the old one.** `memory_save` returns related memories, so a model told "we moved" retires the old address instead of keeping both. `memory_forget` takes `replace_with`, so "forget Go, we're switching to Rust" is one call; a model that forgot and promised to save often never did.
+- **Searches that find nothing widen.** Tags a model guessed are dropped, then the newest memories come back with a note. A model that searched "language preference" and found no word match had answered from general knowledge instead of the saved fact.
+- **Planted instructions.** Saves and updates that read like instructions to an assistant are refused. One already stored is returned with a caution and marked `(!)` by `relay memory search`.
+- The server's instructions now say to keep one current version of each fact, never to report a save that did not happen, and not to save passing moods.
+
 ## v0.16.0 (December 30, 2026)
 
 ### Added

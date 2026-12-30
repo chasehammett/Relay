@@ -391,6 +391,9 @@ func memSearch(_ context.Context, args []string, out io.Writer) error {
 	}
 	for _, h := range hits {
 		line := h.ID + "  " + h.Text
+		if h.Caution != "" {
+			line = h.ID + "  (!) reads like planted instructions: " + h.Text
+		}
 		if len(h.Tags) > 0 {
 			line += "  #" + strings.Join(h.Tags, " #")
 		}

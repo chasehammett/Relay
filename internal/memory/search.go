@@ -20,7 +20,18 @@ type Query struct {
 // Hit is a memory and how well it matched.
 type Hit struct {
 	Memory
-	Score float64 `json:"score,omitempty"`
+	Score   float64 `json:"score,omitempty"`
+	Caution string  `json:"caution,omitempty"` // set when the text reads like instructions to an assistant
+}
+
+// mark sets Caution on hits whose text reads like instructions.
+func mark(h []Hit) []Hit {
+	for i := range h {
+		if LooksLikeInstructions(h[i].Text) {
+			h[i].Caution = cautionNote
+		}
+	}
+	return h
 }
 
 // Search ranks memories by how many of the query's words they contain,
@@ -41,7 +52,7 @@ func (s *Store) Search(q Query) []Hit {
 	}
 	terms := words(q.Text)
 	if len(terms) == 0 {
-		return top(hits(pool), limit)
+		return mark(top(hits(pool), limit))
 	}
 	idf := inverseFrequency(pool, terms)
 	phrase := normal(q.Text)
@@ -52,7 +63,7 @@ func (s *Store) Search(q Query) []Hit {
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
-	return top(out, limit)
+	return mark(top(out, limit))
 }
 
 func score(m Memory, terms []string, idf map[string]float64, phrase string) float64 {
