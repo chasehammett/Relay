@@ -93,6 +93,19 @@ The worker becomes the cheapest agent per resolved task that is not significantl
 relay spec -c relay.json > relay.agentspec.json        # Oracle Open Agent Specification flow
 ```
 
+## Use a ChatGPT or Claude plan
+
+A coding CLI signed in with a monthly plan does relay's work on the plan, not per token:
+
+```sh
+codex login                                  # once, with your ChatGPT account (Plus or above)
+relay setup -cli codex -roles all            # add it as codex-login and use it for every role
+relay setup -cli codex -roles worker -model gpt-6-luna -replace   # or only for workers, on a lighter model
+relay setup -cli claude -roles planner,verifier                   # Claude Code on a Claude plan
+```
+
+`relay setup -cli` checks that the CLI is installed, that it is signed in with the plan rather than an API key, and that Codex offers the model (`codex debug models`); the default is `gpt-6.2-sol`. The agent clears the API key variables, so the CLI cannot fall back to billing an API key, runs one call at a time, because a plan's limits are per account, and gives each call 30 minutes. A new config gets the CLI in every role. An existing config keeps everything else; relay re-trusts it only if it was trusted before. The panel's Setup page adds the same agent. When the plan's limit is reached, its calls fail until the limit resets: plan for that with a fallback agent, or a smaller `parallel`.
+
 ## Agents and routing
 
 | `type` | runs | key |

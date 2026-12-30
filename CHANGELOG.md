@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## Unreleased
+
+### Added
+- **`relay setup -cli codex|claude`** adds a CLI signed in with a ChatGPT or Claude plan as an agent from the terminal, with `-model` (checked against Codex's own list) and `-roles`. It was only in the panel before.
+
+### Fixed
+- The panel's plan-signed-in agent was tuned for a sign-in check, not for work: a 2-minute timeout, Codex's cheapest model at low effort, and Claude Code capped at 4 turns. It now allows 30 minutes, uses `gpt-6.2-sol` for Codex and the account's default for Claude Code.
+- Gates and agent shells now pass `PLAYWRIGHT_BROWSERS_PATH` and other browser and certificate paths, so a project's Playwright tests run under relay.
+
 ## v0.15.0 (December 29, 2026)
 
 ### Added

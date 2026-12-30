@@ -8,10 +8,14 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"text/tabwriter"
 
+	"github.com/chasehammett/relay/internal/config"
 	"github.com/chasehammett/relay/internal/factory"
 	"github.com/chasehammett/relay/internal/models"
+	"github.com/chasehammett/relay/internal/subscription"
+	"github.com/chasehammett/relay/internal/trust"
 	"github.com/chasehammett/relay/internal/workspace"
 )
 
@@ -26,7 +30,14 @@ func cmdSetup(ctx context.Context, args []string) error {
 	write := fs.Bool("write", false, "write the files and merge the agents into the config")
 	list := fs.Bool("list", false, "list the model catalog")
 	replace := fs.Bool("replace", false, "replace existing agents with the same names")
+	cli := fs.String("cli", "", "codex or claude: add that CLI, signed in with your ChatGPT or Claude plan, as an agent")
+	model := fs.String("model", "", "with -cli: the model (codex default "+subscription.DefaultCodexModel+")")
+	roles := fs.String("roles", "", "with -cli: roles to give it, comma-separated, or all (planner, worker, verifier)")
 	_ = fs.Parse(args)
+
+	if *cli != "" {
+		return setupCLI(ctx, *cfgPath, *cli, *model, *roles, *replace)
+	}
 
 	if *list {
 		tw := tabwriter.NewWriter(os.Stdout, 2, 4, 2, ' ', 0)
@@ -78,5 +89,49 @@ func cmdSetup(ctx context.Context, args []string) error {
 		fmt.Println("  " + c)
 	}
 	fmt.Println("then: relay doctor, and relay serve")
+	return nil
+}
+
+// setupCLI adds a CLI signed in with a monthly plan as an agent: work on it
+// is paid by the plan, not per token.
+func setupCLI(ctx context.Context, cfgPath, name, model, roleList string, replace bool) error {
+	spec, err := subscription.Agent(ctx, name, model)
+	if err != nil {
+		return err
+	}
+	var roles []string
+	switch roleList {
+	case "":
+	case "all":
+		roles = subscription.Roles
+	default:
+		for _, r := range strings.Split(roleList, ",") {
+			roles = append(roles, strings.TrimSpace(r))
+		}
+	}
+	// Re-trust only a config that was trusted (or new): trusting an edited
+	// one would also approve commands nobody has looked at.
+	wasTrusted := true
+	if before, err := config.Load(cfgPath); err == nil {
+		wasTrusted, _ = trust.Trusted(cfgPath, before)
+	}
+	id, roles, err := subscription.AddToConfig(cfgPath, name, spec, roles, replace)
+	if err != nil {
+		return err
+	}
+	if wasTrusted {
+		if err := trust.Record(cfgPath); err != nil {
+			return err
+		}
+	} else {
+		fmt.Printf("%s was not trusted before; review it with relay trust -c %s\n", cfgPath, cfgPath)
+	}
+	fmt.Printf("added agent %s to %s (%s)\n", id, cfgPath, strings.Join(spec.Command, " "))
+	if len(roles) > 0 {
+		fmt.Printf("roles: %s use %s\n", strings.Join(roles, ", "), id)
+	} else {
+		fmt.Printf("give it roles with -roles all, or in the panel; e.g. \"roles\": {\"worker\": %q}\n", id)
+	}
+	fmt.Println("it runs one call at a time; when your plan's limit is reached its calls fail until the limit resets")
 	return nil
 }
