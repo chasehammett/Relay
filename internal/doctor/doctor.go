@@ -324,16 +324,34 @@ func checkGates(c *config.Config, env Env) []Check {
 	}
 	var out []Check
 	for _, g := range c.Gates {
-		fields := strings.Fields(g.Run)
 		ch := Check{Name: "gate " + g.Name, Status: OK, Detail: g.Run}
-		if len(fields) > 0 && !shellBuiltins[fields[0]] {
-			if _, err := env.LookPath(fields[0]); err != nil {
-				ch.Status, ch.Detail, ch.Fix = Warn, fmt.Sprintf("%q is not on PATH here", fields[0]), "install it, or the gate will fail every attempt"
+		if name := gateCommand(g.Run); name != "" && !shellBuiltins[name] {
+			if _, err := env.LookPath(name); err != nil {
+				ch.Status, ch.Detail, ch.Fix = Warn, fmt.Sprintf("%q is not on PATH here", name), "install it, or the gate will fail every attempt"
 			}
 		}
 		out = append(out, ch)
 	}
 	return out
+}
+
+// gateCommand is the program a gate runs first, past leading VAR=value
+// assignments; "" when the first word is shell syntax (a substitution, a
+// subshell, a test) that doctor cannot resolve without running it.
+func gateCommand(run string) string {
+	for _, f := range strings.Fields(run) {
+		if i := strings.IndexByte(f, '='); i > 0 && !strings.ContainsAny(f[:i], "$(`'\"") {
+			if strings.ContainsAny(f[i+1:], "$(`") {
+				return "" // an assignment from a substitution: shell, not a program
+			}
+			continue
+		}
+		if strings.ContainsAny(f, "$(`{[") {
+			return ""
+		}
+		return f
+	}
+	return ""
 }
 
 func awsCredentials(ctx context.Context, region, profile string) error {

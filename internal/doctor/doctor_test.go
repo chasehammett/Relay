@@ -249,3 +249,18 @@ func TestDoctorChecksTheSandbox(t *testing.T) {
 		t.Errorf("working sandbox: %+v", c)
 	}
 }
+
+func TestGateCommand(t *testing.T) {
+	for run, want := range map[string]string{
+		"go test ./...":                        "go",
+		"CI=1 NODE_ENV=test npx vitest run":    "npx",
+		`files=$(git diff --name-only); npx x`: "",
+		"( cd web && npm test )":               "",
+		"[ -f go.mod ] && go test ./...":       "",
+		"   ":                                  "",
+	} {
+		if got := gateCommand(run); got != want {
+			t.Errorf("%q: %q, want %q", run, got, want)
+		}
+	}
+}

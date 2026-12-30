@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.15.2 (December 30, 2026)
+
+### Fixed
+- `relay doctor` warned that a gate starting with a shell assignment (`files=$(...)`) was not on PATH. It now skips leading `VAR=value` words and does not guess at shell syntax.
+
 ## v0.15.1 (December 30, 2026)
 
 ### Added
