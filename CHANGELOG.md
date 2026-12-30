@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
-## Unreleased
+## v0.16.2 (December 30, 2026)
 
 ### Fixed
 - Clicking a skill on the Skills page no longer moves it to the bottom of the list. The list keeps its place when the page redraws, and scrolls only when the open skill is out of sight. On a narrow window, the page also moves to the skill's text. The issue list on the Repo page keeps its place the same way.
