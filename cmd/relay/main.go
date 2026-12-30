@@ -33,6 +33,10 @@ Run the pipeline:
   relay pr     [-C dir] [-base main] <run-id>             push the result and open a pull or merge request
   relay mcp    [-C dir] [-c relay.json]                   serve relay_plan, relay_run, relay_status over MCP (stdio)
 
+One memory for every assistant:
+  relay memory init|serve|connect|mcp                   share one memory with Claude, ChatGPT, Grok and Gemini
+  relay memory add|search|forget|import|export|token|apps|signout
+
 Agents working as a team (set "team": {"enabled": true}):
   relay team read|post|claim|ask|log                   the channel a run's agents share; log -follow to watch
 
@@ -98,6 +102,7 @@ var commands = map[string]func(ctx context.Context, args []string) error{
 	"view":    cmdView,
 	"pr":      cmdPR,
 	"mcp":     cmdMCP,
+	"memory":  cmdMemory,
 	"spec":    func(_ context.Context, a []string) error { return cmdSpec(a) },
 	"mine":    cmdMine,
 	"eval":    cmdEval,

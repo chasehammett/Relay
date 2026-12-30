@@ -1,0 +1,23 @@
+# Render Blueprint for relay memory: one web service with a 1 GB disk.
+# A disk needs a paid instance (starter). In the Render dashboard choose
+# New > Blueprint, point it at this repository and this file, and enter a
+# passphrase when asked. Render sets RENDER_EXTERNAL_URL and PORT, which
+# relay memory serve reads, so the connector address is
+# https://<service>.onrender.com/mcp.
+services:
+  - type: web
+    name: relay-memory
+    runtime: docker
+    dockerfilePath: ./examples/memory/Dockerfile
+    dockerContext: .
+    plan: starter
+    numInstances: 1
+    healthCheckPath: /healthz
+    autoDeploy: false
+    disk:
+      name: memory
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: RELAY_MEMORY_PASSPHRASE
+        sync: false

@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.16.0 (December 30, 2026)
+
+### Added
+- **`relay memory`: one memory for every assistant.** `relay memory serve` puts it on the web as an MCP server that Claude, ChatGPT, Grok and Gemini add as a custom connector. Each app signs in with OAuth 2.1 (discovery, dynamic client registration, PKCE, rotating refresh tokens) and your passphrase. `relay memory mcp` serves the same store over stdio to Claude Code, Codex and Gemini CLI. Apps get four tools (search, save, update, forget), the same instructions for using them, and each memory records which app saved it. `-tunnel` starts a Cloudflare quick tunnel for an https address; `examples/memory` has a Dockerfile and a Render Blueprint for one that stays put. From a shell: `init`, `connect`, `add`, `search`, `forget`, `import`, `export`, `token`, `apps`, `signout`. See [MEMORY.md](docs/MEMORY.md).
+
 ## v0.15.2 (December 30, 2026)
 
 ### Fixed

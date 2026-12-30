@@ -65,6 +65,19 @@ Experimental, like `relay tune` and `relay spec` below: see [STATUS.md](STATUS.m
 claude mcp add relay -- relay mcp -C /path/to/repo
 ```
 
+## One memory for every assistant
+
+`relay memory` keeps one memory that Claude, ChatGPT, Grok and Gemini all read and write, as a custom MCP connector each app signs in to with your passphrase. CLIs on your machine use it over stdio.
+
+```sh
+relay memory init                 # your passphrase, shown once
+relay memory serve -tunnel        # an https address for the apps (needs cloudflared)
+relay memory connect -url https://<that address>   # each app's steps
+claude mcp add memory -- relay memory mcp           # a local CLI, no server needed
+```
+
+[MEMORY.md](MEMORY.md) covers hosting it at an address that stays put, each app's steps, the tools, and how sign-in is secured.
+
 ## Measure it on your own code
 
 Full method: [EVALUATION.md](EVALUATION.md). Use commits from after your models' training cutoff, because older public commits may have been memorised:
