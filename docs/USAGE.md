@@ -231,7 +231,7 @@ When a folder has no `relay.json`, the app writes a starter that fits this machi
 | `codex` (ChatGPT) | signs in with the Codex CLI | your ChatGPT plan |
 | `claude` (Claude) | signs in with Claude Code | your Claude plan |
 | `openai`, `anthropic`, `gemini`, `xai` (Grok), `openrouter` | an API key | per token |
-| `aws` (Bedrock) | the AWS CLI (`aws sso login`) | your AWS account |
+| `aws` (Bedrock) | the AWS CLI: `aws login` with your console account, or `aws sso login` with IAM Identity Center | your AWS account |
 
 ```sh
 relay connect gemini                     # paste a key; relay checks it with Google before saving it

@@ -56,7 +56,7 @@ var Providers = []Provider{
 	{ID: "gemini", Name: "Google Gemini", Kind: KindKey, Bills: "per token (free tier in AI Studio)", KeyEnv: "GEMINI_API_KEY", KeyURL: "https://aistudio.google.com/apikey", BaseURL: "https://generativelanguage.googleapis.com/v1beta/openai"},
 	{ID: "xai", Name: "xAI Grok", Kind: KindKey, Bills: "per token", KeyEnv: "XAI_API_KEY", KeyURL: "https://console.x.ai", BaseURL: "https://api.x.ai/v1"},
 	{ID: "openrouter", Name: "OpenRouter", Kind: KindKey, Bills: "per token, many providers", KeyEnv: "OPENROUTER_API_KEY", KeyURL: "https://openrouter.ai/keys", BaseURL: "https://openrouter.ai/api/v1"},
-	{ID: "aws", Name: "AWS Bedrock", Kind: KindAWS, Bills: "your AWS account, per token", Model: "global.amazon.ergo-1.0", Login: "aws sso login"},
+	{ID: "aws", Name: "AWS Bedrock", Kind: KindAWS, Bills: "your AWS account, per token", Model: "global.amazon.ergo-1.0", Login: "aws login"},
 }
 
 // ErrUnknown is returned for a provider relay does not know.
@@ -106,15 +106,17 @@ var (
 		if err != nil {
 			return "", errors.New("install the AWS CLI (brew install awscli), then sign in")
 		}
-		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		args := []string{"sts", "get-caller-identity", "--output", "json"}
 		if profile != "" {
 			args = append(args, "--profile", profile)
 		}
-		out, err := exec.CommandContext(ctx, bin, args...).Output()
+		cmd := exec.CommandContext(ctx, bin, args...)
+		cmd.Env = append(os.Environ(), "AWS_EC2_METADATA_DISABLED=true") // a laptop has no instance metadata; asking for it stalls
+		out, err := cmd.Output()
 		if err != nil {
-			return "", errors.New("not signed in to AWS: run aws sso login (or aws configure sso the first time)")
+			return "", errors.New("not signed in to AWS yet")
 		}
 		var id struct{ Arn string }
 		_ = json.Unmarshal(out, &id)
@@ -339,8 +341,10 @@ func AgentName(p Provider) string {
 }
 
 // LoginCommand is the sign-in command for a plan CLI or AWS. For AWS it
-// is aws sso login when a profile is set up for single sign-on, and
-// aws configure sso (which asks questions in a terminal) the first time.
+// is aws sso login when a profile uses IAM Identity Center, and otherwise
+// aws login, which signs in with your AWS console account in the browser
+// (AWS CLI 2.32 or later). The first aws login asks for a region in the
+// terminal, so the app hands that one to you.
 func LoginCommand(p Provider) ([]string, error) {
 	switch p.Kind {
 	case KindPlan:
@@ -357,10 +361,11 @@ func LoginCommand(p Provider) ([]string, error) {
 		if err != nil {
 			return nil, errors.New("install the AWS CLI first (brew install awscli)")
 		}
-		if !awsHasSSO() {
-			return []string{bin, "configure", "sso"}, nil
+		cfg := awsConfig()
+		cmd := []string{bin, "login"}
+		if strings.Contains(cfg, "sso_") {
+			cmd = []string{bin, "sso", "login"}
 		}
-		cmd := []string{bin, "sso", "login"}
 		if prof := os.Getenv("AWS_PROFILE"); prof != "" {
 			cmd = append(cmd, "--profile", prof)
 		}
@@ -369,21 +374,28 @@ func LoginCommand(p Provider) ([]string, error) {
 	return nil, fmt.Errorf("%s takes an API key, not a sign-in", p.Name)
 }
 
-// NeedsTerminal reports whether a sign-in command asks questions, so the
-// app cannot run it for you.
+// NeedsTerminal reports whether a sign-in command asks questions first, so
+// the app cannot run it for you: aws login before any region is set.
 func NeedsTerminal(cmd []string) bool {
-	return len(cmd) >= 3 && filepath.Base(cmd[0]) == "aws" && cmd[1] == "configure"
-}
-
-func awsHasSSO() bool {
-	home, err := os.UserHomeDir()
-	if err != nil {
+	if len(cmd) < 2 || filepath.Base(cmd[0]) != "aws" || cmd[1] != "login" {
 		return false
 	}
+	return os.Getenv("AWS_REGION") == "" && os.Getenv("AWS_DEFAULT_REGION") == "" && !strings.Contains(awsConfig(), "region")
+}
+
+// awsConfig is the text of the AWS CLI's config file, or "".
+func awsConfig() string {
 	path := os.Getenv("AWS_CONFIG_FILE")
 	if path == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
 		path = filepath.Join(home, ".aws", "config")
 	}
 	b, err := os.ReadFile(path)
-	return err == nil && strings.Contains(string(b), "sso_")
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }

@@ -2,6 +2,16 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.20.0
+
+### Fixed
+- In the desktop app, links (sign-in pages, key pages, changes) open in your browser, and the page copies through relay. A project's page sits in a frame that can do neither itself.
+- AWS sign-in uses `aws login` (your AWS console account in the browser, AWS CLI 2.32+) unless a profile uses IAM Identity Center, which keeps `aws sso login`. The old first step, `aws configure sso`, asked for a start URL most accounts do not have.
+- The AWS sign-in dialog's Done button closes at once; the connection check no longer waits on the cloud metadata lookup.
+
+### Added
+- A Copy button on every command line and code block.
+
 ## v0.19.0
 
 ### Added

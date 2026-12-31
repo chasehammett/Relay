@@ -7,7 +7,7 @@ package main
 // Codex, Claude through Claude Code) sign in with their own CLI; API keys
 // (OpenAI, Anthropic, Gemini, xAI Grok, OpenRouter) are checked against the
 // provider and saved in ~/.relay/keys.json, readable only by you; AWS
-// Bedrock signs in with the AWS CLI.
+// Bedrock signs in with the AWS CLI (aws login, or aws sso login).
 
 import (
 	"bufio"
@@ -186,9 +186,6 @@ func connectSignIn(ctx context.Context, p connect.Provider, out io.Writer) error
 	}
 	s := connect.Check(ctx, p)
 	if !s.Connected {
-		if connect.NeedsTerminal(cmd) {
-			return fmt.Errorf("now run aws sso login, then relay connect %s again", p.ID)
-		}
 		return fmt.Errorf("still not connected: %s", s.Detail)
 	}
 	fmt.Fprintf(out, "connected %s: %s\nadd an agent: relay connect %s -use %s -c relay.json\n", p.Name, s.Detail, p.ID, orModel(p))

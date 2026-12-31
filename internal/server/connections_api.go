@@ -106,8 +106,8 @@ func (l *lockedBuffer) String() string { l.mu.Lock(); defer l.mu.Unlock(); retur
 
 // startSignIn runs the provider's sign-in command in the background. It
 // opens the browser itself; the reply carries any sign-in link it printed,
-// for when no browser opens. A command that asks questions (aws configure
-// sso, the first time) is handed back to run in a terminal.
+// for when no browser opens. A command that asks questions first (the
+// first aws login, for a region) is handed back to run in a terminal.
 func (s *Server) startSignIn(w http.ResponseWriter, r *http.Request) {
 	p, ok := findProvider(w, r)
 	if !ok {
@@ -120,7 +120,7 @@ func (s *Server) startSignIn(w http.ResponseWriter, r *http.Request) {
 	}
 	shown := strings.Join(append([]string{baseName(cmd[0])}, cmd[1:]...), " ")
 	if connect.NeedsTerminal(cmd) {
-		reply(w, map[string]any{"terminal": shown, "then": "aws sso login"})
+		reply(w, map[string]any{"terminal": shown})
 		return
 	}
 	signIns.Lock()

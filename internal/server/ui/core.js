@@ -81,6 +81,42 @@ async function api(method, path, body) {
   if (!r.ok) throw new Error((data && data.error) || r.statusText);
   return data;
 }
+// ---------- copy buttons and outside links ----------
+// Every command line and code block gets a Copy button. In the desktop app
+// the page sits in a frame that can neither reach the clipboard nor open
+// the browser, so relay does both for it.
+const COPYABLE = "pre.cmd, pre.md-code, .wfci pre";
+async function copyText(text) {
+  if (S.state?.desktop) { await api("POST", "/api/clipboard", { text }); return; }
+  try { await navigator.clipboard.writeText(text); return; } catch { /* try the old way */ }
+  const ta = h("textarea", { style: "position:fixed;opacity:0" });
+  ta.value = text; document.body.append(ta); ta.select();
+  const ok = document.execCommand("copy"); ta.remove();
+  if (!ok) throw new Error("the browser would not copy; select the text instead");
+}
+function addCopyButtons(root) {
+  for (const pre of root.querySelectorAll ? root.querySelectorAll(COPYABLE) : []) {
+    if (pre.parentElement?.classList.contains("copywrap")) continue;
+    const wrap = h("div", { class: "copywrap" });
+    pre.replaceWith(wrap);
+    const btn = h("button", { class: "small copybtn", type: "button", title: "Copy" }, "Copy");
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      const text = (pre.querySelector("code") || pre).innerText.replace(/\n$/, "");
+      try { await copyText(text); btn.textContent = "Copied"; setTimeout(() => { btn.textContent = "Copy"; }, 1500); } catch (err) { toast(err.message, true); }
+    };
+    wrap.append(pre, btn);
+  }
+}
+new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n.nodeType === 1) addCopyButtons(n.matches?.(COPYABLE) ? n.parentElement || n : n); })
+  .observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("a[href]");
+  if (!a || !S.state?.desktop || !/^https?:\/\//.test(a.href) || a.origin === location.origin) return;
+  e.preventDefault();
+  api("POST", "/api/open", { url: a.href }).then(() => toast("Opened in your browser")).catch((err) => toast(err.message, true));
+});
+
 function toast(msg, err) {
   const t = $("#toast");
   t.textContent = msg; t.className = "toast" + (err ? " err" : ""); t.hidden = false;

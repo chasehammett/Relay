@@ -42,6 +42,9 @@ type stateReply struct {
 	Now     time.Time         `json:"now"`
 	// Schedules are the blueprint's recurring items and when each runs next.
 	Schedules []factory.ScheduleStatus `json:"schedules"`
+	// Desktop is true inside the desktop app, where the page asks relay to
+	// open links and copy text (a frame cannot).
+	Desktop bool `json:"desktop,omitempty"`
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
@@ -58,8 +61,8 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, stateReply{Stopped: stopped, Why: why, Held: s.F.Held(), Items: items, Factory: cfg.Factory, Agents: agentViews(cfg),
 		Roles: cfg.Roles, Stats: factory.Compute(items, names), Config: path, Books: books, Now: time.Now(), Lint: cfg.Factory.Lint(), Mermaid: cfg.Factory.Mermaid(),
-		Schedules: s.F.Schedules(),
-		Kinds:     []string{config.StageAgent, config.StageSplit, config.StageRelay, config.StageGate, config.StageHuman, config.StagePublish}})
+		Schedules: s.F.Schedules(), Desktop: s.Desktop,
+		Kinds: []string{config.StageAgent, config.StageSplit, config.StageRelay, config.StageGate, config.StageHuman, config.StagePublish}})
 }
 
 func agentViews(cfg *config.Config) []AgentView {

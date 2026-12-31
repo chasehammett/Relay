@@ -78,6 +78,8 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/local-models/{name}/start", s.startLocalModel)
 	api.HandleFunc("POST /api/local-models/{name}/stop", s.stopLocalModel)
 	api.HandleFunc("POST /api/local-models/{name}/use", s.useLocalModel)
+	api.HandleFunc("POST /api/open", s.openLink)
+	api.HandleFunc("POST /api/clipboard", s.copyToClipboard)
 	api.HandleFunc("GET /api/connections", s.listConnections)
 	api.HandleFunc("POST /api/connections/{id}/key", s.saveConnectionKey)
 	api.HandleFunc("DELETE /api/connections/{id}/key", s.forgetConnectionKey)

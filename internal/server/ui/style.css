@@ -653,3 +653,7 @@ canvas.graph { width: 100%; height: 100%; display: block; cursor: grab; touch-ac
 .orchestrator-plan li { padding: 2px 0; overflow-wrap: anywhere; }
 
 .conn td.nowrap button { white-space: nowrap; }
+.copywrap { position: relative; }
+.copywrap > pre { padding-right: 72px; }
+.copywrap > .copybtn { position: absolute; top: 8px; right: 8px; opacity: .75; }
+.copywrap:hover > .copybtn, .copywrap > .copybtn:focus { opacity: 1; }

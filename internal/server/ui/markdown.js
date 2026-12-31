@@ -60,7 +60,7 @@ function markdown(src, ctx) {
       const code = [];
       const lang = l.slice(3).trim();
       for (i++; i < lines.length && !/^```/.test(lines[i]); i++) code.push(lines[i]);
-      add(root, h("pre", { "data-lang": lang || null }, lang ? h("span", { class: "lang" }, lang) : null, h("code", {}, code.join("\n"))));
+      add(root, h("pre", { class: "md-code", "data-lang": lang || null }, lang ? h("span", { class: "lang" }, lang) : null, h("code", {}, code.join("\n"))));
       continue;
     }
     let m;

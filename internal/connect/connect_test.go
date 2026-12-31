@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -140,8 +141,16 @@ func TestAgents(t *testing.T) {
 	if _, err := Find("nope"); !errors.Is(err, ErrUnknown) {
 		t.Error("unknown provider")
 	}
-	if !NeedsTerminal([]string{"/usr/bin/aws", "configure", "sso"}) || NeedsTerminal([]string{"aws", "sso", "login"}) {
-		t.Error("needs terminal")
+	cfgFile := filepath.Join(t.TempDir(), "config")
+	t.Setenv("AWS_CONFIG_FILE", cfgFile)
+	t.Setenv("AWS_REGION", "")
+	t.Setenv("AWS_DEFAULT_REGION", "")
+	if !NeedsTerminal([]string{"/usr/bin/aws", "login"}) || NeedsTerminal([]string{"aws", "sso", "login"}) {
+		t.Error("the first aws login asks for a region")
+	}
+	_ = os.WriteFile(cfgFile, []byte("[default]\nregion = us-east-1\n"), 0o600)
+	if NeedsTerminal([]string{"/usr/bin/aws", "login"}) {
+		t.Error("with a region set, the app can run aws login")
 	}
 	if _, err := LoginCommand(fakeProvider(t, "xai")); err == nil {
 		t.Error("a key provider has no sign-in")

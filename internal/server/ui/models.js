@@ -104,8 +104,8 @@ async function signIn(c) {
   let r;
   try { r = await api("POST", "/api/connections/" + c.id + "/signin", {}); } catch (e) { toast(e.message, true); return; }
   if (r.terminal) {
-    modal("Set up AWS sign-in", [h("p", {}, "The first AWS sign-in asks a few questions, so run this in Terminal:"), h("pre", { class: "cmd" }, r.terminal),
-      h("p", {}, "Then run ", h("code", {}, r.then), " and press Check again here.")], "Done", () => loadConnections());
+    modal("Sign in to AWS", [h("p", {}, "The first AWS sign-in asks for a region (use us-east-1 for Bedrock), so run this in Terminal once:"), h("pre", { class: "cmd" }, r.terminal),
+      h("p", {}, "Your browser opens to sign in with your AWS account. Then press Done; next time Sign in works from here.")], "Done", () => { loadConnections(); });
     return;
   }
   if (r.error) { toast(r.error, true); loadConnections(); return; }
