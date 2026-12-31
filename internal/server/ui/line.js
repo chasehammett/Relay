@@ -82,9 +82,14 @@ function feedPanel() {
       h("button", { role: "tab", class: tab === "team" ? "on" : "", "aria-selected": String(tab === "team"), onclick: () => { S.feedTab = "team"; paint(); } }, "Team", S.team.msgs.length ? h("span", { class: "n" }, S.team.msgs.length) : null))
     : h("h3", {}, "Floor activity");
   if (tab === "team") return teamPanel(tabs);
+  // While the pointer is over the list it holds still: new events wait,
+  // counted, until the pointer leaves.
+  const shown = S.feedFrozen || S.feed, waiting = S.feedFrozen ? S.feed.indexOf(S.feedFrozen[0]) : 0;
+  const live = h("span", { class: "live", title: S.feedFrozen ? "Paused while the pointer is over the list; move it away to catch up" : "" },
+    h("span", { class: "dot " + (S.feedFrozen ? "waiting" : "done") }), S.feedFrozen ? "paused" + (waiting > 0 ? " · " + waiting + " new" : "") : "live");
   return h("div", { class: "panel feed" },
-    h("div", { class: "fh" }, tabs, h("span", { class: "live" }, h("span", { class: "dot done" }), "live")),
-    S.feed.length ? h("ol", {}, S.feed.slice(0, 80).map((a) => h("li", { "data-k": a.time + "|" + a.item + "|" + a.text.slice(0, 60), class: (a.err ? "err" : "") + fresh("f" + a.time + a.item + a.text), onclick: () => openItem(a.item, "live") },
+    h("div", { class: "fh" }, tabs, live),
+    shown.length ? h("ol", {}, shown.slice(0, 80).map((a) => h("li", { title: a.text, "data-k": a.time + "|" + a.item + "|" + a.text.slice(0, 60), class: (a.err ? "err" : "") + fresh("f" + a.time + a.item + a.text), onclick: () => openItem(a.item, "live") },
       h("div", { class: "w" }, h("span", {}, clock(a.time)), h("span", {}, "·"), h("span", {}, trunc(titles[a.item] || a.item, 26)), a.stage ? h("span", {}, "· " + a.stage) : null),
       h("div", { class: "x" }, a.text))))
       : h("div", { class: "empty", style: "margin: 14px" }, "Tool calls, gates and merges from every station show up here as they happen."));

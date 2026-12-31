@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.21.3
+
+### Fixed
+- The Line no longer shifts sideways while a station runs. The running card's latest-event line set the column's width, so every long event widened the station and every short one narrowed it, moving the stations beside it. The line now fills the card and cuts off with "…".
+- Floor activity shows each event on one line (the full text on hover), so a new event moves the list one even step, and the list holds still while the pointer is over it ("paused · N new"); moving away catches up.
+
 ## v0.21.2
 
 ### Added

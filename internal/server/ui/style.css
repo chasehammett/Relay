@@ -233,7 +233,8 @@ main:has(.linepage) { padding-bottom: 20px; }
 .card.failed { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
 .card .t { font-weight: 650; overflow-wrap: anywhere; line-height: 1.3; }
 .card .m { font-size: 11.5px; color: var(--muted); display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
-.card .tick { margin-top: 7px; font: 11px var(--mono); color: var(--run); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 4px 6px; border-radius: 6px; background: color-mix(in srgb, var(--run) 9%, transparent); }
+/* min-width 100% with max-width 0: the line fills the card but never sizes it, so a long event cannot widen the column */
+.card .tick { min-width: 100%; max-width: 0; box-sizing: border-box; margin-top: 7px; font: 11px var(--mono); color: var(--run); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 4px 6px; border-radius: 6px; background: color-mix(in srgb, var(--run) 9%, transparent); }
 .card .tick.err { color: var(--bad); background: color-mix(in srgb, var(--bad) 9%, transparent); }
 .card .acts { display: flex; gap: 6px; margin-top: 9px; flex-wrap: wrap; } .card .acts button { white-space: nowrap; flex: 1; padding: 4px 6px; }
 .pips { display: flex; gap: 3px; margin-top: 8px; }
@@ -657,3 +658,4 @@ canvas.graph { width: 100%; height: 100%; display: block; cursor: grab; touch-ac
 .copywrap > pre { padding-right: 72px; }
 .copywrap > .copybtn { position: absolute; top: 8px; right: 8px; opacity: .75; }
 .copywrap:hover > .copybtn, .copywrap > .copybtn:focus { opacity: 1; }
+.feed li .x { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line each, so a new event moves the list one even step */

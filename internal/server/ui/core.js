@@ -108,6 +108,16 @@ function addCopyButtons(root) {
     wrap.append(pre, btn);
   }
 }
+// Where the pointer is, so the activity list can hold still under it.
+document.addEventListener("mousemove", (e) => {
+  const was = S.ptr; S.ptr = [e.clientX, e.clientY];
+  const ol = document.querySelector(".feed ol");
+  if (!ol) return;
+  const r = ol.getBoundingClientRect(), inside = (p) => p && p[0] >= r.left && p[0] <= r.right && p[1] >= r.top && p[1] <= r.bottom;
+  if (inside(S.ptr) && !inside(was) && !S.feedFrozen) { S.feedFrozen = S.feed.slice(); if (S.view === "line") paint(); } // entered: hold still
+  else if (inside(was) && !inside(S.ptr) && S.feedFrozen) { S.feedFrozen = null; if (S.view === "line") paint(); } // left: catch up
+});
+document.documentElement.addEventListener("mouseleave", () => { S.ptr = null; if (S.feedFrozen) { S.feedFrozen = null; if (S.view === "line") paint(); } });
 new MutationObserver((changes) => { for (const c of changes) for (const n of c.addedNodes) if (n.nodeType === 1) addCopyButtons(n.matches?.(COPYABLE) ? n.parentElement || n : n); })
   .observe(document.documentElement, { childList: true, subtree: true });
 document.addEventListener("click", (e) => {
@@ -266,6 +276,8 @@ function paint() {
   // The activity list is newest first and capped, so a new event can add a
   // row at the top and drop one at the bottom. Hold the row being read in
   // place rather than the scroll offset; at the top, stay at the top.
+  const hover = (() => { const el = v.querySelector(".feed ol"); if (!el || !S.ptr) return false; const r = el.getBoundingClientRect(); return S.ptr[0] >= r.left && S.ptr[0] <= r.right && S.ptr[1] >= r.top && S.ptr[1] <= r.bottom; })();
+  if (!hover) S.feedFrozen = null; // the pointer-move handler starts a pause; a redraw only ends one
   const feedAnchor = (() => {
     const ol = v.querySelector(".feed ol");
     if (!ol || ol.scrollTop <= 4) return null;
