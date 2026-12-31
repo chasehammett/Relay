@@ -2,9 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
-## Unreleased
+## v0.17.0 (December 30, 2026)
 
 ### Added
+- **`relay models`: find the models on this machine and run them.**
+  - `scan` finds servers answering on the usual ports, `.gguf` files in the usual folders, and llama-server builds.
+  - `add` saves a model with its server; `start`, `stop` and `logs` run it in the background with health checks; `use` adds an agent that runs it.
+  - An agent with `"serve": "<model>"` has its model started the first time a run needs it, with `base_url` and `model_id` filled in. `relay doctor` reports such a model as stopped, loading or running instead of unreachable.
+  - The Models page has the same under Models on this machine: scan, save, start, stop, "Use as agent".
+  - relay never stops a server it did not start, and checks a process is still its own before signalling it.
 - **Desktop project tabs.** Open separate repositories across the top of the desktop window. Switching keeps each Line running, and saved tabs reopen on selection after an app restart.
 - **Dory 2.0, to try.** [examples/dory](examples/dory/) is a step-by-step task for a coding agent on a Mac: build llama.cpp with Dory support, serve NVIDIA's Dory 2.0 4B locally, check that it calls tools, then run the memory test and a head-to-head. [`examples/configs/dory-local.json`](examples/configs/dory-local.json) points relay at it.
 - `dory-local.json` has Dory write the code and Codex on a ChatGPT plan verify it. In a smoke test, Dory fixed a bug correctly as the worker but could not deliver a usable verdict as the verifier.

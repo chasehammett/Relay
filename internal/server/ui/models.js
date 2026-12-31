@@ -23,7 +23,7 @@ function viewModels() {
       h("table", { class: "t" }, h("thead", {}, h("tr", {}, h("th", {}, "Agent"), h("th", {}, "Model"), h("th", {}, "Harness"), h("th", {}, "Slots"), h("th", {}))),
         h("tbody", {}, st.agents.map((a) => h("tr", {},
           h("td", {}, h("strong", {}, a.name), h("div", { class: "hint" }, (used[a.name] || ["unused"]).join(", "))),
-          h("td", {}, a.type === "cli" ? h("code", {}, trunc((a.command || []).join(" "), 48)) : [h("code", {}, a.model_id), h("div", { class: "hint" }, a.base_url || a.type)]),
+          h("td", {}, a.type === "cli" ? h("code", {}, trunc((a.command || []).join(" "), 48)) : a.serve ? [h("code", {}, a.serve), h("div", { class: "hint" }, "local model; relay starts it")] : [h("code", {}, a.model_id), h("div", { class: "hint" }, a.base_url || a.type)]),
           h("td", {}, h("span", { class: "tag k-" + (a.type === "cli" ? "human" : a.harness && a.harness !== "relay" ? "gate" : "relay") }, a.type === "cli" ? "cli" : a.harness || "relay"),
             a.context_tokens ? h("div", { class: "hint" }, (a.context_tokens / 1024).toFixed(0) + "K context") : null),
           h("td", {}, a.max_concurrency || "∞"),
@@ -31,16 +31,17 @@ function viewModels() {
     h("div", { class: "panel section" }, h("h2", { style: "margin-bottom: 12px" }, "Roles inside a relay build"),
       h("div", { class: "grid" }, ["planner", "worker", "escalation", "verifier"].map((k) => h("div", {}, h("label", {}, k), roleSel(k)))),
       h("p", { class: "hint" }, "A relay station uses these; its own Worker setting overrides the worker role.")));
-  const right = h("div", { class: "panel section" }, h("h2", {}, "Run on your own hardware"), h("p", { class: "muted" }, "relay picks open-weight models that fit this machine and writes the serving files. It never starts servers for you."));
-  if (!S.hw) add(right, h("button", { class: "primary", onclick: loadHW }, "Check this machine"));
+  const right = h("div", {}, localModelsPanel(), h("div", { class: "panel section" }, h("h2", {}, "Run on your own hardware"), h("p", { class: "muted" }, "relay picks open-weight models that fit this machine and writes the serving files. To have relay start and stop a model, save it under Models on this machine.")));
+  const hwPanel = right.lastChild;
+  if (!S.hw) add(hwPanel, h("button", { class: "primary", onclick: loadHW }, "Check this machine"));
   else {
     const hw = S.hw;
-    add(right, h("p", {}, hw.description),
+    add(hwPanel, h("p", {}, hw.description),
       (hw.hardware.gpus || []).map((g) => h("div", { class: "gpu" }, h("div", {}, g.name, h("div", { class: "bar warm" }, h("i", { style: `width:${Math.min(100, g.mem_gib / 80 * 100)}%` }))), h("code", {}, g.mem_gib + " GiB"))),
       hw.plan_error ? h("p", { class: "err" }, hw.plan_error) : null);
     if (hw.plan) {
       const p = hw.plan;
-      add(right, h("h3", {}, p.backend === "vllm" ? "vLLM: batched, prefix-cached" : "Ollama"),
+      add(hwPanel, h("h3", {}, p.backend === "vllm" ? "vLLM: batched, prefix-cached" : "Ollama"),
         h("table", { class: "t" }, h("tbody", {}, p.servers.map((x) => h("tr", {}, h("td", {}, h("strong", {}, x.agent)), h("td", {}, x.model.name, h("div", { class: "hint" }, x.model.notes)),
           h("td", {}, h("code", {}, x.base_url), h("div", { class: "hint" }, `${x.slots} slots · ${(x.context / 1024).toFixed(0)}K context`)))))),
         (p.notes || []).map((n) => h("p", { class: "hint" }, n)),
@@ -48,11 +49,79 @@ function viewModels() {
         hw.wrote ? h("p", { class: "hint" }, "Wrote " + hw.wrote.join(", ")) : null,
         h("h3", {}, "Then start serving"), p.commands.map((c) => h("pre", { class: "cmd" }, c)));
     }
-    add(right, h("details", { class: "fold" }, h("summary", {}, `All ${hw.catalog.length} models in the catalog`), h("table", { class: "t" }, h("thead", {}, h("tr", {}, h("th", {}, "Model"), h("th", {}, "Ollama"), h("th", {}, "vLLM"))),
+    add(hwPanel, h("details", { class: "fold" }, h("summary", {}, `All ${hw.catalog.length} models in the catalog`), h("table", { class: "t" }, h("thead", {}, h("tr", {}, h("th", {}, "Model"), h("th", {}, "Ollama"), h("th", {}, "vLLM"))),
       h("tbody", {}, hw.catalog.map((m) => h("tr", {}, h("td", {}, m.name, h("div", { class: "hint" }, m.license)),
         h("td", {}, m.ollama_tag ? `${m.ollama_tag} · ${m.ollama_mem_gib} GB` : "–"), h("td", {}, m.vllm_repo ? `${m.vllm_mem_gib} GB VRAM` : "–")))))));
   }
   return h("div", { class: "two" }, left, right);
+}
+// ---------- models on this machine ----------
+// Saved local models with their state, start and stop, "use as an agent",
+// and a scan for model files and servers to save from.
+function localModelsPanel() {
+  if (!S.local) { S.local = { models: [] }; loadLocal(); }
+  const L = S.local;
+  const stateTag = (st) => h("span", { class: "tag k-" + ({ ready: "relay", starting: "gate", external: "agent" }[st] || "human") }, st);
+  const used = (name) => S.state.agents.some((a) => a.serve === name);
+  const rows = L.models.map((m) => h("tr", {},
+    h("td", {}, h("strong", {}, m.name), h("div", { class: "hint" }, (m.model || "").split("/").pop())),
+    h("td", {}, stateTag(m.state), h("div", { class: "hint" }, m.url)),
+    h("td", { class: "nowrap" },
+      m.state === "ready" || m.state === "starting"
+        ? h("button", { class: "small", disabled: m.state === "external", onclick: () => localAct("POST", "/api/local-models/" + encodeURIComponent(m.name) + "/stop", m.name + " stopped") }, "Stop")
+        : h("button", { class: "small primary", disabled: m.state === "external", onclick: () => { m.state = "starting"; paint(); localAct("POST", "/api/local-models/" + encodeURIComponent(m.name) + "/start", "Starting " + m.name); } }, "Start"),
+      " ", h("button", { class: "small", disabled: used(m.name), title: used(m.name) ? "An agent already runs this model" : "Add an agent named " + m.name + " that runs this model",
+        onclick: () => act(() => api("POST", "/api/local-models/" + encodeURIComponent(m.name) + "/use", {}), "Agent " + m.name + " added: pick it for a role or station") }, used(m.name) ? "In use" : "Use as agent"))));
+  const panel = h("div", { class: "panel section" },
+    h("div", { class: "lead" }, h("h2", {}, "Models on this machine"), h("button", { class: "small", onclick: scanLocal }, L.scanning ? "Scanning…" : "Scan this machine")),
+    L.models.length ? h("table", { class: "t" }, h("thead", {}, h("tr", {}, h("th", {}, "Model"), h("th", {}, "State"), h("th", {}))), h("tbody", {}, rows))
+      : h("p", { class: "muted" }, "None saved yet. Scan this machine, then save a model file to have relay start, stop and serve it."),
+    h("p", { class: "hint" }, "An agent that uses a saved model has it started the first time a run needs it. relay only stops servers it started."));
+  if (L.found) add(panel, foundModels(L.found));
+  return panel;
+}
+function foundModels(f) {
+  const out = [h("h3", {}, "Found on this machine")];
+  if (f.servers?.length) out.push(h("p", { class: "hint" }, "Answering now: " + f.servers.map((x) => `${x.url} (${(x.models || []).join(", ") || x.kind})`).join("; ")));
+  if (!f.files?.length) out.push(h("p", { class: "muted" }, "No .gguf model files in the usual folders. Save one with relay models add and a path."));
+  else out.push(h("table", { class: "t" }, h("tbody", {}, f.files.map((x) => h("tr", {},
+    h("td", {}, x.name, h("div", { class: "hint" }, x.path)), h("td", { class: "nowrap" }, (x.size / 1e9).toFixed(1) + " GB"),
+    h("td", {}, savedAs(x.path) ? h("span", { class: "hint" }, "saved as " + savedAs(x.path))
+      : h("button", { class: "small", disabled: !f.binaries?.length, title: f.binaries?.length ? "" : "No llama-server found", onclick: () => saveLocal(x, f.binaries) }, "Save")))))));
+  if (!f.binaries?.length) out.push(h("p", { class: "hint" }, "No llama-server build found; build llama.cpp, or save from the command line with -server."));
+  return out;
+}
+const savedAs = (path) => S.local.models.find((m) => m.model === path)?.name;
+function saveLocal(file, binaries) {
+  const base = file.name.replace(/\.gguf$/i, "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+/, "").slice(0, 40);
+  const name = h("input", { value: base }), port = h("input", { value: "8080", type: "number" }), ctx = h("input", { value: "32768", type: "number" });
+  const server = h("select", {}, binaries.map((b) => h("option", { value: b }, b)));
+  const args = h("input", { value: "", placeholder: "--reasoning on" });
+  modal("Save " + file.name, [
+    h("div", { class: "row grid" }, h("div", {}, h("label", {}, "Name"), name), h("div", {}, h("label", {}, "Port"), port)),
+    h("div", { class: "row grid" }, h("div", {}, h("label", {}, "Context (tokens)"), ctx), h("div", {}, h("label", {}, "Server"), server)),
+    h("div", { class: "row" }, h("label", {}, "More llama-server arguments (space separated)"), args),
+  ], "Save", async () => {
+    const r = await api("POST", "/api/local-models", { name: name.value.trim(), model: file.path, server: server.value, port: +port.value, ctx: +ctx.value, args: args.value.trim() ? args.value.trim().split(/\s+/) : undefined });
+    S.local.models = r.models; toast("Saved " + name.value.trim()); paint();
+  });
+}
+async function loadLocal() {
+  try {
+    S.local.models = (await api("GET", "/api/local-models")).models;
+    paint();
+    clearTimeout(S.local.timer);
+    if (S.local.models.some((m) => m.state === "starting")) S.local.timer = setTimeout(loadLocal, 2000); // watch it load
+  } catch (e) { toast(e.message, true); }
+}
+async function localAct(method, path, ok) {
+  try { await api(method, path, {}); toast(ok); } catch (e) { toast(e.message, true); }
+  loadLocal();
+}
+async function scanLocal() {
+  S.local.scanning = true; paint();
+  try { S.local.found = await api("GET", "/api/local-models/scan"); } catch (e) { toast(e.message, true); }
+  S.local.scanning = false; paint();
 }
 async function loadHW() { try { S.hw = await api("GET", "/api/hardware"); paint(); } catch (e) { toast(e.message, true); } }
 

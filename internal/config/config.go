@@ -74,6 +74,11 @@ type AgentSpec struct {
 	// deployment. It may not set model, messages, tools or max_tokens.
 	ExtraBody map[string]any `json:"extra_body,omitempty"`
 
+	// Serve names a local model profile (relay models add) that this
+	// agent's model runs from: relay starts it the first time a run needs
+	// it, and fills in base_url and model_id when they are empty.
+	Serve string `json:"serve,omitempty"`
+
 	// MaxConcurrency caps calls to this agent in flight at once, across every
 	// role and factory stage that uses it. Set it to the server's slot count
 	// (OLLAMA_NUM_PARALLEL, or vLLM's --max-num-seqs) so relay keeps a local

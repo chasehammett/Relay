@@ -56,6 +56,17 @@ These are the model card's settings, with tool calling on (`--jinja`) and a cont
 
   It must print `"tool_calls"`. If it doesn't, stop here: relay needs tool calls.
 
+**Or let relay run it** instead of keeping a terminal open:
+
+```sh
+relay models add dory -model ~/models/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16.gguf -server ~/llama.cpp-dory/build/bin/llama-server \
+  -port 8080 -ctx 65536 -- -ngl 999 --flash-attn on --no-context-shift --reasoning on \
+  --temp 1.0 --top-p 0.95 --top-k 0 --min-p 0 --override-kv "dory2.num_loops=int:4,dory2.recurrent_kv_cache_mode=str:last_loop"
+relay models start dory
+```
+
+An agent with `"serve": "dory"` then has it started when a run needs it ([USAGE.md](../../docs/USAGE.md#run-models-on-this-machine)).
+
 ## 4. Run the memory test (free)
 
 From a clone of this repository:

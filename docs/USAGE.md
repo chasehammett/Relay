@@ -65,6 +65,36 @@ Experimental, like `relay tune` and `relay spec` below: see [STATUS.md](STATUS.m
 claude mcp add relay -- relay mcp -C /path/to/repo
 ```
 
+## Run models on this machine
+
+`relay models` finds the models on your computer, runs them in the background and tells relay where they are. An agent with `"serve"` has its model started the first time a run needs it, so you never keep a terminal open for it.
+
+```sh
+relay models scan                       # servers answering now, .gguf files, llama-server builds
+relay models add dory -model ~/models/Dory2.0-4B-BF16.gguf -port 8080 -ctx 65536
+relay models use dory -c relay.json -roles worker   # an agent that runs it, started when needed
+relay models ls                         # each model: stopped, starting, ready, exited, or external
+relay models start dory                 # start it now and wait until it has loaded
+relay models logs dory                  # the end of its server log
+relay models stop dory
+```
+
+- **What `scan` checks.**
+  - The usual ports: 8080 (llama.cpp), 8000 (vLLM), 1234 (LM Studio), 11434 (Ollama) and a few neighbours.
+  - The usual folders: `~/models`, llama.cpp's and Hugging Face's caches, LM Studio's folder, and any `~/llama*` folder.
+  - Add your own folders with `-dir`. It never walks the whole home folder.
+- **How a model runs.**
+  - **The command:** `add` saves a profile, and the server runs as `llama-server -m <file> --alias <name> --host 127.0.0.1 --port <port> --ctx-size <ctx> --jinja`. Anything after a bare `--` on the `add` line goes to llama-server as well, such as Dory's loop setting.
+  - **The agent spec:** `use` writes `{"type": "openai", "serve": "dory", ...}`. relay fills in `base_url` and `model_id` from the profile.
+- **Starting.**
+  - The server runs in its own process group, so it keeps running between runs and after relay exits.
+  - `start` waits until the model has loaded (llama.cpp's `/health`). A server that dies shows why, from its log.
+- **Stopping.**
+  - Only servers relay started. A server you started yourself on that port shows as `external`, is used as it is, and is never stopped.
+  - Before signalling a process, relay checks that it is still the one it started.
+- **In the app:** the Models page has the same tools under Models on this machine. You can scan, save a file, start, stop, or "Use as agent".
+- **Where profiles live:** `~/.relay/models` (or `$RELAY_MODELS_DIR`). Starting and stopping works on macOS and Linux; on Windows, relay finds models and uses servers you start yourself.
+
 ## One memory for every assistant
 
 `relay memory` keeps one memory that Claude, ChatGPT, Grok and Gemini all read and write, as a custom MCP connector each app signs in to with your passphrase. CLIs on your machine use it over stdio.

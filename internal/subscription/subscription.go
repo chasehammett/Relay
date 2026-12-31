@@ -171,25 +171,32 @@ var Roles = []string{"planner", "worker", "verifier"}
 // agent, in every role (and any other asked for). The result must still be
 // a valid config, or nothing is written; every other field is kept as it was.
 func AddToConfig(path, name string, spec config.AgentSpec, roles []string, replace bool) (id string, assigned []string, err error) {
+	id = name + "-login"
+	assigned, err = AddAgent(path, id, spec, roles, replace)
+	return id, assigned, err
+}
+
+// AddAgent adds the agent under exactly id and points the given roles at
+// it, with AddToConfig's rules for a missing config and validation.
+func AddAgent(path, id string, spec config.AgentSpec, roles []string, replace bool) (assigned []string, err error) {
 	raw, isNew, err := readRaw(path)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	if isNew {
 		roles = append(append([]string(nil), Roles...), roles...) // the only agent fills every role
 	}
 	for _, r := range roles {
 		if r != "escalation" && !contains(Roles, r) {
-			return "", nil, fmt.Errorf("no role %q; the roles are planner, worker, escalation and verifier", r)
+			return nil, fmt.Errorf("no role %q; the roles are planner, worker, escalation and verifier", r)
 		}
 	}
-	id = name + "-login"
 	if err := setKey(raw, "agents", id, spec, replace, path); err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	for _, r := range roles {
 		if err := setKey(raw, "roles", r, id, true, path); err != nil {
-			return "", nil, err
+			return nil, err
 		}
 		if !contains(assigned, r) {
 			assigned = append(assigned, r)
@@ -197,12 +204,12 @@ func AddToConfig(path, name string, spec config.AgentSpec, roles []string, repla
 	}
 	out, err := json.MarshalIndent(raw, "", "  ")
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	if _, err := config.Parse(out, filepath.Dir(path)); err != nil {
-		return "", nil, fmt.Errorf("the config would not be valid: %w", err)
+		return nil, fmt.Errorf("the config would not be valid: %w", err)
 	}
-	return id, assigned, fileio.WriteAtomic(path, append(out, '\n'), 0o644)
+	return assigned, fileio.WriteAtomic(path, append(out, '\n'), 0o644)
 }
 
 // readRaw reads a config as raw fields, keeping the ones relay does not

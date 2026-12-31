@@ -40,17 +40,8 @@ func (c *Config) validateAgents() error {
 				return fmt.Errorf("agent %s: pre_tool_hook works with relay's harness; a cli agent uses its own hooks", name)
 			}
 		case "bedrock", "openai", "anthropic":
-			if a.ModelID == "" {
-				return fmt.Errorf("agent %s: %s agents need model_id", name, a.Type)
-			}
-			if err := validHarness(name, a); err != nil {
+			if err := validModelAgent(name, a); err != nil {
 				return err
-			}
-			if err := validExtraBody(name, a); err != nil {
-				return err
-			}
-			if len(a.PreToolHook) > 0 && a.Harness != "" && a.Harness != HarnessRelay {
-				return fmt.Errorf("agent %s: pre_tool_hook works with relay's harness, not %s", name, a.Harness)
 			}
 		default:
 			return fmt.Errorf("agent %s: unknown type %q (want cli, bedrock, openai or anthropic)", name, a.Type)
@@ -243,4 +234,24 @@ func ParseClock(s string) (int, error) {
 		return 0, fmt.Errorf("at %q is not a time like 03:30", s)
 	}
 	return h*60 + m, nil
+}
+
+// validModelAgent checks an agent that calls a model API directly.
+func validModelAgent(name string, a AgentSpec) error {
+	if a.Serve != "" && a.Type != "openai" {
+		return fmt.Errorf("agent %s: serve works with openai agents (a local OpenAI-compatible server)", name)
+	}
+	if a.ModelID == "" && a.Serve == "" {
+		return fmt.Errorf("agent %s: %s agents need model_id", name, a.Type)
+	}
+	if err := validHarness(name, a); err != nil {
+		return err
+	}
+	if err := validExtraBody(name, a); err != nil {
+		return err
+	}
+	if len(a.PreToolHook) > 0 && a.Harness != "" && a.Harness != HarnessRelay {
+		return fmt.Errorf("agent %s: pre_tool_hook works with relay's harness, not %s", name, a.Harness)
+	}
+	return nil
 }

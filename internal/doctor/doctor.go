@@ -10,6 +10,7 @@ package doctor
 import (
 	"context"
 	"fmt"
+	"github.com/chasehammett/relay/internal/localmodels"
 	"net/http"
 	"os"
 	"os/exec"
@@ -214,9 +215,41 @@ func checkAgent(ctx context.Context, name string, a config.AgentSpec, env Env) C
 		}
 		c.Status, c.Detail = OK, "credentials found; model "+a.ModelID
 	case "openai":
+		if a.Serve != "" {
+			return checkServed(ctx, c, a)
+		}
 		return checkOpenAI(ctx, c, a, env)
 	case "anthropic":
 		return checkAnthropic(c, a, env)
+	}
+	return c
+}
+
+// checkServed checks an agent that runs its own local model: the profile
+// exists and its files are there. A stopped model is fine: relay starts it
+// when a run needs it.
+func checkServed(ctx context.Context, c Check, a config.AgentSpec) Check {
+	st, err := localmodels.Open("").Status(ctx, a.Serve)
+	if err != nil {
+		c.Status, c.Detail, c.Fix = Fail, clip.Line(err.Error(), 0), "add it with relay models add "+a.Serve+" -server <llama-server> -model <file.gguf> -port 8080"
+		return c
+	}
+	for _, f := range []string{st.Server, st.Model} {
+		if f == "" || len(st.Command) > 0 {
+			continue
+		}
+		if _, err := os.Stat(f); err != nil {
+			c.Status, c.Detail, c.Fix = Fail, "model "+a.Serve+": "+f+" is missing", "fix it with relay models add "+a.Serve+" (same name, new paths)"
+			return c
+		}
+	}
+	switch st.State {
+	case localmodels.Ready, localmodels.External:
+		c.Status, c.Detail = OK, fmt.Sprintf("model %s running at %s", a.Serve, st.URL)
+	case localmodels.Starting:
+		c.Status, c.Detail = OK, fmt.Sprintf("model %s is loading at %s", a.Serve, st.URL)
+	default:
+		c.Status, c.Detail = OK, fmt.Sprintf("model %s is stopped; relay starts it when a run needs it", a.Serve)
 	}
 	return c
 }

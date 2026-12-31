@@ -8,6 +8,7 @@ package config
 import (
 	"context"
 	"fmt"
+	"github.com/chasehammett/relay/internal/localmodels"
 	"maps"
 	"os"
 	"slices"
@@ -33,6 +34,13 @@ func agentTimeout(s AgentSpec) time.Duration {
 // same wall-clock limit per call (timeout_minutes, default 30): CLI agents
 // enforce it on their process group, API agents through Timed.
 func Build(ctx context.Context, name string, s AgentSpec) (agent.Agent, error) {
+	if s.Serve != "" {
+		p, err := localmodels.Ensure(ctx, s.Serve)
+		if err != nil {
+			return nil, fmt.Errorf("agent %s: model %s: %w", name, s.Serve, err)
+		}
+		s = served(s, p)
+	}
 	a, err := build(ctx, name, s)
 	if err != nil {
 		return nil, err
@@ -65,6 +73,20 @@ func build(ctx context.Context, name string, s AgentSpec) (agent.Agent, error) {
 			AllowShell: s.AllowShell, ShellEnv: s.ShellEnv, PreToolHook: s.PreToolHook, ContextTokens: s.ContextTokens, MaxChecks: s.MaxChecks}, nil
 	}
 	return nil, fmt.Errorf("agent %s: unknown type %q", name, s.Type)
+}
+
+// served fills an agent's address and model from the profile it serves.
+func served(s AgentSpec, p localmodels.Profile) AgentSpec {
+	if s.BaseURL == "" {
+		s.BaseURL = p.URL() + "/v1"
+	}
+	if s.ModelID == "" {
+		s.ModelID = p.ModelID()
+	}
+	if s.Provider == "" {
+		s.Provider = "llamacpp"
+	}
+	return s
 }
 
 // apiKey reads an agent's key from the environment; an empty keyEnv means

@@ -15,6 +15,7 @@ import (
 	"crypto/subtle"
 	"embed"
 	"errors"
+	"github.com/chasehammett/relay/internal/localmodels"
 	"io/fs"
 	"net"
 	"net/http"
@@ -35,6 +36,9 @@ type Server struct {
 	F       *factory.Foreman
 	Token   string // required on /api when set
 	Desktop bool   // allow the native app shell to frame a token-protected loopback panel
+	// Models is where local model profiles live; nil means the user's
+	// (~/.relay/models). Tests set their own.
+	Models *localmodels.Store
 	// Detect inspects the machine for the models page; tests replace it.
 	Detect func(context.Context) models.Hardware
 
@@ -68,6 +72,12 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PUT /api/config/agents/{name}", s.putAgent)
 	api.HandleFunc("DELETE /api/config/agents/{name}", s.deleteAgent)
 	api.HandleFunc("PUT /api/config/roles", s.putRoles)
+	api.HandleFunc("GET /api/local-models", s.listLocalModels)
+	api.HandleFunc("GET /api/local-models/scan", s.scanLocalModels)
+	api.HandleFunc("POST /api/local-models", s.addLocalModel)
+	api.HandleFunc("POST /api/local-models/{name}/start", s.startLocalModel)
+	api.HandleFunc("POST /api/local-models/{name}/stop", s.stopLocalModel)
+	api.HandleFunc("POST /api/local-models/{name}/use", s.useLocalModel)
 	api.HandleFunc("GET /api/items/{id}/diff", s.itemDiff)
 	api.HandleFunc("GET /api/items/{id}/activity", s.itemActivity)
 	api.HandleFunc("GET /api/items/{id}/verification", s.itemVerification)

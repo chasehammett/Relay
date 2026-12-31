@@ -44,6 +44,9 @@ One agent in your checkout:
   relay agent [-agent name] [-check cmd] [-shell] ["task"]  relay's harness on an open model (or any agent); no task: a prompt
               [-plan]                                      read-only: answer with a plan, change nothing
 
+Local models:
+  relay models scan|add|ls|start|stop|logs|use|rm      find models on this machine, run them, hand them to agents
+
 Run it as a software factory:
   relay setup  [-backend vllm|ollama] [-write]            pick open-weight models for this machine and wire them in
   relay serve  [-c relay.json] [-addr 127.0.0.1:7070]     run the line with the web control panel
@@ -103,6 +106,7 @@ var commands = map[string]func(ctx context.Context, args []string) error{
 	"pr":      cmdPR,
 	"mcp":     cmdMCP,
 	"memory":  cmdMemory,
+	"models":  cmdModels,
 	"spec":    func(_ context.Context, a []string) error { return cmdSpec(a) },
 	"mine":    cmdMine,
 	"eval":    cmdEval,
