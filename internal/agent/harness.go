@@ -62,14 +62,23 @@ type chatModel interface {
 // HarnessStats says what the loop did; relay agent prints it and tests
 // measure the harness with it.
 type HarnessStats struct {
-	Turns        int `json:"turns"`
-	ToolCalls    int `json:"tool_calls"`
-	ToolErrors   int `json:"tool_errors"`
-	Repaired     int `json:"repaired"`    // tool calls recovered from text or broken JSON
-	Truncated    int `json:"truncated"`   // replies cut off by the output limit
-	Compactions  int `json:"compactions"` // times the conversation was shrunk
-	Edits        int `json:"edits"`       // successful write_file and edit_file calls
-	Checks       int `json:"checks"`      // check runs before finishing
+	Turns       int `json:"turns"`
+	ToolCalls   int `json:"tool_calls"`
+	ToolErrors  int `json:"tool_errors"`
+	Repaired    int `json:"repaired"`    // tool calls recovered from text or broken JSON
+	Truncated   int `json:"truncated"`   // replies cut off by the output limit
+	Compactions int `json:"compactions"` // times the conversation was shrunk
+	// Summaries and Drops count compactions that lost the conversation:
+	// replaced by the model's notes, or (when the notes call failed) cut
+	// to the newest exchanges. Rereads counts reads of a file already read
+	// twice; WrapUps counts read-only calls asked for their answer after
+	// losing their context too often.
+	Summaries    int `json:"summaries,omitempty"`
+	Drops        int `json:"drops,omitempty"`
+	Rereads      int `json:"rereads,omitempty"`
+	WrapUps      int `json:"wrap_ups,omitempty"`
+	Edits        int `json:"edits"`  // successful write_file and edit_file calls
+	Checks       int `json:"checks"` // check runs before finishing
 	ChecksFailed int `json:"checks_failed"`
 	Retries      int `json:"retries,omitempty"`  // turns retried in place after a transient error
 	Required     int `json:"required,omitempty"` // follow-ups for an answer missing what the caller needs
@@ -94,6 +103,7 @@ type HarnessStats struct {
 
 	failed    map[string]int  // failed calls by tool and arguments, this run
 	contracts map[string]bool // CONTEXT.md files already shown this run
+	reads     readLog         // read_file calls per file (rereads.go)
 }
 
 // HarnessEvent is one step of the loop, for live display (relay agent).
@@ -194,10 +204,9 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 
 	partial := "" // a final answer cut off at the output limit, waiting for its continuation
 	for turn := 0; turn < maxTurns; turn++ {
-		if cw.over(msgs) {
-			msgs = h.compact(ctx, m, msgs, cw, st, &res, emit)
-		}
-		t, err := h.turnRetrying(ctx, m, system, msgs, tools, st, emit)
+		var turnTools []toolSpec
+		msgs, turnTools = h.shrink(ctx, m, req, msgs, cw, st, &res, tools, emit)
+		t, err := h.turnRetrying(ctx, m, system, msgs, turnTools, st, emit)
 		if err != nil {
 			if !askAgainAfterRejection(err, st, turn+1 < maxTurns, emit) {
 				return finish(fmt.Errorf("agent %s: %w", h.name, err))
@@ -240,6 +249,21 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		return finish(nil)
 	}
 	return finish(fmt.Errorf("agent %s: %w (%d)", h.name, ErrTurnLimit, maxTurns))
+}
+
+// shrink compacts the conversation when it is over the window, and returns
+// it with the tools for the next turn: none when a read-only call that
+// keeps losing its context is asked for its answer (rereads.go).
+func (h harness) shrink(ctx context.Context, m chatModel, req Request, msgs []hMsg, cw *contextWindow, st *HarnessStats, res *Result, tools []toolSpec, emit func(HarnessEvent)) ([]hMsg, []toolSpec) {
+	if !cw.over(msgs) {
+		return msgs, tools
+	}
+	lost := st.lostContext()
+	msgs = h.compact(ctx, m, msgs, cw, st, res, emit)
+	if !req.ReadOnly || st.lostContext() == lost || st.lostContext() < maxLostContext {
+		return msgs, tools
+	}
+	return wrapUp(msgs, tools, st, emit)
 }
 
 // carry keeps an answer cut off at the output limit, so the reply that
@@ -306,6 +330,7 @@ func (h harness) runCalls(ctx context.Context, req Request, t hTurn, tools []too
 		} else {
 			st.callWorked(n)
 			text += st.contractNote(req.Dir, n, c.Args)
+			text += st.noteRead(n, c.Args)
 		}
 		st.ToolCalls++
 		if repaired {

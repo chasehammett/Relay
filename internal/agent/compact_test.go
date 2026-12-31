@@ -70,7 +70,7 @@ func TestCompactSteps(t *testing.T) {
 	}
 	// A window too small for even one exchange keeps only the task.
 	tiny := &contextWindow{tokens: 1}
-	if got := dropOldest(bigConversation(3), tiny); len(got) != 1 || !strings.Contains(got[0].Text, "Check the files on disk") {
+	if got := dropOldest(bigConversation(3), tiny, ""); len(got) != 1 || !strings.Contains(got[0].Text, "Earlier steps were dropped") {
 		t.Errorf("tiny window: %+v", got)
 	}
 	if st.Compactions != 4 {

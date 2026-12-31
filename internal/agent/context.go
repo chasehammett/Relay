@@ -103,12 +103,33 @@ func (h harness) compact(ctx context.Context, m chatModel, msgs []hMsg, w *conte
 	summary, err := h.summarize(ctx, m, msgs, res)
 	if err != nil || strings.TrimSpace(summary) == "" {
 		// Without a summary, keep the task and the newest exchanges.
+		st.Drops++
 		emit(HarnessEvent{Kind: "compact", Detail: "summary failed; dropped the oldest exchanges", Err: true})
-		return dropOldest(msgs, w)
+		return dropOldest(msgs, w, st.readList())
 	}
+	st.Summaries++
 	emit(HarnessEvent{Kind: "compact", Detail: fmt.Sprintf("summarised progress: ~%d tokens -> ~%d", before, (len(msgs[0].Text)+len(summary))/charsPerToken)})
-	return []hMsg{{Role: "user", Text: msgs[0].Text +
-		"\n\n## Your progress so far\n\nThe conversation was compacted to fit your context window. These are your own notes on what you have done; the files on disk reflect it. Continue the task from here.\n\n" + summary}}
+	// The notes replace any earlier ones: the model wrote them with the
+	// earlier notes in view.
+	return []hMsg{{Role: "user", Text: taskOnly(msgs[0].Text) + progressHead + progressIntro + summary + st.readList()}}
+}
+
+const (
+	progressHead  = "\n\n## Your progress so far\n\n"
+	progressIntro = "The conversation was compacted to fit your context window. These are your own notes on what you have done and found. Files you changed are on disk as you left them; files you only read are listed below, and what you learned from them is in your notes. Continue the task from here.\n\n"
+	droppedHead   = "\n\n[Earlier steps were dropped to fit your context window."
+	droppedNote   = droppedHead + " Files you changed are on disk as you left them; files you have already read are listed below. Continue from the newest steps.]"
+)
+
+// taskOnly is the task message without what earlier compactions added.
+func taskOnly(text string) string {
+	text = withoutReadList(text)
+	for _, head := range []string{progressHead, droppedHead} {
+		if i := strings.Index(text, head); i >= 0 {
+			text = text[:i]
+		}
+	}
+	return text
 }
 
 // elide replaces old tool results and old write_file contents with a short
@@ -123,7 +144,7 @@ func elide(msgs []hMsg) []hMsg {
 		case "tool":
 			seen++
 			if seen > keepRecent && len(out[i].Text) > 300 {
-				out[i].Text = out[i].Text[:200] + fmt.Sprintf("\n[... %d characters elided to save context; call the tool again if you need them]", len(out[i].Text)-200)
+				out[i].Text = out[i].Text[:200] + fmt.Sprintf("\n[... %d characters elided to save context; read it again only if you need the exact text]", len(out[i].Text)-200)
 			}
 		case "assistant":
 			if seen > keepRecent {
@@ -158,7 +179,8 @@ func elideCallArgs(calls []hCall) []hCall {
 }
 
 const summaryPrompt = `Stop working for a moment. Your context window is nearly full, so the conversation will be replaced by your notes. Write those notes now, in Markdown, under these headings:
-- Done: files created or changed, and what each change does.
+- Done: files created or changed, and what each change does. Write "none" if you only read.
+- Findings: what you concluded from what you read, with the evidence (file and what it shows). For a review or a plan, what holds, what is wrong, and your verdict so far. These notes are all you will keep of what you read.
 - Learned: facts about the code you will need (file paths, function names, how things fit together, commands that work).
 - Still to do: the remaining steps, in order.
 - Problems: failing tests or errors not yet fixed, with the exact message.
@@ -178,16 +200,23 @@ func (h harness) summarize(ctx context.Context, m chatModel, msgs []hMsg, res *R
 }
 
 // dropOldest keeps the task and as many of the newest whole exchanges (an
-// assistant turn and its tool results) as fit.
-func dropOldest(msgs []hMsg, w *contextWindow) []hMsg {
+// assistant turn and its tool results) as fit. The task message keeps
+// any notes it had, says what was dropped once, and ends with the current
+// list of files already read.
+func dropOldest(msgs []hMsg, w *contextWindow, reads string) []hMsg {
+	task := withoutReadList(msgs[0].Text)
+	if i := strings.Index(task, droppedHead); i >= 0 {
+		task = task[:i]
+	}
+	head := hMsg{Role: "user", Text: task + droppedNote + reads}
 	for cut := 1; cut < len(msgs); cut++ {
 		if msgs[cut].Role != "assistant" {
 			continue
 		}
-		kept := append([]hMsg{{Role: "user", Text: msgs[0].Text + "\n\n[Earlier steps were dropped to fit your context window. The files on disk reflect your work so far; check them before continuing.]"}}, msgs[cut:]...)
+		kept := append([]hMsg{head}, msgs[cut:]...)
 		if !w.over(kept) {
 			return kept
 		}
 	}
-	return []hMsg{{Role: "user", Text: msgs[0].Text + "\n\n[Earlier steps were dropped to fit your context window. Check the files on disk for your work so far.]"}}
+	return []hMsg{head}
 }

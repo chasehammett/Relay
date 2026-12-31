@@ -42,7 +42,9 @@ When repair fails, the model gets the tool's argument names back. Tool and argum
 
 **Context** (`context.go`). The harness tracks how full the window is, starting from the server's own prompt-token count. Near two thirds full it acts in two steps:
 - It replaces old tool output and old file contents in write and edit calls with a short note. The newest four results stay whole, and every call stays paired with its result, so the conversation stays valid for every API.
-- If the window is still too full, it asks the model for notes (done, learned, still to do, problems). It then continues from the task plus those notes. If the summary call fails, it keeps the task and the newest exchanges that fit.
+- If the window is still too full, it asks the model for notes (done, findings, learned, still to do, problems). It then continues from the task plus those notes, which replace any earlier ones. If the summary call fails, it keeps the task and the newest exchanges that fit.
+- Every compaction ends the task message with one current list of the files already read, so a call that only reads (a review, a plan) still knows what it covered. Reading the same file a third time gets a note that the notes already cover it, and editing a file resets its count.
+- A read-only call that loses its conversation `maxLostContext` (3) times is asked for its answer. Right after a summary the conversation is one message, so the next turn is sent with no tools. Otherwise the request rides on the newest message, so every tool call keeps its result. Calls that change code are never cut short this way.
 
 No single tool result may take more than a quarter of the window. Set `context_tokens` to the server's real window. `relay setup` does this: it starts vLLM with `--max-model-len` and Ollama with `OLLAMA_CONTEXT_LENGTH`, because Ollama defaults to a 4K context below 24 GiB of VRAM and silently cuts longer prompts.
 
@@ -56,7 +58,7 @@ No single tool result may take more than a quarter of the window. Set `context_t
 
 **Team tools.** A request with a `Team` gets three more tools: `team_post`, `team_read` and `ask_teammate`. Read-only calls get them too, since they change no code. Writing a file claims it on the channel; if a teammate holds it, the tool result says who. After every turn with tool calls, the teammates' new messages are appended to the last tool result, so the model sees them before its next step without spending a turn. See [TEAM.md](TEAM.md) (`TestHarnessTeamTools`).
 
-**Stats.** Every call reports `HarnessStats`: turns, tool calls, tool errors, repairs, truncations, compactions, edits, check runs, in-place retries and required follow-ups. `relay agent` prints them.
+**Stats.** Every call reports `HarnessStats`: turns, tool calls, tool errors, repairs, truncations, compactions (with how many were summaries or drops), rereads, wrap-ups, edits, check runs, in-place retries and required follow-ups. `relay agent` prints them.
 
 ## Other harnesses on the same model
 
@@ -167,6 +169,7 @@ An `anthropic` agent calls `POST /v1/messages` with `x-api-key` and `anthropic-v
 - `TestHarnessRecoversAndFinishes`: one loop through text calls, an unknown tool, broken JSON, an aliased edit and a truncated reply.
 - `TestChecksRunBeforeFinishing`: a failing check is fixed inside the call, and no edits means no check.
 - `TestCompactionKeepsALongTaskInsideTheWindow`: no turn is sent over the window, and the model's notes carry the task on.
+- `TestReadOnlyLoopIsAskedForItsAnswer`: a read-only call whose notes forget what it read is asked for its answer instead of reading until the turn limit.
 - `TestConverseMessagesAlternate`: Bedrock's alternating roles survive tool results followed by check feedback.
 - `TestEditFile`, `TestSearchTools`, `TestToolCallsFromText`, `TestParseArgsRepairs`: the tools and the repair rules.
 - `TestWorkersCanRunTheGatesInsideTheirCall`: the pipeline hands workers, and only workers, the gates.

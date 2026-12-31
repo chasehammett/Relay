@@ -6,6 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor r
 
 ### Fixed
 - A verdict station rejected answers in its own playbook's format. A line that only mentions the verdict ("**Verdict reasoning:** ...", a "## Verdict" heading) stopped the reader before the real `VERDICT: PASS` line, so every plan-review in that format failed with "the answer has no VERDICT line". Such lines are now prose; "Final verdict:" and an en or em dash separator are read too. An unclear verdict line is still never a pass. The plan-review playbook's line is now "Reasoning".
+- A read-only call (a review, a plan) on a small model could read the same files until the turn limit: each compaction lost what it had read, since its notes were built around files changed, and the note said "the files on disk reflect it". Compactions now carry one list of the files already read, the notes ask for findings, the third read of a file is told the notes cover it, and a read-only call that loses its context three times is asked for its answer. New stats: summaries, drops, rereads, wrap_ups.
 - A CLI agent (Codex, Claude Code) whose answer has no verdict, or whose split is unusable, is asked once more with its previous answer instead of failing the visit. relay's own harness already asked inside the call; a CLI agent only returns its final text.
 
 ## v0.22.0
