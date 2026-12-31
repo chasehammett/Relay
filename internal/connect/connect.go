@@ -53,7 +53,7 @@ var Providers = []Provider{
 	{ID: "claude", Name: "Claude (Claude Code)", Kind: KindPlan, Bills: "your Claude plan", Login: "claude auth login"},
 	{ID: "openai", Name: "OpenAI API", Kind: KindKey, Bills: "per token", KeyEnv: "OPENAI_API_KEY", KeyURL: "https://platform.openai.com/api-keys", BaseURL: config.DefaultOpenAIURL},
 	{ID: "anthropic", Name: "Anthropic API", Kind: KindKey, Bills: "per token", KeyEnv: "ANTHROPIC_API_KEY", KeyURL: "https://console.anthropic.com/settings/keys", BaseURL: "https://api.anthropic.com/v1"},
-	{ID: "gemini", Name: "Google Gemini", Kind: KindKey, Bills: "per token (free tier in AI Studio)", KeyEnv: "GEMINI_API_KEY", KeyURL: "https://aistudio.google.com/apikey", BaseURL: "https://generativelanguage.googleapis.com/v1beta/openai"},
+	{ID: "gemini", Name: "Google Gemini", Kind: KindKey, Bills: "per token (Google may require billing)", KeyEnv: "GEMINI_API_KEY", KeyURL: "https://aistudio.google.com/apikey", BaseURL: "https://generativelanguage.googleapis.com/v1beta/openai"},
 	{ID: "xai", Name: "xAI Grok", Kind: KindKey, Bills: "per token", KeyEnv: "XAI_API_KEY", KeyURL: "https://console.x.ai", BaseURL: "https://api.x.ai/v1"},
 	{ID: "openrouter", Name: "OpenRouter", Kind: KindKey, Bills: "per token, many providers", KeyEnv: "OPENROUTER_API_KEY", KeyURL: "https://openrouter.ai/keys", BaseURL: "https://openrouter.ai/api/v1"},
 	{ID: "aws", Name: "AWS Bedrock", Kind: KindAWS, Bills: "your AWS account, per token", Model: "global.amazon.ergo-1.0", Login: "aws login"},

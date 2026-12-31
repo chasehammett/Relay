@@ -128,3 +128,37 @@ func TestAgentStationRetriesTransientErrors(t *testing.T) {
 		t.Errorf("a 400 is not retried within a visit: %s after %d calls over 3 visits", got.Status, len(picky.prompts))
 	}
 }
+
+// With auto_fallback, a station whose agent is refused (a 403 for billing)
+// moves to the cheapest other agent: a plan or local agent before a paid
+// one. Without it, the item fails as before.
+func TestAutoFallbackPicksCheapest(t *testing.T) {
+	bp := config.Factory{Stages: []config.Stage{{Name: "plan-review", Kind: config.StageAgent, Agent: "gemini"}}}
+	refused := func(int, agent.Request) (string, error) {
+		return "", &agent.HTTPError{Status: 403, Body: "The Gemini API free tier is not available for this project."}
+	}
+	answer := func(int, agent.Request) (string, error) { return "the review", nil }
+	gemini, pricey, plan := &scripted{answer: refused}, &scripted{answer: answer}, &scripted{answer: answer}
+	r := newRig(t, bp, map[string]*scripted{"gemini": gemini, "pricey": pricey, "codex-login": plan})
+	r.f.cfg.Agents["gemini"] = config.AgentSpec{Type: "openai", ModelID: "g", PriceInPerMTok: 0.3, PriceOutPerMTok: 2.5}
+	r.f.cfg.Agents["pricey"] = config.AgentSpec{Type: "openai", ModelID: "p", PriceInPerMTok: 3, PriceOutPerMTok: 15}
+	r.f.cfg.Resilience.AutoFallback = true
+	it, _ := r.f.Add("x", "")
+	if err := r.idle(t); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := r.f.Store.Get(it.ID)
+	if got.Status != Done {
+		t.Fatalf("status %s: %s", got.Status, got.Reason)
+	}
+	if a := got.History[0].Agent; a == "pricey" || a == "gemini" || len(pricey.prompts) != 0 {
+		t.Errorf("answered by %q (pricey asked %d times): a free agent comes before a paid one", a, len(pricey.prompts))
+	}
+
+	r2 := newRig(t, bp, map[string]*scripted{"gemini": &scripted{answer: refused}, "codex-login": &scripted{answer: answer}})
+	it2, _ := r2.f.Add("x", "")
+	_ = r2.idle(t)
+	if got, _ := r2.f.Store.Get(it2.ID); got.Status != Failed {
+		t.Errorf("without auto_fallback the refused station fails, got %s", got.Status)
+	}
+}

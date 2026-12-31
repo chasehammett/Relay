@@ -149,12 +149,31 @@ func buildAnthropic(name string, s AgentSpec) (agent.Agent, error) {
 type RoleAgents struct {
 	Planner, Worker, Escalation, Verifier agent.Agent
 	Fallbacks                             map[string]agent.Agent
+	// FallbackOrder is resilience.auto_fallback's candidates, cheapest
+	// first, each built only if a call falls back to it. Empty when off.
+	FallbackOrder []agent.Agent
 	// Pool is the set of workers tasks are spread across; it always contains
 	// at least Worker. Routes maps a planner difficulty to a worker.
 	Pool   []agent.Agent
 	Routes map[string]agent.Agent
 	// Advisors are the team's advisors by name (team.advisors).
 	Advisors map[string]agent.Agent
+}
+
+// lazyOrder is the auto-fallback candidates. An agent already built is
+// shared; the rest are built only when a call reaches them, through the
+// same builder, so they still share one instance afterwards.
+func (b *roleBuilder) lazyOrder() []agent.Agent {
+	var out []agent.Agent
+	for _, name := range b.cfg.FallbackOrder() {
+		if a, ok := b.built[name]; ok && a != nil {
+			out = append(out, a)
+			continue
+		}
+		name := name
+		out = append(out, &agent.Lazy{ID: name, Build: func() (agent.Agent, error) { return b.buildOne(name) }})
+	}
+	return out
 }
 
 // BuildRoles constructs each named agent once and assigns it to its roles.
@@ -170,7 +189,7 @@ type AgentFactory func(name string, build func() (agent.Agent, error)) (agent.Ag
 // BuildRolesWith is BuildRoles with a custom factory; nil means Build.
 func BuildRolesWith(ctx context.Context, c *Config, factory AgentFactory) (RoleAgents, error) {
 	c.ApplySandbox()
-	b := &roleBuilder{ctx: ctx, cfg: c, built: map[string]agent.Agent{}, factory: factory}
+	b := &roleBuilder{ctx: ctx, cfg: c, built: map[string]agent.Agent{}, factory: factory, lock: &sync.Mutex{}}
 	return b.roles()
 }
 
@@ -185,7 +204,9 @@ type Builder struct {
 // NewBuilder returns a Builder for c; factory may be nil.
 func NewBuilder(ctx context.Context, c *Config, factory AgentFactory) *Builder {
 	c.ApplySandbox()
-	return &Builder{b: &roleBuilder{ctx: ctx, cfg: c, built: map[string]agent.Agent{}, factory: factory}}
+	bl := &Builder{}
+	bl.b = &roleBuilder{ctx: ctx, cfg: c, built: map[string]agent.Agent{}, factory: factory, lock: &bl.mu}
+	return bl
 }
 
 // Get returns the named agent, building it on first use.
@@ -226,6 +247,9 @@ func (b *roleBuilder) roles() (RoleAgents, error) {
 	if len(r.Pool) == 0 {
 		r.Pool = []agent.Agent{r.Worker}
 	}
+	if c.Resilience.AutoFallback {
+		r.FallbackOrder = b.lazyOrder()
+	}
 	return r, b.err
 }
 
@@ -237,6 +261,24 @@ type roleBuilder struct {
 	built   map[string]agent.Agent
 	err     error
 	factory AgentFactory
+	// lock guards a fallback built while a run is going: the Builder's own
+	// mutex when there is one, so Get and a late build never race.
+	lock sync.Locker
+}
+
+// buildOne builds (or returns) one agent for a lazy fallback.
+func (b *roleBuilder) buildOne(name string) (agent.Agent, error) {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	saved := b.err
+	b.err = nil
+	a := b.get(name)
+	err := b.err
+	b.err = saved
+	if err == nil && a == nil {
+		err = fmt.Errorf("unknown agent %q", name)
+	}
+	return a, err
 }
 
 func (b *roleBuilder) get(name string) agent.Agent {

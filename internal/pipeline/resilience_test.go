@@ -197,3 +197,18 @@ func TestSilentNoopWorkerIsEscalated(t *testing.T) {
 		}
 	}
 }
+
+// The auto-fallback order follows the explicit fallbacks and skips agents
+// already in the chain.
+func TestChainAddsFallbackOrder(t *testing.T) {
+	mk := func(n string) agent.Agent { return &agent.Func{ID: n} }
+	a, b, c, d := mk("a"), mk("b"), mk("c"), mk("d")
+	p := &Pipeline{Fallbacks: map[string]agent.Agent{"a": b}, FallbackOrder: []agent.Agent{c, b, a, d}}
+	var names []string
+	for _, x := range p.chain(a) {
+		names = append(names, x.Name())
+	}
+	if got := strings.Join(names, " "); got != "a b c d" {
+		t.Errorf("chain %q, want a b c d", got)
+	}
+}

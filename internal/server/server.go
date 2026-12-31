@@ -72,6 +72,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PUT /api/config/agents/{name}", s.putAgent)
 	api.HandleFunc("DELETE /api/config/agents/{name}", s.deleteAgent)
 	api.HandleFunc("PUT /api/config/roles", s.putRoles)
+	api.HandleFunc("PUT /api/config/auto-fallback", s.putAutoFallback)
 	api.HandleFunc("GET /api/local-models", s.listLocalModels)
 	api.HandleFunc("GET /api/local-models/scan", s.scanLocalModels)
 	api.HandleFunc("POST /api/local-models", s.addLocalModel)

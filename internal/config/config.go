@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/chasehammett/relay/internal/agent"
@@ -262,6 +263,11 @@ type Resilience struct {
 	// Fallbacks maps an agent to the agent used when it keeps failing,
 	// e.g. {"ergo": "claude"}. Chains are followed; cycles are rejected.
 	Fallbacks map[string]string `json:"fallbacks,omitempty"`
+	// AutoFallback, when an agent fails (a refused key, a plan limit, a
+	// server that is down), tries the config's other agents, cheapest
+	// first: plans and local models, then API models by price. Explicit
+	// fallbacks come first. budget_usd still caps the spend.
+	AutoFallback bool `json:"auto_fallback,omitempty"`
 }
 
 // Retries returns the configured call retries, or the default.
@@ -369,4 +375,46 @@ func (c *Config) defaults() {
 	if c.MaxFixTasks <= 0 {
 		c.MaxFixTasks = 10
 	}
+}
+
+// FallbackOrder is every agent, cheapest first, for auto_fallback: coding
+// CLIs on a plan and local models (no charge per call), then API models by
+// price per million tokens, and last those with no price set, since their
+// cost is unknown. Ties keep name order.
+func (c *Config) FallbackOrder() []string {
+	type ranked struct {
+		name string
+		tier int
+		cost float64
+	}
+	var all []ranked
+	for name, a := range c.Agents {
+		r := ranked{name: name, tier: 2, cost: a.PriceInPerMTok + a.PriceOutPerMTok}
+		switch {
+		case a.Type == "cli" || a.Serve != "" || isLocalURL(a.BaseURL):
+			r.tier, r.cost = 0, 0
+		case r.cost > 0:
+			r.tier = 1
+		}
+		all = append(all, r)
+	}
+	sort.Slice(all, func(i, j int) bool {
+		if all[i].tier != all[j].tier {
+			return all[i].tier < all[j].tier
+		}
+		if all[i].cost != all[j].cost {
+			return all[i].cost < all[j].cost
+		}
+		return all[i].name < all[j].name
+	})
+	out := make([]string, len(all))
+	for i, r := range all {
+		out[i] = r.name
+	}
+	return out
+}
+
+func isLocalURL(u string) bool {
+	u = strings.ToLower(u)
+	return strings.Contains(u, "://localhost") || strings.Contains(u, "://127.0.0.1") || strings.Contains(u, "://[::1]")
 }

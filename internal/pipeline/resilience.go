@@ -192,12 +192,19 @@ func (p *Pipeline) chain(a agent.Agent) []agent.Agent {
 	for cur := a; ; {
 		next, ok := p.Fallbacks[cur.Name()]
 		if !ok || next == nil || seen[next.Name()] {
-			return out
+			break
 		}
 		out = append(out, next)
 		seen[next.Name()] = true
 		cur = next
 	}
+	for _, next := range p.FallbackOrder { // the rest, cheapest first
+		if next != nil && !seen[next.Name()] {
+			out = append(out, next)
+			seen[next.Name()] = true
+		}
+	}
+	return out
 }
 
 // backoff doubles from the configured base, with up to 50% jitter so parallel

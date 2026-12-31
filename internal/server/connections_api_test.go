@@ -54,3 +54,20 @@ func TestConnectionsAPI(t *testing.T) {
 		t.Errorf("agent not written right, or the key leaked:\n%s", s)
 	}
 }
+
+func TestAutoFallbackSwitch(t *testing.T) {
+	ts, _, cfgPath := setup(t, "tok")
+	if code, out := do(t, ts, "tok", "PUT", "/api/config/auto-fallback", `{"on":true}`); code != 200 {
+		t.Fatalf("on: %d %v", code, out)
+	}
+	if b, _ := os.ReadFile(cfgPath); !strings.Contains(string(b), `"auto_fallback": true`) && !strings.Contains(string(b), `"auto_fallback":true`) {
+		t.Errorf("not written:\n%s", b)
+	}
+	if _, st := do(t, ts, "tok", "GET", "/api/state", ""); st["auto_fallback"] != true {
+		t.Errorf("state does not show it: %v", st["auto_fallback"])
+	}
+	do(t, ts, "tok", "PUT", "/api/config/auto-fallback", `{"on":false}`)
+	if b, _ := os.ReadFile(cfgPath); strings.Contains(string(b), "auto_fallback") {
+		t.Errorf("still there after turning it off:\n%s", b)
+	}
+}

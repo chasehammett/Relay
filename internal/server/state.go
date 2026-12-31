@@ -45,6 +45,8 @@ type stateReply struct {
 	// Desktop is true inside the desktop app, where the page asks relay to
 	// open links and copy text (a frame cannot).
 	Desktop bool `json:"desktop,omitempty"`
+	// AutoFallback is resilience.auto_fallback.
+	AutoFallback bool `json:"auto_fallback,omitempty"`
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +63,7 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, stateReply{Stopped: stopped, Why: why, Held: s.F.Held(), Items: items, Factory: cfg.Factory, Agents: agentViews(cfg),
 		Roles: cfg.Roles, Stats: factory.Compute(items, names), Config: path, Books: books, Now: time.Now(), Lint: cfg.Factory.Lint(), Mermaid: cfg.Factory.Mermaid(),
-		Schedules: s.F.Schedules(), Desktop: s.Desktop,
+		Schedules: s.F.Schedules(), Desktop: s.Desktop, AutoFallback: cfg.Resilience.AutoFallback,
 		Kinds: []string{config.StageAgent, config.StageSplit, config.StageRelay, config.StageGate, config.StageHuman, config.StagePublish}})
 }
 

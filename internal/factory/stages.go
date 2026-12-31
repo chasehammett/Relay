@@ -241,18 +241,51 @@ func (f *Foreman) runWithFallback(ctx context.Context, ag agent.Agent, req agent
 		spent = res.CostUSD
 		tried[ag.Name()] = true
 		next := fallbacks[ag.Name()]
-		if next == "" || tried[next] || b == nil {
+		if next == "" || tried[next] {
+			next = nextCheapest(f.config(), tried) // resilience.auto_fallback
+		}
+		fb, ferr := f.buildFallback(b, next, tried)
+		if ferr != nil || fb == nil {
 			return res, ag, err
 		}
-		fb, ferr := b.Get(next)
-		if ferr != nil {
-			return res, ag, err
-		}
+		next = fb.Name()
 		f.Store.Log(item, Activity{Time: time.Now(), Stage: stage, Source: ag.Name(), Err: true,
 			Text: fmt.Sprintf("%s failed (%s); falling back to %s", ag.Name(), firstLine(redact.String(err.Error())), next)})
 		f.logf("%s: %s: %s failed; falling back to %s", item, stage, ag.Name(), next)
 		ag = fb
 	}
+}
+
+// buildFallback builds next; when that fails and auto_fallback is on, it
+// moves on to the next cheapest agent not tried, since one that cannot be
+// built (a missing key) is not available.
+func (f *Foreman) buildFallback(b *config.Builder, next string, tried map[string]bool) (agent.Agent, error) {
+	for next != "" && b != nil {
+		fb, err := b.Get(next)
+		if err == nil {
+			return fb, nil
+		}
+		tried[next] = true
+		if !f.config().Resilience.AutoFallback {
+			return nil, err
+		}
+		next = nextCheapest(f.config(), tried)
+	}
+	return nil, errors.New("no fallback left")
+}
+
+// nextCheapest is the cheapest agent not tried yet when auto_fallback is
+// on, or "".
+func nextCheapest(c *config.Config, tried map[string]bool) string {
+	if c == nil || !c.Resilience.AutoFallback {
+		return ""
+	}
+	for _, name := range c.FallbackOrder() {
+		if !tried[name] {
+			return name
+		}
+	}
+	return ""
 }
 
 // runRetrying is one agent's call with resilience.call_retries retries of

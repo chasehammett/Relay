@@ -116,7 +116,9 @@ func fitStarter(ctx context.Context, raw map[string]json.RawMessage) {
 	}
 	raw["agents"], _ = json.Marshal(agents)
 	raw["roles"], _ = json.Marshal(roles)
-	delete(raw, "resilience") // its fallbacks name the sample's agents
+	// The sample's fallbacks name its own agents; switch to whatever is
+	// cheapest and working instead.
+	raw["resilience"] = json.RawMessage(`{"auto_fallback": true}`)
 	delete(raw, "budget_usd") // local models and plans are not metered
 	raw["parallel"], _ = json.Marshal(1)
 }

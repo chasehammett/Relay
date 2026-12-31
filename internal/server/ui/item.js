@@ -7,6 +7,20 @@
 // ---------- item drawer ----------
 async function openItem(id, tab) { S.open = id; S.tab = tab || "timeline"; S.item = null; await loadItem(id); }
 function closeDrawer() { S.open = null; S.item = null; $("#drawer").hidden = true; }
+
+// A click outside the item panel closes it, as Escape does. Not when the
+// click opened or switched an item (a card, an activity row), landed in a
+// dialog or a toast, or hit something the panel redrew away while handling
+// it.
+let openAtPress = null;
+document.addEventListener("pointerdown", () => { openAtPress = S.open; }, true);
+document.addEventListener("click", (e) => {
+  const d = $("#drawer");
+  if (!d || d.hidden || !e.target.isConnected) return;
+  if (e.target.closest("#drawer, #modal, .toast, .toasts")) return;
+  if (S.open !== openAtPress) return;
+  closeDrawer();
+});
 async function loadItem(id, quiet) {
   try {
     const it = await api("GET", "/api/items/" + encodeURIComponent(id));

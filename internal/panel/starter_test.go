@@ -43,6 +43,9 @@ func TestStarterFitsTheMachine(t *testing.T) {
 	if _, ergo := c.Agents["ergo"]; ergo {
 		t.Error("the sample's Ergo is still there")
 	}
+	if !c.Resilience.AutoFallback || len(c.Resilience.Fallbacks) != 0 {
+		t.Errorf("a fitted starter switches to the cheapest working agent: %+v", c.Resilience)
+	}
 
 	c = starterWith(t, found{claude: true})
 	if c.Roles.Worker != "claude-login" || c.Roles.Escalation != "" {

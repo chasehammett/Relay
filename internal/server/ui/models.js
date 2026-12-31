@@ -30,7 +30,11 @@ function viewModels() {
           h("td", {}, h("button", { class: "small", onclick: () => editAgent(a) }, "Edit"))))))),
     h("div", { class: "panel section" }, h("h2", { style: "margin-bottom: 12px" }, "Roles inside a relay build"),
       h("div", { class: "grid" }, ["planner", "worker", "escalation", "verifier"].map((k) => h("div", {}, h("label", {}, k), roleSel(k)))),
-      h("p", { class: "hint" }, "A relay station uses these; its own Worker setting overrides the worker role.")));
+      h("p", { class: "hint" }, "A relay station uses these; its own Worker setting overrides the worker role."),
+      h("label", { class: "check", style: "margin-top: 12px" },
+        h("input", { type: "checkbox", checked: !!st.auto_fallback, onchange: (e) => act(() => api("PUT", "/api/config/auto-fallback", { on: e.target.checked }), e.target.checked ? "Failed agents now switch to the cheapest working one" : "Automatic switching off") }),
+        " If an agent fails, switch to the cheapest working one"),
+      h("p", { class: "hint" }, "Plans (Codex, Claude) and local models first, then API models by price. Stays within budget_usd.")));
   const right = h("div", {}, connectionsPanel(), localModelsPanel(), h("div", { class: "panel section" }, h("h2", {}, "Run on your own hardware"), h("p", { class: "muted" }, "relay picks open-weight models that fit this machine and writes the serving files. To have relay start and stop a model, save it under Models on this machine.")));
   const hwPanel = right.lastChild;
   if (!S.hw) add(hwPanel, h("button", { class: "primary", onclick: loadHW }, "Check this machine"));

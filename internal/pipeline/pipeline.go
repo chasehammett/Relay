@@ -132,6 +132,9 @@ type Pipeline struct {
 	// Fallbacks maps an agent's name to the agent that replaces it when it
 	// keeps failing. Sleep is the backoff wait; tests replace it.
 	Fallbacks map[string]agent.Agent
+	// FallbackOrder is tried after Fallbacks, cheapest first
+	// (resilience.auto_fallback); each is built only when reached.
+	FallbackOrder []agent.Agent
 	// Pool is the set of workers tasks are spread across (default: Worker).
 	// Routes sends tasks of a given difficulty to a specific worker.
 	Pool   []agent.Agent

@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.22.0
+
+### Added
+- `resilience.auto_fallback`: when an agent fails (a refused key, a billing or plan limit, a server that is down), relay tries the config's other agents, cheapest first: plans and local models, then API models by price. It applies to relay stages and agent stations, after any explicit `fallbacks`, and builds each candidate only when it is reached. Switch it on from the Models page; starter configs from the desktop app have it on.
+- Clicking outside the item panel closes it, as Escape does. Clicking another card switches to that item.
+
+### Fixed
+- The Gemini connection no longer promises a free tier: Google refuses some projects without billing.
+
 ## v0.21.3
 
 ### Fixed

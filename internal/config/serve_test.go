@@ -32,3 +32,18 @@ func TestServeAgents(t *testing.T) {
 		t.Errorf("an unknown model should fail the build clearly: %v", err)
 	}
 }
+
+func TestFallbackOrder(t *testing.T) {
+	c := &Config{Agents: map[string]AgentSpec{
+		"opus":        {Type: "anthropic", PriceInPerMTok: 15, PriceOutPerMTok: 75},
+		"flash":       {Type: "openai", PriceInPerMTok: 0.3, PriceOutPerMTok: 2.5},
+		"mystery":     {Type: "openai", BaseURL: "https://api.example.com/v1"},
+		"codex-login": {Type: "cli"},
+		"dory":        {Type: "openai", Serve: "dory"},
+		"ollama":      {Type: "openai", BaseURL: "http://localhost:11434/v1"},
+	}}
+	want := "codex-login dory ollama flash opus mystery"
+	if got := strings.Join(c.FallbackOrder(), " "); got != want {
+		t.Errorf("order %q, want %q", got, want)
+	}
+}

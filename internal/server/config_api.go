@@ -145,3 +145,34 @@ func (s *Server) respondConfig(w http.ResponseWriter, f func(map[string]json.Raw
 	}
 	reply(w, map[string]any{"factory": cfg.Factory, "agents": agentViews(cfg), "roles": cfg.Roles})
 }
+
+// putAutoFallback turns resilience.auto_fallback on or off.
+func (s *Server) putAutoFallback(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		On bool `json:"on"`
+	}
+	if err := decode(r, &body); err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	s.respondConfig(w, func(raw map[string]json.RawMessage) error {
+		res := map[string]json.RawMessage{}
+		if b := raw["resilience"]; b != nil {
+			if err := json.Unmarshal(b, &res); err != nil {
+				return err
+			}
+		}
+		if body.On {
+			res["auto_fallback"] = json.RawMessage("true")
+		} else {
+			delete(res, "auto_fallback")
+		}
+		if len(res) == 0 {
+			delete(raw, "resilience")
+			return nil
+		}
+		b, err := json.Marshal(res)
+		raw["resilience"] = b
+		return err
+	})
+}
