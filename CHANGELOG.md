@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.21.1
+
+### Fixed
+- An answer cut off at the output limit kept only its last piece: the part written before the cut was lost. Both halves now make the answer. A station's answer is asked to continue where it stopped without reading more files, instead of being told to use edit_file.
+- Agents added for a local model get an output limit of a quarter of its context (8192 to 32768 tokens) instead of 8192, since a thinking model's thinking comes out of the same limit.
+
 ## v0.21.0
 
 ### Added

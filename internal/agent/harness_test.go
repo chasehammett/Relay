@@ -201,6 +201,10 @@ func TestHarnessRecoversAndFinishes(t *testing.T) {
 			if !strings.Contains(msgs[len(msgs)-1].Text, "cut off") {
 				t.Errorf("a truncated reply should be continued, last message %q", msgs[len(msgs)-1].Text)
 			}
+			if prev := msgs[len(msgs)-2]; prev.Role != "assistant" || prev.Text != "Changed the greet" {
+				t.Errorf("the model must see what it wrote before the cut, got %+v", prev)
+			}
+			return hTurn{Text: "ing: Hello now returns hello."}
 		}
 		return hTurn{Text: "Changed Hello to return hello."}
 	}}
@@ -213,7 +217,7 @@ func TestHarnessRecoversAndFinishes(t *testing.T) {
 		t.Fatalf("file:\n%s", got)
 	}
 	st := res.Harness
-	if st.Repaired != 2 || st.ToolErrors != 2 || st.Truncated != 1 || st.Edits != 1 || res.Output != "Changed Hello to return hello." {
+	if st.Repaired != 2 || st.ToolErrors != 2 || st.Truncated != 1 || st.Edits != 1 || res.Output != "Changed the greeting: Hello now returns hello." {
 		t.Fatalf("stats %+v output %q", st, res.Output)
 	}
 }
@@ -328,5 +332,31 @@ func TestConverseMessagesAlternate(t *testing.T) {
 	}
 	if r, ok := out[2].Content[1].(*types.ContentBlockMemberToolResult); !ok || r.Value.Status != types.ToolResultStatusError {
 		t.Error("a failed tool should be marked as an error result")
+	}
+}
+
+// A station's written answer cut off at the output limit is continued with
+// a message for answers, and both halves make the deliverable.
+func TestTruncatedAnswerIsJoined(t *testing.T) {
+	dir := writeTree(t, map[string]string{"a.txt": "1\n"})
+	m := &script{next: func(n int, msgs []hMsg) hTurn {
+		switch n {
+		case 1:
+			return hTurn{Text: "## Problem\nThe app has three roles and", Truncated: true}
+		case 2:
+			last := msgs[len(msgs)-1].Text
+			if !strings.Contains(last, "Continue it exactly where it stopped") || strings.Contains(last, "edit_file") {
+				t.Errorf("an answer needs the answer continuation, got %q", last)
+			}
+			return hTurn{Text: " no shared login.\nVERDICT: PASS", Truncated: true}
+		}
+		return hTurn{Text: ""}
+	}}
+	res, err := testHarness().run(context.Background(), m, Request{Prompt: "explain", Dir: dir, ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Output != "## Problem\nThe app has three roles and no shared login.\nVERDICT: PASS" || res.Harness.Truncated != 2 {
+		t.Fatalf("output %q, truncated %d", res.Output, res.Harness.Truncated)
 	}
 }

@@ -88,7 +88,7 @@ func (s *Server) useLocalModel(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, err)
 		return
 	}
-	spec := config.AgentSpec{Type: "openai", Serve: name, AllowShell: true, ContextTokens: p.Ctx, MaxTokens: 8192, MaxTurns: 80, TimeoutMinutes: 30, MaxConcurrency: 1}
+	spec := config.AgentSpec{Type: "openai", Serve: name, AllowShell: true, ContextTokens: p.Ctx, MaxTokens: int32(localmodels.MaxTokens(p.Ctx)), MaxTurns: 80, TimeoutMinutes: 30, MaxConcurrency: 1}
 	s.respondConfig(w, func(raw map[string]json.RawMessage) error {
 		agents := map[string]json.RawMessage{}
 		if b := raw["agents"]; b != nil {

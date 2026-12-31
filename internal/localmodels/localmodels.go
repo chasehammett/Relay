@@ -464,3 +464,18 @@ func Ensure(ctx context.Context, name string) (Profile, error) {
 	st, err := s.Start(ctx, name, 5*time.Minute)
 	return st.Profile, err
 }
+
+// MaxTokens is the output limit for an agent that runs a local model: a
+// quarter of its context, between 8192 and 32768. A local model costs
+// nothing per token, and a thinking model spends its thinking from the
+// same limit, so 8192 cuts off long answers.
+func MaxTokens(ctx int) int {
+	n := ctx / 4
+	if n < 8192 {
+		n = 8192
+	}
+	if n > 32768 {
+		n = 32768
+	}
+	return n
+}

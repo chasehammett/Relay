@@ -192,6 +192,7 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 	msgs := []hMsg{{Role: "user", Text: prompt}}
 	resultCap := cw.resultCap()
 
+	partial := "" // a final answer cut off at the output limit, waiting for its continuation
 	for turn := 0; turn < maxTurns; turn++ {
 		if cw.over(msgs) {
 			msgs = h.compact(ctx, m, msgs, cw, st, &res, emit)
@@ -221,6 +222,7 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		cleanCallNames(t.Calls)
 		msgs = append(msgs, hMsg{Role: "assistant", Text: t.Text, Calls: t.Calls})
 		if len(t.Calls) > 0 {
+			partial = "" // text cut off before more tool calls was not the answer
 			msgs = append(msgs, h.runCalls(ctx, req, t, tools, st, resultCap, emit)...)
 			if st.streak >= maxFailStreak {
 				st.Stuck++
@@ -231,12 +233,22 @@ func (h harness) run(ctx context.Context, m chatModel, req Request) (Result, err
 		}
 		if next, again := h.notDone(ctx, req, t, st, maxChecks, emit); again {
 			msgs = append(msgs, hMsg{Role: "user", Text: next})
+			partial = carry(partial, t)
 			continue
 		}
-		res.Output = t.Text
+		res.Output = partial + t.Text
 		return finish(nil)
 	}
 	return finish(fmt.Errorf("agent %s: %w (%d)", h.name, ErrTurnLimit, maxTurns))
+}
+
+// carry keeps an answer cut off at the output limit, so the reply that
+// continues it is joined on; any other reply ends what was carried.
+func carry(partial string, t hTurn) string {
+	if t.Truncated {
+		return partial + t.Text
+	}
+	return ""
 }
 
 // askAgainAfterRejection decides whether a provider's rejection of a
@@ -325,6 +337,9 @@ func (h harness) notDone(ctx context.Context, req Request, t hTurn, st *HarnessS
 	if t.Truncated {
 		st.Truncated++
 		emit(HarnessEvent{Kind: "truncated"})
+		if req.ReadOnly || !req.ExpectEdits {
+			return truncatedAnswer, true
+		}
 		return "Your reply was cut off at the output token limit. Continue from where it stopped, in smaller steps: use edit_file for changes instead of rewriting whole files.", true
 	}
 	if next, again := h.check(ctx, req, st, maxChecks, emit); again {
@@ -380,6 +395,10 @@ func (st *HarnessStats) callWorked(tool string) {
 // the whole conversation for nothing (one benchmark attempt spent most of
 // its $0.17 on two dozen failing writes).
 const maxFailStreak = 8
+
+// truncatedAnswer continues a written answer (a station's deliverable)
+// that hit the output limit.
+const truncatedAnswer = "Your answer was cut off at the output token limit. Continue it exactly where it stopped, without repeating anything already written. Do not read more files; finish the answer, and keep the rest short."
 
 const truncatedCall = "Your reply was cut off at the output token limit, so this call's arguments were incomplete. Do not send the whole file again: write it in parts (create it with the first part, then add the rest with edit_file), or split it into smaller files."
 

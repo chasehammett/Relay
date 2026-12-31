@@ -273,7 +273,7 @@ func modelsUse(_ context.Context, args []string, out io.Writer) error {
 	if agentName == "" {
 		agentName = name
 	}
-	spec := config.AgentSpec{Type: "openai", Serve: name, AllowShell: true, ContextTokens: p.Ctx, MaxTokens: 8192, MaxTurns: 80, TimeoutMinutes: 30, MaxConcurrency: 1}
+	spec := config.AgentSpec{Type: "openai", Serve: name, AllowShell: true, ContextTokens: p.Ctx, MaxTokens: int32(localmodels.MaxTokens(p.Ctx)), MaxTurns: 80, TimeoutMinutes: 30, MaxConcurrency: 1}
 	assigned, err := subscription.AddAgent(*cfg, agentName, spec, roleList(*roles), *replace)
 	if err != nil {
 		return err

@@ -298,3 +298,11 @@ func TestStopLeavesAReusedPIDAlone(t *testing.T) {
 		t.Fatal("the unrelated process was killed")
 	}
 }
+
+func TestMaxTokens(t *testing.T) {
+	for ctx, want := range map[int]int{0: 8192, 32768: 8192, 65536: 16384, 262144: 32768} {
+		if got := MaxTokens(ctx); got != want {
+			t.Errorf("MaxTokens(%d) = %d, want %d", ctx, got, want)
+		}
+	}
+}
