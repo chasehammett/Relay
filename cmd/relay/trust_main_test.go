@@ -19,6 +19,7 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("RELAY_TRUST_FILE", filepath.Join(dir, "trusted.json"))
 	os.Setenv("RELAY_TRUST", "1")
+	os.Setenv("RELAY_STARTER", "sample") // the same starter on every machine
 	// With RELAY_COVERDIR set, the binaries these tests build and run are
 	// instrumented and write their coverage there (scripts/cover.sh merges
 	// it with the unit tests'), so code reached only through the real

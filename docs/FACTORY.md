@@ -184,8 +184,17 @@ The Skills page lists them all, shows each one's text and puts it on a station. 
 A reference such as `zstack:review` is looked up in this order:
 - the folder set in `playbooks_dir`
 - the repository's `.claude/skills` and `.agents/skills`, then the same two folders in your home directory
-- relay's own short playbook of that name (`office-hours`, `spec`, `autoplan`, `review`, `qa`, `ship`, `blast-radius`, `interrogate`, `compound`)
+- relay's own playbook of that name (`office-hours`, `spec`, `autoplan`, `review`, `qa`, `ship`, `blast-radius`, `interrogate`, `compound`)
 - the bundled packs
+
+The default line's five stations have full playbooks written for relay, in `internal/factory/playbooks`. They need no tools beyond reading the repository and running its own commands, so any agent can follow them, a small local model included:
+- **office-hours:** grounds itself in the code, challenges the request's premises, weighs two or three approaches, and writes a brief with the assumptions it could not confirm.
+- **spec:** verified current state, actual shapes, a file table, checkable acceptance criteria, holdout scenarios, tests per layer, slices, rollback.
+- **autoplan (plan review):** product, design and engineering passes with decision principles. Each finding is mechanical, taste or blocker, and it fails only on blockers.
+- **review:** criteria and holdouts traced to `path:line`, callers outside the diff, quick checks run, findings scored for confidence. Informational findings never fail it.
+- **qa:** a test plan first, then probes that actually run (tests, the running app, the browser through the project's own Playwright tests), worst-case inputs, and repro steps. A blocked probe is not a pass.
+
+gstack's versions of these call gstack's own tools and section files, which relay does not ship. Name them (`gstack:review`) only where gstack is installed.
 
 Naming a pack (`gstack:review`) takes that pack's skill and skips the rest. The panel shows which source each station resolved to.
 

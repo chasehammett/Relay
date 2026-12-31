@@ -217,3 +217,7 @@ When a config has a pool or routes, `-ablate` adds `-single-worker`, `-no-rotati
 - Bedrock and OpenAI-compatible agents get file tools confined to their checkout (symlinks included). `"allow_shell": true` adds a `run_command` tool. It sees only PATH, HOME, locale, proxy and toolchain variables (plus any listed in `shell_env`), never your API keys. It is still not a sandbox: it runs as you, so use a container for repositories you do not trust.
 - CLI agents run as you, with your environment. Their own permission mode is their safety.
 - Full reference: [DESIGN.md](DESIGN.md#configuration-reference).
+
+## The starter config
+
+When a folder has no `relay.json`, the app writes a starter that fits this machine: Codex (or Claude Code) when you are signed in plans, judges and takes escalations, and a model saved with `relay models` does the writing (one already running comes first). If none of these is found, you get the sample config. Set `RELAY_STARTER=sample` to always get the sample.

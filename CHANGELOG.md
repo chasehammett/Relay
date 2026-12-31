@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.18.0
+
+### Changed
+- New folders get a starter config that fits the machine: Codex (or Claude Code) when signed in plans and judges, and a saved local model writes. With nothing found, the sample stays. `RELAY_STARTER=sample` always uses the sample.
+- Every text field and dropdown in the app is the same height (38px), with a drawn dropdown arrow, so the desktop app no longer draws native-size dropdowns.
+- **The default line's stations have full playbooks of relay's own.** office-hours, spec, plan review (autoplan), review and QA were a paragraph each. Each is now a complete method written for relay's stations: a throwaway checkout, an answer that is the deliverable, and only the repository's own commands. That makes them work on any agent, small local models included. gstack's versions, bundled until now as the fallback for a few of them, call gstack's own tools and section files, which relay does not ship. See [FACTORY.md](docs/FACTORY.md).
+
 ## v0.17.0 (December 30, 2026)
 
 ### Added

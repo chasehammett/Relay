@@ -4,6 +4,8 @@
 package factory
 
 import (
+	"embed"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,52 +88,13 @@ func extraSkills(refs []string, dir, repo string) string {
 	return b.String()
 }
 
-// builtinPlaybooks are relay's own short stage instructions, used when no
-// skills repo is installed. They follow the zstack stage order.
+// builtinPlaybooks are relay's own stage instructions, used when no skills
+// repo is installed. They follow the zstack stage order. The default line's
+// stations (office-hours, spec, autoplan, review, qa) are full playbooks in
+// playbooks/*.md, written for relay: a throwaway checkout, an answer that is
+// the deliverable, and no tools beyond reading the repo and running its own
+// commands. The rest are short ones below.
 var builtinPlaybooks = map[string]string{
-	"office-hours": `# Office hours
-
-Decide whether this work item is worth building, and in what form.
-
-1. Restate the problem in one sentence, and who has it.
-2. Name the smallest version that would be useful, and what is out of scope.
-3. List the open questions and the assumptions you are making about each.
-4. Point to the parts of the repository this will touch.
-
-Write a short brief under these headings: Problem, Smallest useful version, Out of scope, Assumptions, Touches.`,
-
-	"spec": `# Spec
-
-Turn the brief into a spec someone else could build and check without asking you anything.
-
-- Acceptance criteria: numbered, each one checkable by running something (a command, a request, a test).
-- Holdout scenarios: two or three cases a correct build must handle that the builder should not be told how to special-case.
-- Files: a table of files to add or change and why.
-- Rollback: how to undo it.
-
-Keep it under a page. No code.`,
-
-	"autoplan": `# Plan review
-
-Review the spec as a skeptical senior engineer before any code is written.
-
-- Risks: what is most likely to go wrong, and how the plan should change for each.
-- Slices: break the work into slices that each leave the build green and can be verified alone.
-- Gaps: anything the acceptance criteria miss.
-
-If the spec is not buildable as written, say exactly what must change.`,
-
-	"review": `# Review
-
-Review the change against the spec's acceptance criteria and holdout scenarios.
-
-For each criterion, say whether the diff meets it and point to the lines. Then list real defects only: wrong behaviour, missing cases, security problems, broken error handling. Skip style.
-
-Pass only if every criterion is met and no defect would reach a user.`,
-
-	"qa": `# QA
-
-Exercise the change the way a user would. Write the pass criteria first, then check each one by reading the code and the tests in the repository, and report each as pass or fail with the evidence.`,
 
 	"ship": `# Ship
 
@@ -176,4 +139,17 @@ Say "nothing to record" when nothing generalizes. Do not restate the change.`,
 	"generic": `# Station
 
 Do this station's job for the work item below, using the repository and the earlier stations' documents. Be concrete and brief.`,
+}
+
+//go:embed playbooks/*.md
+var playbookFiles embed.FS
+
+func init() {
+	entries, _ := fs.ReadDir(playbookFiles, "playbooks")
+	for _, e := range entries {
+		b, err := playbookFiles.ReadFile("playbooks/" + e.Name())
+		if err == nil {
+			builtinPlaybooks[strings.TrimSuffix(e.Name(), ".md")] = string(b)
+		}
+	}
 }

@@ -122,6 +122,7 @@ func Starter(dir string) ([]byte, error) {
 		return nil, err
 	}
 	raw["gates"], _ = json.Marshal(workflows.Gates(dir))
+	fitStarter(context.Background(), raw)
 	return models.MarshalConfig(raw)
 }
 
