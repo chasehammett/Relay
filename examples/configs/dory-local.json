@@ -1,12 +1,63 @@
 {
-  "_comment": "NVIDIA Nemotron Labs Dory 2.0 4B served by llama.cpp on this machine (examples/dory). Free per token. Gates fit a Node app; replace them with your project's checks. To keep a stronger model as the judge, set verifier to another agent (for example a codex-login agent from relay setup -cli codex).",
+  "_comment": "NVIDIA Nemotron Labs Dory 2.0 4B served by llama.cpp on this machine (examples/dory) writes the code, free per token. Codex on a ChatGPT plan judges it and takes over a task Dory cannot finish: in a trial, Dory fixed a bug correctly but, as verifier, wrote its reasoning into the verdict and marked every requirement unverified. Gates fit a Node app; replace them with your project's checks.",
   "agents": {
-    "dory": { "type": "openai", "model_id": "dory", "base_url": "http://127.0.0.1:8080/v1", "provider": "llamacpp",
-              "context_tokens": 32768, "max_tokens": 8192, "max_turns": 80, "timeout_minutes": 30, "allow_shell": true }
+    "dory": {
+      "type": "openai",
+      "model_id": "dory",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "provider": "llamacpp",
+      "context_tokens": 32768,
+      "max_tokens": 8192,
+      "max_turns": 80,
+      "timeout_minutes": 30,
+      "allow_shell": true
+    },
+    "codex-login": {
+      "type": "cli",
+      "command": [
+        "codex",
+        "-a",
+        "never",
+        "exec",
+        "--sandbox",
+        "workspace-write",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "--ignore-user-config",
+        "-c",
+        "forced_login_method=\"chatgpt\"",
+        "-m",
+        "gpt-6.2-sol",
+        "-"
+      ],
+      "stdin": true,
+      "env": [
+        "OPENAI_API_KEY="
+      ],
+      "timeout_minutes": 30,
+      "max_concurrency": 1,
+      "read_only_args": [
+        "--sandbox",
+        "read-only"
+      ]
+    }
   },
-  "roles": { "planner": "dory", "worker": "dory", "escalation": "dory", "verifier": "dory" },
+  "roles": {
+    "planner": "dory",
+    "worker": "dory",
+    "escalation": "codex-login",
+    "verifier": "codex-login"
+  },
   "gates": [
-    { "name": "typecheck", "run": "npx tsc --noEmit -p .", "timeout_minutes": 5 }
+    {
+      "name": "typecheck",
+      "run": "npx tsc --noEmit -p .",
+      "timeout_minutes": 5
+    }
   ],
-  "solo_first": true, "max_attempts": 2, "max_rounds": 2, "max_tasks": 4, "parallel": 1
+  "solo_first": true,
+  "max_attempts": 2,
+  "max_rounds": 2,
+  "max_tasks": 4,
+  "parallel": 1
 }

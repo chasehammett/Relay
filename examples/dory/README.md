@@ -81,6 +81,11 @@ Then run the project's full test command on each result.
 
 ## Results
 
+**Smoke test, December 30, 2026** (Mac, 2 loops, Dory in every role, a one-line `clamp` bug):
+- **As the worker,** Dory fixed it correctly in 5 turns and 6 tool calls, with one edit. It ran the test itself, and the gates passed. Cost: $0.
+- **As the verifier,** it failed. It wrote its own reasoning into the verdict ("wait, let me check..."), worked out that the fix was right, then marked every requirement unverified with 0.3 confidence. So relay recorded the run as failed although the code was correct.
+- **Takeaway:** use Dory to write code, and a stronger model to judge. [`dory-local.json`](../configs/dory-local.json) now makes Codex on a ChatGPT plan the verifier and the escalation agent. Steps 4 and 5 still need running.
+
 | Step | Model file | Loops | Result | Time | Notes |
 |---|---|---|---|---|---|
 | 3. Tool call | | 2 | | | |
