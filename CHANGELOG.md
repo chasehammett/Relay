@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor r
 ## Unreleased
 
 ### Added
+- **Desktop project tabs.** Open separate repositories across the top of the desktop window. Switching keeps each Line running, and saved tabs reopen on selection after an app restart.
 - **Dory 2.0, to try.** [examples/dory](examples/dory/) is a step-by-step task for a coding agent on a Mac: build llama.cpp with Dory support, serve NVIDIA's Dory 2.0 4B locally, check that it calls tools, then run the memory test and a head-to-head. [`examples/configs/dory-local.json`](examples/configs/dory-local.json) points relay at it.
 - `dory-local.json` has Dory write the code and Codex on a ChatGPT plan verify it. In a smoke test, Dory fixed a bug correctly as the worker but could not deliver a usable verdict as the verifier.
 - `examples/memorysim` takes `-base-url` and `-key-env`, so it can test a local OpenAI-compatible server for free.

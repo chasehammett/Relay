@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The desktop app's start page. Its Go side is bound as window.go.main.App
-// (desktop/app.go); opening a folder replaces this page with the panel.
+// (desktop/app.go); the project shell displays the panel.
 "use strict";
 const app = () => window.go.main.App;
 const $ = (q) => document.querySelector(q);

@@ -422,3 +422,23 @@ func TestConsolePlanMode(t *testing.T) {
 		t.Fatalf("session: plan %v output %q", got["plan"], text)
 	}
 }
+
+func TestOnlyAuthenticatedDesktopPanelAllowsNativeShellEmbedding(t *testing.T) {
+	desktop := Server{Desktop: true, Token: "desktop-only"}
+	w := httptest.NewRecorder()
+	desktop.Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/", nil))
+	if got := w.Header().Get("Content-Security-Policy"); !strings.HasSuffix(got, "frame-ancestors wails://wails http://wails.localhost") {
+		t.Fatalf("unexpected desktop policy: %s", got)
+	}
+	w = httptest.NewRecorder()
+	desktop.Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/api/state", nil))
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("desktop API without token: %d", w.Code)
+	}
+	desktop.Token = ""
+	w = httptest.NewRecorder()
+	desktop.Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/", nil))
+	if got := w.Header().Get("Content-Security-Policy"); !strings.HasSuffix(got, "frame-ancestors 'none'") {
+		t.Fatalf("unexpected tokenless desktop policy: %s", got)
+	}
+}

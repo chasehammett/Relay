@@ -32,8 +32,9 @@ var uiFiles embed.FS
 
 // Server serves the panel for one factory.
 type Server struct {
-	F     *factory.Foreman
-	Token string // required on /api when set
+	F       *factory.Foreman
+	Token   string // required on /api when set
+	Desktop bool   // allow the native app shell to frame a token-protected loopback panel
 	// Detect inspects the machine for the models page; tests replace it.
 	Detect func(context.Context) models.Hardware
 
@@ -97,12 +98,16 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/workflows", s.addWorkflow)
 	api.HandleFunc("POST /api/workflows/ci", s.writeCI)
 	mux.Handle("/api/", s.auth(api))
-	return headers(mux)
+	return headers(mux, s.Desktop && s.Token != "")
 }
 
-func headers(h http.Handler) http.Handler {
+func headers(h http.Handler, desktop bool) http.Handler {
+	ancestors := "'none'"
+	if desktop {
+		ancestors = "wails://wails http://wails.localhost"
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors "+ancestors)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		h.ServeHTTP(w, r)

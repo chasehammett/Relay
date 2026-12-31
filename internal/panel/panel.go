@@ -76,7 +76,19 @@ func Open(ctx context.Context, cfgPath, dir string, log io.Writer) (*factory.For
 // server and waits for running stations to finish. ready, if set, is
 // called once the panel is serving.
 func Serve(ctx context.Context, f *factory.Foreman, ln net.Listener, token string, ready func()) error {
-	srv := &http.Server{Handler: (&server.Server{F: f, Token: token}).Handler(), ReadHeaderTimeout: 10 * time.Second}
+	return serve(ctx, f, ln, token, ready, false)
+}
+
+// ServeDesktop serves a token-protected panel inside the native app shell.
+func ServeDesktop(ctx context.Context, f *factory.Foreman, ln net.Listener, token string) error {
+	if addr, ok := ln.Addr().(*net.TCPAddr); !ok || !addr.IP.IsLoopback() || token == "" {
+		return errors.New("desktop panel requires a token and a loopback listener")
+	}
+	return serve(ctx, f, ln, token, nil, true)
+}
+
+func serve(ctx context.Context, f *factory.Foreman, ln net.Listener, token string, ready func(), desktop bool) error {
+	srv := &http.Server{Handler: (&server.Server{F: f, Token: token, Desktop: desktop}).Handler(), ReadHeaderTimeout: 10 * time.Second}
 	lctx, stop := context.WithCancel(ctx)
 	defer stop()
 	done := make(chan struct{})
