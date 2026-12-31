@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.21.2
+
+### Added
+- The agent editor on Models has Max output tokens and Max turns fields, and the agents table shows each agent's output limit next to its context.
+
+### Fixed
+- The agent editor's Type list had no "anthropic", so saving an Anthropic agent turned it into an openai one.
+
 ## v0.21.1
 
 ### Fixed

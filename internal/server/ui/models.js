@@ -25,7 +25,7 @@ function viewModels() {
           h("td", {}, h("strong", {}, a.name), h("div", { class: "hint" }, (used[a.name] || ["unused"]).join(", "))),
           h("td", {}, a.type === "cli" ? h("code", {}, trunc((a.command || []).join(" "), 48)) : a.serve ? [h("code", {}, a.serve), h("div", { class: "hint" }, "local model; relay starts it")] : [h("code", {}, a.model_id), h("div", { class: "hint" }, a.base_url || a.type)]),
           h("td", {}, h("span", { class: "tag k-" + (a.type === "cli" ? "human" : a.harness && a.harness !== "relay" ? "gate" : "relay") }, a.type === "cli" ? "cli" : a.harness || "relay"),
-            a.context_tokens ? h("div", { class: "hint" }, (a.context_tokens / 1024).toFixed(0) + "K context") : null),
+            a.context_tokens || a.max_tokens ? h("div", { class: "hint" }, [a.context_tokens ? (a.context_tokens / 1024).toFixed(0) + "K context" : "", a.max_tokens ? (a.max_tokens / 1024).toFixed(0) + "K out" : ""].filter(Boolean).join(" · ")) : null),
           h("td", {}, a.max_concurrency || "∞"),
           h("td", {}, h("button", { class: "small", onclick: () => editAgent(a) }, "Edit"))))))),
     h("div", { class: "panel section" }, h("h2", { style: "margin-bottom: 12px" }, "Roles inside a relay build"),
@@ -248,7 +248,7 @@ function editAgent(a) {
   a = a ? JSON.parse(JSON.stringify(a)) : { name: "", type: "openai", base_url: "http://localhost:11434/v1", model_id: "", max_concurrency: 4 };
   const f = {};
   const inp = (k, ph, num) => (f[k] = h("input", { value: a[k] ?? "", placeholder: ph, type: num ? "number" : "text" }));
-  const type = h("select", {}, ["openai", "cli", "bedrock"].map((t) => h("option", { value: t, selected: a.type === t }, t)));
+  const type = h("select", {}, ["openai", "anthropic", "cli", "bedrock"].map((t) => h("option", { value: t, selected: a.type === t }, t)));
   f.harness = h("select", {}, ["relay", "claude-code", "codex"].map((x) => h("option", { value: x, selected: (a.harness || "relay") === x }, x)));
   f.command = h("input", { value: (a.command || []).join(" "), placeholder: "claude -p" });
   const body = [
@@ -256,6 +256,9 @@ function editAgent(a) {
     h("div", { class: "row grid" }, h("div", {}, h("label", {}, "Model id"), inp("model_id", "qwen3-coder:30b")), h("div", {}, h("label", {}, "Max concurrent calls"), inp("max_concurrency", "4", true))),
     h("div", { class: "row" }, h("label", {}, "Base URL (openai type)"), inp("base_url", "http://localhost:8000/v1")),
     h("div", { class: "row grid" }, h("div", {}, h("label", {}, "Harness (openai type)"), f.harness), h("div", {}, h("label", {}, "Context window (tokens)"), inp("context_tokens", "32768", true))),
+    h("div", { class: "row grid" }, h("div", {}, h("label", {}, "Max output tokens"), inp("max_tokens", "8192", true),
+      h("div", { class: "hint" }, "The longest one reply can be. A thinking model's thinking counts too; local models are free, so give them more.")),
+      h("div", {}, h("label", {}, "Max turns"), inp("max_turns", "80", true), h("div", { class: "hint" }, "Tool-call rounds before relay stops the agent."))),
     h("div", { class: "row" }, h("label", {}, "API key environment variable (never the key itself)"), inp("api_key_env", "OPENROUTER_API_KEY")),
     h("div", { class: "row" }, h("label", {}, "Command (cli type, space separated)"), f.command),
   ];
@@ -267,9 +270,11 @@ function editAgent(a) {
     for (const k of ["model_id", "base_url", "api_key_env"]) { const v = f[k].value.trim(); if (v) spec[k] = v; else delete spec[k]; }
     const mc = Number(f.max_concurrency.value); if (mc > 0) spec.max_concurrency = mc; else delete spec.max_concurrency;
     const ct = Number(f.context_tokens.value); if (ct > 0) spec.context_tokens = ct; else delete spec.context_tokens;
+    for (const k of ["max_tokens", "max_turns"]) { const n = Number(f[k].value); if (n > 0) spec[k] = Math.round(n); else delete spec[k]; }
     if (f.harness.value !== "relay") spec.harness = f.harness.value; else delete spec.harness;
     const cmd = f.command.value.trim(); if (spec.type === "cli") spec.command = cmd.split(/\s+/); else delete spec.command;
-    if (spec.type !== "openai") { delete spec.base_url; delete spec.api_key_env; delete spec.harness; }
+    if (spec.type !== "openai" && spec.type !== "anthropic") { delete spec.base_url; delete spec.api_key_env; }
+    if (spec.type !== "openai") delete spec.harness;
     const name = isNew ? f.name.value.trim() : a.name;
     if (!name) throw new Error("A name is required");
     await api("PUT", "/api/config/agents/" + encodeURIComponent(name), spec); toast("Agent saved"); refresh();
