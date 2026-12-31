@@ -221,3 +221,26 @@ When a config has a pool or routes, `-ablate` adds `-single-worker`, `-no-rotati
 ## The starter config
 
 When a folder has no `relay.json`, the app writes a starter that fits this machine: Codex (or Claude Code) when you are signed in plans, judges and takes escalations, and a model saved with `relay models` does the writing (one already running comes first). If none of these is found, you get the sample config. Set `RELAY_STARTER=sample` to always get the sample.
+
+## Connect providers
+
+`relay connect` lists every provider relay can use and whether it is connected. On the app's Models page, the same list is under **Connections**.
+
+| Provider | How it connects | Who pays |
+|---|---|---|
+| `codex` (ChatGPT) | signs in with the Codex CLI | your ChatGPT plan |
+| `claude` (Claude) | signs in with Claude Code | your Claude plan |
+| `openai`, `anthropic`, `gemini`, `xai` (Grok), `openrouter` | an API key | per token |
+| `aws` (Bedrock) | the AWS CLI (`aws sso login`) | your AWS account |
+
+```sh
+relay connect gemini                     # paste a key; relay checks it with Google before saving it
+relay connect gemini -models             # the models the key can use
+relay connect gemini -use gemini-3.6-flash -c relay.json -roles worker
+relay connect codex                      # opens the ChatGPT sign-in
+relay connect rm gemini                  # forget the saved key
+```
+
+A key is saved only after the provider accepts it. It goes in `~/.relay/keys.json` (or `$RELAY_KEYS_FILE`), which only you can read, and never in `relay.json`. Agents and `relay doctor` use a saved key when the environment variable (such as `GEMINI_API_KEY`) is not set, so the desktop app works without a shell profile. A variable you export still wins.
+
+Google stopped serving personal accounts in Gemini CLI on June 18, 2026, so Gemini connects with an API key from AI Studio. Grok connects with an xAI API key.

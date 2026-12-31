@@ -31,7 +31,7 @@ function viewModels() {
     h("div", { class: "panel section" }, h("h2", { style: "margin-bottom: 12px" }, "Roles inside a relay build"),
       h("div", { class: "grid" }, ["planner", "worker", "escalation", "verifier"].map((k) => h("div", {}, h("label", {}, k), roleSel(k)))),
       h("p", { class: "hint" }, "A relay station uses these; its own Worker setting overrides the worker role.")));
-  const right = h("div", {}, localModelsPanel(), h("div", { class: "panel section" }, h("h2", {}, "Run on your own hardware"), h("p", { class: "muted" }, "relay picks open-weight models that fit this machine and writes the serving files. To have relay start and stop a model, save it under Models on this machine.")));
+  const right = h("div", {}, connectionsPanel(), localModelsPanel(), h("div", { class: "panel section" }, h("h2", {}, "Run on your own hardware"), h("p", { class: "muted" }, "relay picks open-weight models that fit this machine and writes the serving files. To have relay start and stop a model, save it under Models on this machine.")));
   const hwPanel = right.lastChild;
   if (!S.hw) add(hwPanel, h("button", { class: "primary", onclick: loadHW }, "Check this machine"));
   else {
@@ -54,6 +54,85 @@ function viewModels() {
         h("td", {}, m.ollama_tag ? `${m.ollama_tag} · ${m.ollama_mem_gib} GB` : "–"), h("td", {}, m.vllm_repo ? `${m.vllm_mem_gib} GB VRAM` : "–")))))));
   }
   return h("div", { class: "two" }, left, right);
+}
+// ---------- connections ----------
+// Sign in to ChatGPT and Claude plans and AWS, and save API keys (checked
+// before they are saved, kept out of relay.json), then add an agent.
+function connectionsPanel() {
+  if (!S.conn) { S.conn = { list: [] }; loadConnections(); }
+  const C = S.conn;
+  const rows = C.list.map((c) => h("tr", {},
+    h("td", {}, h("strong", {}, c.name), h("div", { class: "hint" }, c.bills)),
+    h("td", {}, h("span", { class: "tag k-" + (c.connected ? "relay" : "human") }, c.connected ? "connected" : "not connected"),
+      h("div", { class: "hint" }, c.detail)),
+    h("td", { class: "nowrap" },
+      c.connected ? h("button", { class: "small primary", onclick: () => useConnection(c) }, "Add agent")
+        : c.kind === "key" ? h("button", { class: "small primary", onclick: () => addKey(c) }, "Add key")
+        : h("button", { class: "small primary", disabled: C.signing === c.id, onclick: () => signIn(c) }, C.signing === c.id ? "Waiting…" : "Sign in"),
+      c.connected && c.source === "relay" ? [" ", h("button", { class: "small ghost", onclick: () => forgetKey(c) }, "Forget key")] : null)));
+  return h("div", { class: "panel section" },
+    h("div", { class: "lead" }, h("h2", {}, "Connections"), h("button", { class: "small", onclick: loadConnections }, C.loading ? "Checking…" : "Check again")),
+    C.list.length ? h("table", { class: "t conn" }, h("thead", {}, h("tr", {}, h("th", {}, "Provider"), h("th", {}, "State"), h("th", {}))), h("tbody", {}, rows))
+      : h("p", { class: "muted" }, C.loading ? "Checking what you are signed in to…" : "No providers found."),
+    C.link ? h("p", { class: "hint" }, "If no browser opened, sign in here: ", h("a", { href: C.link, target: "_blank", rel: "noopener" }, trunc(C.link, 60))) : null,
+    h("p", { class: "hint" }, "Plans bill your subscription; keys bill per token. Keys are checked with the provider, then saved for you only in ~/.relay/keys.json, never in relay.json."));
+}
+async function loadConnections() {
+  S.conn.loading = true; paint();
+  try { S.conn.list = (await api("GET", "/api/connections")).connections; } catch (e) { toast(e.message, true); }
+  S.conn.loading = false; paint();
+}
+function addKey(c) {
+  const key = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: c.key_env });
+  modal("Connect " + c.name, [
+    h("p", {}, "Make a key at ", h("a", { href: c.key_url, target: "_blank", rel: "noopener" }, c.key_url), ", then paste it here."),
+    h("div", { class: "row" }, h("label", {}, "API key"), key),
+    h("p", { class: "hint" }, "relay asks " + c.name + " to list its models with the key first, and saves it only if that works."),
+  ], "Check and save", async () => {
+    const r = await api("POST", "/api/connections/" + c.id + "/key", { key: key.value });
+    toast(c.name + " connected: " + r.models.length + " models");
+    await loadConnections();
+    useConnection(r.status, r.models);
+  });
+  setTimeout(() => key.focus(), 0);
+}
+async function forgetKey(c) {
+  try { await api("DELETE", "/api/connections/" + c.id + "/key"); toast("Forgot the saved " + c.key_env); } catch (e) { toast(e.message, true); }
+  loadConnections();
+}
+async function signIn(c) {
+  let r;
+  try { r = await api("POST", "/api/connections/" + c.id + "/signin", {}); } catch (e) { toast(e.message, true); return; }
+  if (r.terminal) {
+    modal("Set up AWS sign-in", [h("p", {}, "The first AWS sign-in asks a few questions, so run this in Terminal:"), h("pre", { class: "cmd" }, r.terminal),
+      h("p", {}, "Then run ", h("code", {}, r.then), " and press Check again here.")], "Done", () => loadConnections());
+    return;
+  }
+  if (r.error) { toast(r.error, true); loadConnections(); return; }
+  S.conn.signing = c.id; S.conn.link = r.url || ""; paint();
+  toast("Finish signing in to " + c.name + " in your browser");
+  for (let i = 0; i < 60 && S.conn.signing === c.id; i++) { // watch for up to three minutes
+    await new Promise((ok) => setTimeout(ok, 3000));
+    try {
+      const list = (await api("GET", "/api/connections")).connections;
+      S.conn.list = list;
+      if (list.find((x) => x.id === c.id)?.connected) { toast(c.name + " connected"); break; }
+    } catch { /* keep watching */ }
+  }
+  S.conn.signing = ""; S.conn.link = ""; paint();
+}
+async function useConnection(c, models) {
+  if (!models && c.kind === "key") { try { models = (await api("GET", "/api/connections/" + c.id + "/models")).models; } catch (e) { toast(e.message, true); return; } }
+  const name = h("input", { value: c.kind === "plan" ? c.id + "-login" : c.id });
+  const model = models?.length ? h("select", {}, models.map((m) => h("option", { value: m, selected: m === c.model }, m)))
+    : h("input", { value: c.model || "", placeholder: c.kind === "plan" ? "the account's default" : "model id" });
+  modal("Add an agent from " + c.name, [
+    h("div", { class: "row grid" }, h("div", {}, h("label", {}, "Agent name"), name), h("div", {}, h("label", {}, "Model"), model)),
+    h("p", { class: "hint" }, "Then pick it for a role below or for a station on the Line."),
+  ], "Add agent", async () => {
+    await api("POST", "/api/connections/" + c.id + "/use", { model: model.value.trim(), name: name.value.trim() });
+    toast("Agent " + name.value.trim() + " added"); await refresh();
+  });
 }
 // ---------- models on this machine ----------
 // Saved local models with their state, start and stop, "use as an agent",

@@ -10,6 +10,7 @@ package doctor
 import (
 	"context"
 	"fmt"
+	"github.com/chasehammett/relay/internal/keys"
 	"github.com/chasehammett/relay/internal/localmodels"
 	"net/http"
 	"os"
@@ -56,7 +57,7 @@ type Env struct {
 func DefaultEnv() Env {
 	return Env{
 		LookPath: exec.LookPath,
-		Getenv:   os.Getenv,
+		Getenv:   keys.Lookup, // the environment, then keys saved with relay connect
 		HTTP:     &http.Client{Timeout: 5 * time.Second},
 		AWSCreds: awsCredentials,
 		GitConfig: func(ctx context.Context, dir, key string) string {

@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.19.0
+
+### Added
+- `relay connect` and the app's Connections panel: sign in to ChatGPT (Codex), Claude and AWS Bedrock, or add an API key for OpenAI, Anthropic, Gemini, xAI Grok or OpenRouter. Each key is checked with its provider before it is saved, then kept in `~/.relay/keys.json` (mode 0600), never in `relay.json`. **Add agent** puts any connected model into the config.
+- Agents and `relay doctor` read keys saved with relay when the environment variable is not set, so the desktop app finds them.
+
 ## v0.18.0
 
 ### Changed

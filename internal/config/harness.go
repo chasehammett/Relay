@@ -14,10 +14,10 @@ package config
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/chasehammett/relay/internal/agent"
+	"github.com/chasehammett/relay/internal/keys"
 )
 
 // Harness names.
@@ -49,7 +49,7 @@ func validHarness(name string, a AgentSpec) error {
 func externalHarness(name string, s AgentSpec) (agent.Agent, error) {
 	key := "local"
 	if s.APIKeyEnv != "" {
-		if key = os.Getenv(s.APIKeyEnv); key == "" {
+		if key = keys.Lookup(s.APIKeyEnv); key == "" {
 			return nil, fmt.Errorf("agent %s: environment variable %s is not set", name, s.APIKeyEnv)
 		}
 	}

@@ -46,6 +46,7 @@ One agent in your checkout:
 
 Local models:
   relay models scan|add|ls|start|stop|logs|use|rm      find models on this machine, run them, hand them to agents
+  relay connect [PROVIDER]                             sign in to ChatGPT, Claude, OpenAI, Anthropic, Gemini, Grok, OpenRouter, AWS
 
 Run it as a software factory:
   relay setup  [-backend vllm|ollama] [-write]            pick open-weight models for this machine and wire them in
@@ -107,6 +108,7 @@ var commands = map[string]func(ctx context.Context, args []string) error{
 	"mcp":     cmdMCP,
 	"memory":  cmdMemory,
 	"models":  cmdModels,
+	"connect": cmdConnect,
 	"spec":    func(_ context.Context, a []string) error { return cmdSpec(a) },
 	"mine":    cmdMine,
 	"eval":    cmdEval,

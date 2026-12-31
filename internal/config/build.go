@@ -8,9 +8,9 @@ package config
 import (
 	"context"
 	"fmt"
+	"github.com/chasehammett/relay/internal/keys"
 	"github.com/chasehammett/relay/internal/localmodels"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -95,9 +95,9 @@ func apiKey(name, keyEnv string) (string, error) {
 	if keyEnv == "" {
 		return "", nil
 	}
-	key := os.Getenv(keyEnv)
+	key := keys.Lookup(keyEnv)
 	if key == "" {
-		return "", fmt.Errorf("agent %s: environment variable %s is not set", name, keyEnv)
+		return "", fmt.Errorf("agent %s: %s is not set; run relay connect, or export it", name, keyEnv)
 	}
 	return key, nil
 }
