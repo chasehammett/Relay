@@ -47,7 +47,7 @@ function viewBlueprint() {
     const f = [field("Name", text(x, "name", "review")), field("Kind", select(x, "kind", st.kinds, null, KIND_NAME))];
     const panel = (x.panel || []).length > 0;
     if ((x.kind === "agent" && !panel) || x.kind === "relay" || x.kind === "split") {
-      f.push(field(x.kind === "relay" ? "Worker" : "Agent", select(x, "agent", agents, x.kind === "relay" ? "roles.worker" : "choose…")));
+      f.push(field(x.kind === "relay" ? "Worker" : "Agent", agentPicker(x.agent, x.kind === "relay" ? "use the worker role" : "choose an agent…", (v) => { x.agent = v; rerender(); })));
       f.push(field("Cascade on rework", h("input", { value: (x.cascade || []).join(", "), placeholder: "local-big, claude",
         onchange: (e) => { const v = e.target.value.split(",").map((y) => y.trim()).filter(Boolean); x.cascade = v.length ? v : undefined; rerender(); } }), "each later visit uses the next agent"));
     }

@@ -13,8 +13,8 @@ function viewModels() {
   }, "+ " + label);
   bar("Models", "Agents, harnesses, roles, and open-weight models for this machine.",
     login("codex", "Codex login"), login("claude", "Claude login"), h("button", { onclick: () => editAgent() }, "+ Add agent"));
-  const roleSel = (key) => h("select", { onchange: (e) => { const r = { ...st.roles, [key]: e.target.value || undefined }; act(() => api("PUT", "/api/config/roles", r), "Roles saved"); } },
-    key === "escalation" ? h("option", { value: "" }, "none") : null, st.agents.map((a) => h("option", { value: a.name, selected: st.roles[key] === a.name }, a.name)));
+  const roleSel = (key) => agentPicker(st.roles[key], key === "escalation" ? "none" : null,
+    (v) => { const r = { ...S.state.roles, [key]: v }; act(() => api("PUT", "/api/config/roles", r), "Roles saved"); });
   const used = {};
   for (const x of st.factory.stages) for (const a of [x.agent, ...(x.cascade || [])].filter(Boolean)) (used[a] = used[a] || []).push(x.name);
   for (const [k, v] of Object.entries(st.roles)) if (v) (used[v] = used[v] || []).push("role:" + k);
@@ -121,18 +121,57 @@ async function signIn(c) {
   }
   S.conn.signing = ""; S.conn.link = ""; paint();
 }
-async function useConnection(c, models) {
-  if (!models && c.kind === "key") { try { models = (await api("GET", "/api/connections/" + c.id + "/models")).models; } catch (e) { toast(e.message, true); return; } }
+async function useConnection(c, models, then) {
+  let listErr = "";
+  if (!models && c.kind === "key") { try { models = (await api("GET", "/api/connections/" + c.id + "/models")).models; } catch (e) { listErr = e.message; } }
   const name = h("input", { value: c.kind === "plan" ? c.id + "-login" : c.id });
   const model = models?.length ? h("select", {}, models.map((m) => h("option", { value: m, selected: m === c.model }, m)))
     : h("input", { value: c.model || "", placeholder: c.kind === "plan" ? "the account's default" : "model id" });
   modal("Add an agent from " + c.name, [
     h("div", { class: "row grid" }, h("div", {}, h("label", {}, "Agent name"), name), h("div", {}, h("label", {}, "Model"), model)),
-    h("p", { class: "hint" }, "Then pick it for a role below or for a station on the Line."),
+    listErr ? h("p", { class: "err" }, "Could not list the models (" + listErr + "). Type a model id, or fix the key under Connections.") : null,
+    h("p", { class: "hint" }, "Then pick it for a role or a station."),
   ], "Add agent", async () => {
     await api("POST", "/api/connections/" + c.id + "/use", { model: model.value.trim(), name: name.value.trim() });
-    toast("Agent " + name.value.trim() + " added"); await refresh();
+    toast("Agent " + name.value.trim() + " added");
+    if (then) then(name.value.trim());
+    await refresh();
   });
+}
+// ---------- agent picker ----------
+// A dropdown of the config's agents, plus what is connected or saved on
+// this machine but not yet an agent. Picking one of those adds the agent
+// to the config and then picks it.
+function ensureSources() {
+  if (!S.conn) { S.conn = { list: [] }; loadConnections(); }
+  if (!S.local) { S.local = { models: [] }; loadLocal(); }
+}
+function agentPicker(current, blank, onPick) {
+  ensureSources();
+  const have = new Set(S.state.agents.map((a) => a.name));
+  const conn = (S.conn.list || []).filter((c) => c.connected && !have.has(c.kind === "plan" ? c.id + "-login" : c.id));
+  const local = (S.local.models || []).filter((m) => !S.state.agents.some((a) => a.serve === m.name) && !have.has(m.name));
+  const pick = async (v) => {
+    if (!v.startsWith("+")) return onPick(v || undefined);
+    const [kind, id] = [v.slice(1, v.indexOf(":")), v.slice(v.indexOf(":") + 1)];
+    try {
+      if (kind === "local") {
+        await api("POST", "/api/local-models/" + encodeURIComponent(id) + "/use", {});
+        toast("Agent " + id + " added"); onPick(id); await refresh(); return;
+      }
+      const c = S.conn.list.find((x) => x.id === id);
+      if (c.kind === "key") { useConnection(c, undefined, onPick); return; } // pick a model first
+      const name = c.kind === "plan" ? c.id + "-login" : c.id;
+      await api("POST", "/api/connections/" + c.id + "/use", { model: c.model || "", name });
+      toast("Agent " + name + " added"); onPick(name); await refresh();
+    } catch (e) { toast(e.message, true); paint(); }
+  };
+  return h("select", { onchange: (e) => pick(e.target.value) },
+    // A placeholder ("choose an agent…") is a hint, not a choice; "none" and "use the worker role" are real choices.
+    blank != null ? h("option", { value: "", disabled: blank.endsWith("…"), selected: !current }, blank) : null,
+    h("optgroup", { label: "Agents in this config" }, S.state.agents.map((a) => h("option", { value: a.name, selected: current === a.name }, a.name))),
+    conn.length ? h("optgroup", { label: "Connected (adds an agent)" }, conn.map((c) => h("option", { value: "+conn:" + c.id }, c.name + (c.kind === "key" ? " (choose a model)" : "")))) : null,
+    local.length ? h("optgroup", { label: "Models on this machine (adds an agent)" }, local.map((m) => h("option", { value: "+local:" + m.name }, m.name))) : null);
 }
 // ---------- models on this machine ----------
 // Saved local models with their state, start and stop, "use as an agent",

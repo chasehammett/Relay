@@ -84,7 +84,7 @@ function feedPanel() {
   if (tab === "team") return teamPanel(tabs);
   return h("div", { class: "panel feed" },
     h("div", { class: "fh" }, tabs, h("span", { class: "live" }, h("span", { class: "dot done" }), "live")),
-    S.feed.length ? h("ol", {}, S.feed.slice(0, 80).map((a) => h("li", { class: (a.err ? "err" : "") + fresh("f" + a.time + a.item + a.text), onclick: () => openItem(a.item, "live") },
+    S.feed.length ? h("ol", {}, S.feed.slice(0, 80).map((a) => h("li", { "data-k": a.time + "|" + a.item + "|" + a.text.slice(0, 60), class: (a.err ? "err" : "") + fresh("f" + a.time + a.item + a.text), onclick: () => openItem(a.item, "live") },
       h("div", { class: "w" }, h("span", {}, clock(a.time)), h("span", {}, "·"), h("span", {}, trunc(titles[a.item] || a.item, 26)), a.stage ? h("span", {}, "· " + a.stage) : null),
       h("div", { class: "x" }, a.text))))
       : h("div", { class: "empty", style: "margin: 14px" }, "Tool calls, gates and merges from every station show up here as they happen."));

@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.21.0
+
+### Added
+- Station agent pickers on the Blueprint and the role pickers on Models also list connected providers and saved local models. Picking one adds its agent and selects it; for an API key provider you choose the model first. If the model list cannot be fetched, you can type the model id.
+
+### Fixed
+- The Floor activity list holds the row you are reading while events stream in; it no longer jumps by a row each time an old event drops off the end.
+- "choose an agent…" is a hint you cannot pick, and a relay station's blank choice now says "use the worker role".
+
 ## v0.20.0
 
 ### Fixed

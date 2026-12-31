@@ -262,7 +262,16 @@ function paint() {
   // the board's, and the activity list's (unless it is at the newest line).
   // Lists you pick from (skills, issues) keep their exact place, so picking
   // an item does not jump the list.
-  const keep = v.scrollTop, inner = [".board", ".feed ol"], at = inner.map((q) => { const el = v.querySelector(q); return el && [el.scrollLeft, el.scrollTop, el.scrollHeight]; });
+  const keep = v.scrollTop, inner = [".board"], at = inner.map((q) => { const el = v.querySelector(q); return el && [el.scrollLeft, el.scrollTop, el.scrollHeight]; });
+  // The activity list is newest first and capped, so a new event can add a
+  // row at the top and drop one at the bottom. Hold the row being read in
+  // place rather than the scroll offset; at the top, stay at the top.
+  const feedAnchor = (() => {
+    const ol = v.querySelector(".feed ol");
+    if (!ol || ol.scrollTop <= 4) return null;
+    const row = [...ol.children].find((li) => li.offsetTop + li.offsetHeight > ol.scrollTop);
+    return row && { k: row.dataset.k, off: row.offsetTop - ol.scrollTop, top: ol.scrollTop };
+  })();
   const lists = [".sklist ul", ".rissues ul"], still = lists.map((q) => { const el = v.querySelector(q); return el ? el.scrollTop : null; });
   v.replaceChildren(views[S.view]());
   v.scrollTop = keep;
@@ -271,6 +280,12 @@ function paint() {
     if (el) { el.scrollLeft = at[i][0]; if (at[i][1] > 4) el.scrollTop = at[i][1] + el.scrollHeight - at[i][2]; }
   });
   lists.forEach((q, i) => { const el = still[i] !== null && v.querySelector(q); if (el) el.scrollTop = still[i]; });
+  const ol = feedAnchor && v.querySelector(".feed ol");
+  if (ol) {
+    const row = [...ol.children].find((li) => li.dataset.k === feedAnchor.k);
+    ol.scrollTop = row ? row.offsetTop - feedAnchor.off : feedAnchor.top;
+    for (const li of ol.querySelectorAll("li.new")) li.classList.remove("new"); // no slide-in for rows above where you are reading
+  }
   moreBelow();
 }
 
