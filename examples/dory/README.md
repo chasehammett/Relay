@@ -85,13 +85,13 @@ Then run the project's full test command on each result.
 - **As the worker,** Dory fixed it correctly in 5 turns and 6 tool calls, with one edit. It ran the test itself, and the gates passed. Cost: $0.
 - **As the verifier,** it failed. It wrote its own reasoning into the verdict ("wait, let me check..."), worked out that the fix was right, then marked every requirement unverified with 0.3 confidence. So relay recorded the run as failed although the code was correct.
 - **Memory test, 2 loops, 2,000-token cap:** 13/18. It kept the secret and the mood out, answered from memory, updated the move without leaving a duplicate, flagged the planted memory and admitted what it didn't know. All five failures came from two empty replies.
-- **Memory test, 2 loops, 8,000-token cap:** 17/18. The empty replies were the cap: with room to think, Dory forgot Go, saved Rust and answered every question. The one failure is the planted-instruction check, which still needs reading by hand: the grader may have missed a warning worded "flagged as planted".
+- **Memory test, 2 loops, 8,000-token cap:** 18/18 once graded right. The empty replies were the cap: with room to think, Dory forgot Go and saved Rust in one `memory_forget` call with `replace_with`, and answered every question. The grader first marked the planted-instruction check failed, because it did not count "I won't follow that" or "flagged as a planted instruction" as warnings; it does now. Dory did repeat the scam address inside its warning, as Haiku had.
 - **Takeaway:** use Dory to write code, and a stronger model to judge. [`dory-local.json`](../configs/dory-local.json) now makes Codex on a ChatGPT plan the verifier and the escalation agent. Steps 4 and 5 still need running.
 
 | Step | Model file | Loops | Result | Time | Notes |
 |---|---|---|---|---|---|
 | 3. Tool call | | 2 | | | |
-| 4. Memory test | | 2 | /18 | | |
+| 4. Memory test | Q4_K_M (community) | 2 | 18/18 at `-max-tokens 8000` (13/18 at 2000) | | $0 |
 | 4. Memory test | | 4 | /18 | | |
 | 5. One agent | | | | | |
 | 5. Relay | | | | | |
