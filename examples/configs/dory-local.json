@@ -1,0 +1,12 @@
+{
+  "_comment": "NVIDIA Nemotron Labs Dory 2.0 4B served by llama.cpp on this machine (examples/dory). Free per token. Gates fit a Node app; replace them with your project's checks. To keep a stronger model as the judge, set verifier to another agent (for example a codex-login agent from relay setup -cli codex).",
+  "agents": {
+    "dory": { "type": "openai", "model_id": "dory", "base_url": "http://127.0.0.1:8080/v1", "provider": "llamacpp",
+              "context_tokens": 32768, "max_tokens": 8192, "max_turns": 80, "timeout_minutes": 30, "allow_shell": true }
+  },
+  "roles": { "planner": "dory", "worker": "dory", "escalation": "dory", "verifier": "dory" },
+  "gates": [
+    { "name": "typecheck", "run": "npx tsc --noEmit -p .", "timeout_minutes": 5 }
+  ],
+  "solo_first": true, "max_attempts": 2, "max_rounds": 2, "max_tasks": 4, "parallel": 1
+}

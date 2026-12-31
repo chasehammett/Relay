@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## Unreleased
+
+### Added
+- **Dory 2.0, to try.** [examples/dory](examples/dory/) is a step-by-step task for a coding agent on a Mac: build llama.cpp with Dory support, serve NVIDIA's Dory 2.0 4B locally, check that it calls tools, then run the memory test and a head-to-head. [`examples/configs/dory-local.json`](examples/configs/dory-local.json) points relay at it.
+- `examples/memorysim` takes `-base-url` and `-key-env`, so it can test a local OpenAI-compatible server for free.
+
 ## v0.16.2 (December 30, 2026)
 
 ### Fixed

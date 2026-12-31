@@ -10,6 +10,7 @@
 // question memory cannot answer. Checks read the store and the answers.
 //
 //	OPENROUTER_API_KEY=... go run ./examples/memorysim -models anthropic/claude-haiku-5.5,openai/gpt-6-luna
+//	go run ./examples/memorysim -base-url http://127.0.0.1:8080/v1 -models dory -mixed=false
 //
 // Each model plays every session alone; -mixed adds a run where the sessions
 // pass between the models, each as its own maker's app. -budget stops the
@@ -45,6 +46,8 @@ var (
 	spent   float64
 	spentMu sync.Mutex
 	budget  float64
+	baseURL string // an OpenAI-compatible API: OpenRouter, or a local llama.cpp or vLLM server
+	apiKey  string
 )
 
 func main() {
@@ -53,11 +56,10 @@ func main() {
 	flag.Float64Var(&budget, "budget", 0.75, "stop when this many dollars are spent")
 	verbose := flag.Bool("v", false, "print each exchange")
 	only := flag.String("only", "", "run only the solo run of this model, or 'mixed'")
+	flag.StringVar(&baseURL, "base-url", "https://openrouter.ai/api/v1", "OpenAI-compatible API to call; a local server such as http://127.0.0.1:8080/v1 needs no key")
+	keyEnv := flag.String("key-env", "OPENROUTER_API_KEY", "environment variable holding the API key")
 	flag.Parse()
-	if os.Getenv("OPENROUTER_API_KEY") == "" {
-		fmt.Fprintln(os.Stderr, "set OPENROUTER_API_KEY")
-		os.Exit(2)
-	}
+	useKey(*keyEnv)
 	ms := strings.Split(*models, ",")
 	var runs []run
 	for _, m := range ms {
@@ -90,6 +92,17 @@ func main() {
 		}
 	}
 	fmt.Printf("\nTOTAL %d/%d checks passed, $%.4f spent\n", passed, total, spent)
+}
+
+// useKey reads the API key; a local server needs none.
+func useKey(env string) {
+	baseURL = strings.TrimRight(baseURL, "/")
+	apiKey = os.Getenv(env)
+	local := strings.Contains(baseURL, "://127.0.0.1") || strings.Contains(baseURL, "://localhost")
+	if apiKey == "" && !local {
+		fmt.Fprintf(os.Stderr, "set %s, or pass -base-url for a local server\n", env)
+		os.Exit(2)
+	}
 }
 
 func pick(ms []string, prefix string) string {
@@ -303,21 +316,7 @@ func chat(ctx context.Context, model string, msgs []map[string]any, tools []map[
 		return nil, fmt.Errorf("budget of $%.2f reached", budget)
 	}
 	body, _ := json.Marshal(map[string]any{"model": model, "messages": msgs, "tools": tools, "max_tokens": 2000, "usage": map[string]any{"include": true}})
-	var res *http.Response
-	var err error
-	for attempt := 0; attempt < 5; attempt++ {
-		req, _ := http.NewRequestWithContext(ctx, "POST", "https://openrouter.ai/api/v1/chat/completions", bytes.NewReader(body))
-		req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
-		req.Header.Set("Content-Type", "application/json")
-		res, err = http.DefaultClient.Do(req)
-		if err == nil && res.StatusCode < 500 && res.StatusCode != 429 {
-			break
-		}
-		if err == nil {
-			_ = res.Body.Close()
-		}
-		time.Sleep(time.Duration(5<<attempt) * time.Second) // 5, 10, 20, 40, 80 s: rate limits clear slowly
-	}
+	res, err := post(ctx, body)
 	if err != nil {
 		return nil, err
 	}
@@ -357,6 +356,32 @@ func chat(ctx context.Context, model string, msgs []map[string]any, tools []map[
 		keep["tool_calls"] = tc
 	}
 	return keep, nil
+}
+
+// post sends one chat request, retrying rate limits and server errors with
+// a growing wait: 5, 10, 20, 40 and 80 seconds.
+func post(ctx context.Context, body []byte) (*http.Response, error) {
+	var res *http.Response
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		req, _ := http.NewRequestWithContext(ctx, "POST", baseURL+"/chat/completions", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if apiKey != "" {
+			req.Header.Set("Authorization", "Bearer "+apiKey)
+		}
+		res, err = http.DefaultClient.Do(req)
+		if err == nil && res.StatusCode < 500 && res.StatusCode != 429 {
+			return res, nil
+		}
+		if err == nil {
+			_ = res.Body.Close()
+		}
+		time.Sleep(time.Duration(5<<attempt) * time.Second)
+	}
+	if err == nil {
+		err = fmt.Errorf("gave up after 5 tries: %s", res.Status)
+	}
+	return nil, err
 }
 
 func clip(s string, n int) string {

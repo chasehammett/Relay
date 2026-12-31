@@ -148,6 +148,7 @@ Ready-made setups in [`examples/configs/`](../examples/configs):
 | `multi-model.json` | CLI agents and Bedrock models together |
 | `openai-compatible.json` | hosted OpenAI-compatible APIs |
 | `local-only.json` | everything local through Ollama |
+| `dory-local.json` | NVIDIA's Dory 2.0 4B through llama.cpp on your machine; [examples/dory](../examples/dory/) is the setup and test plan |
 | `mixed-factory.json` | a line mixing a local model, Claude through the Anthropic API, and GPT |
 | `unattended-factory.json` | a line built to run unattended: a split station, schedules, a timed approval and a tool hook (`hooks/guard.sh`) |
 | `cheap-inference.json` | a local model builds, DeepSeek, Groq and OpenRouter take overflow and hard tasks, Claude plans and verifies |
