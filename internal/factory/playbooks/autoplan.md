@@ -45,6 +45,6 @@ When findings conflict, prefer:
 - **Summary:** two lines.
 - **Findings,** by pass: each with its class and the exact change to make to the spec.
 - **Slices:** the order you recommend, if it differs from the spec's.
-- **Verdict reasoning:** one paragraph.
+- **Reasoning:** one paragraph on why it passes or fails.
 
 **Pass** when there are no blockers and every acceptance criterion is checkable. **Fail** lists each required change, specific enough that the spec station can apply it without guessing.

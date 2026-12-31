@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor release (0.x.0) adds features and may change configuration, and a patch release (0.x.y) only fixes things. The tag drives every build: the command-line binaries, the desktop apps and their installers all print the tag's version.
 
+## v0.22.1
+
+### Fixed
+- A verdict station rejected answers in its own playbook's format. A line that only mentions the verdict ("**Verdict reasoning:** ...", a "## Verdict" heading) stopped the reader before the real `VERDICT: PASS` line, so every plan-review in that format failed with "the answer has no VERDICT line". Such lines are now prose; "Final verdict:" and an en or em dash separator are read too. An unclear verdict line is still never a pass. The plan-review playbook's line is now "Reasoning".
+- A CLI agent (Codex, Claude Code) whose answer has no verdict, or whose split is unusable, is asked once more with its previous answer instead of failing the visit. relay's own harness already asked inside the call; a CLI agent only returns its final text.
+
 ## v0.22.0
 
 ### Added

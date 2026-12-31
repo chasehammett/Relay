@@ -145,16 +145,34 @@ func TestStoryFailsWhenWhatItWaitsOnFails(t *testing.T) {
 	}
 }
 
-// An unusable answer is a station error, retried; the next answer splits.
+// An unusable answer gets one follow-up in the same visit (a CLI planner
+// cannot be asked inside its call); the next answer splits.
 func TestSplitRetriesAnUnusableAnswer(t *testing.T) {
-	r := newRig(t, splitLine(), map[string]*scripted{"planner": answers("I think three stories.", threeStories)})
+	planner := answers("I think three stories.", threeStories)
+	r := newRig(t, splitLine(), map[string]*scripted{"planner": planner})
 	epic, _ := r.f.Add("CSV export", "")
 	if err := r.idle(t); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := r.f.Store.Get(epic.ID)
-	if len(got.History) != 2 || got.History[0].Result != "error" || got.History[1].Result != split || len(got.Children) != 3 {
-		t.Fatalf("history %+v children %v", got.History, got.Children)
+	if len(got.History) != 1 || got.History[0].Result != split || len(got.Children) != 3 || len(planner.prompts) != 2 {
+		t.Fatalf("history %+v children %v calls %d", got.History, got.Children, len(planner.prompts))
+	}
+	if !strings.Contains(planner.last(), "I think three stories.") {
+		t.Error("the follow-up carries the unusable answer")
+	}
+}
+
+// Two unusable answers in a row are a station error, retried on the next visit.
+func TestSplitErrorsAfterTwoUnusableAnswers(t *testing.T) {
+	r := newRig(t, splitLine(), map[string]*scripted{"planner": answers("I think three stories.", "Still thinking.", threeStories)})
+	epic, _ := r.f.Add("CSV export", "")
+	if err := r.idle(t); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := r.f.Store.Get(epic.ID)
+	if len(got.History) != 2 || got.History[0].Result != "error" || got.History[1].Result != split {
+		t.Fatalf("history %+v", got.History)
 	}
 }
 

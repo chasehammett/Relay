@@ -63,8 +63,13 @@ type RelayResult struct {
 type RelayFunc func(ctx context.Context, job RelayJob) (RelayResult, error)
 
 var (
-	verdictLine = regexp.MustCompile("(?im)^[\\s*_#`-]*verdict\\b.*$")
-	verdictRE   = regexp.MustCompile("(?i)^[\\s*_#`-]*verdict[\\s*_`]*[:-]?[\\s*_`]*(pass|fail)(?:ed)?[\\s*_`.!]*$")
+	// verdictLine finds lines that try to give a verdict: "verdict" (or
+	// "final verdict") followed by a separator or straight by pass/fail.
+	// A line that only mentions the verdict ("**Verdict reasoning:** ...",
+	// a "## Verdict" heading) is prose, so it neither counts nor hides the
+	// VERDICT line after it.
+	verdictLine = regexp.MustCompile("(?im)^[\\s*_#`-]*(?:final\\s+)?verdict[\\s*_`]*(?:[:\\-–—]|(?:pass|fail)(?:ed)?\\b).*$")
+	verdictRE   = regexp.MustCompile("(?i)^[\\s*_#`-]*(?:final\\s+)?verdict[\\s*_`]*[:\\-–—]?[\\s*_`]*(pass|fail)(?:ed)?[\\s*_`.!]*$")
 )
 
 // verdict reads an answer's VERDICT line. Anything unclear is no verdict,
@@ -196,6 +201,9 @@ func (f *Foreman) agentCallWith(ctx context.Context, it *Item, st config.Stage, 
 		req.Team = seat
 	}
 	res, ag, err := f.runWithFallback(ctx, ag, req, it.ID, st.Name)
+	if follow := askOnce(res, err, require); follow != "" {
+		res, err = f.followUp(ctx, ag, req, res, follow, it.ID, st.Name)
+	}
 	if seat != nil {
 		status := "finished"
 		if err != nil {
@@ -216,6 +224,37 @@ func (f *Foreman) agentCallWith(ctx context.Context, it *Item, st config.Stage, 
 	o.artifact = out + "\n\n<!-- playbook: " + pb.Source + " -->\n"
 	o.result, o.summary = judge(out, st.PassRule())
 	return o
+}
+
+// askOnce is the follow-up a finished answer still needs (a missing
+// VERDICT line, an unusable split), when the agent could not be asked inside its own call:
+// relay's harness asks through Request.Require in the same conversation,
+// but a CLI agent (Codex, Claude Code) only returns its final text.
+func askOnce(res agent.Result, err error, require func(string) string) string {
+	if err != nil || require == nil || (res.Harness != nil && res.Harness.Required > 0) {
+		return ""
+	}
+	return require(strings.TrimSpace(res.Output))
+}
+
+// followUp runs the agent once more with its previous answer and what the
+// answer is missing, instead of failing the visit. A CLI agent starts a new
+// session, so the answer it gave travels in the prompt. Both calls' cost
+// counts; if the follow-up errors, the first answer stands.
+func (f *Foreman) followUp(ctx context.Context, ag agent.Agent, req agent.Request, first agent.Result, ask, item, stage string) (agent.Result, error) {
+	f.Store.Log(item, Activity{Time: time.Now(), Stage: stage, Source: ag.Name(), Err: true, Text: "the answer is missing what " + stage + " needs; asking " + ag.Name() + " once more"})
+	req.Prompt += "\n\n## Your previous answer\n\n" + strings.TrimSpace(first.Output) + "\n\n## What it is missing\n\n" + ask + "\n"
+	req.Require = nil
+	req.Trace = f.tracer(item, stage, ag.Name())
+	res, err := ag.Run(ctx, req)
+	res.CostUSD += first.CostUSD
+	res.InputTokens += first.InputTokens
+	res.OutputTokens += first.OutputTokens
+	if err != nil || strings.TrimSpace(res.Output) == "" {
+		first.CostUSD = res.CostUSD
+		return first, nil
+	}
+	return res, nil
 }
 
 // runWithFallback runs an agent station's call and, when the agent fails,

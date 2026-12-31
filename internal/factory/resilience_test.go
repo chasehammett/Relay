@@ -162,3 +162,45 @@ func TestAutoFallbackPicksCheapest(t *testing.T) {
 		t.Errorf("without auto_fallback the refused station fails, got %s", got.Status)
 	}
 }
+
+// A CLI agent cannot be asked for a missing verdict inside its call, so the
+// station asks once more with its previous answer instead of failing the
+// visit. Before, a codex plan-review that forgot the line errored every
+// visit ("the answer has no VERDICT line").
+func TestCLIAgentIsAskedForMissingVerdict(t *testing.T) {
+	bp := config.Factory{Stages: []config.Stage{{Name: "plan-review", Kind: config.StageAgent, Agent: "codex-login", Pass: config.PassVerdict}}}
+	codex := &scripted{answer: func(n int, req agent.Request) (string, error) {
+		if !strings.Contains(req.Prompt, "## Your previous answer") {
+			return "**Summary:** the spec is buildable.\n\nNo blockers found.", nil
+		}
+		if !strings.Contains(req.Prompt, "No blockers found.") || !strings.Contains(req.Prompt, "VERDICT: PASS or VERDICT: FAIL") {
+			t.Errorf("the follow-up needs the previous answer and what is missing:\n%s", req.Prompt)
+		}
+		return "**Summary:** the spec is buildable.\n\nNo blockers found.\n\nVERDICT: PASS", nil
+	}}
+	r := newRig(t, bp, map[string]*scripted{"codex-login": codex})
+	it, _ := r.f.Add("x", "")
+	if err := r.idle(t); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := r.f.Store.Get(it.ID)
+	if got.Status != Done || len(codex.prompts) != 2 {
+		t.Fatalf("status %s after %d calls: %s", got.Status, len(codex.prompts), got.Reason)
+	}
+	if h := got.History[0]; h.Result != "pass" || h.CostUSD < 0.02-1e-9 {
+		t.Errorf("visit %+v: one pass, both calls' cost", h)
+	}
+
+	// An agent that still gives no verdict is asked once, then the visit errors as before.
+	stubborn := &scripted{answer: func(int, agent.Request) (string, error) { return "Looks fine.", nil }}
+	r2 := newRig(t, bp, map[string]*scripted{"codex-login": stubborn})
+	it2, _ := r2.f.Add("x", "")
+	_ = r2.idle(t)
+	got2, _ := r2.f.Store.Get(it2.ID)
+	if len(got2.History) == 0 || got2.History[0].Result != "error" || !strings.Contains(got2.History[0].Summary, "no VERDICT line") {
+		t.Errorf("history %+v", got2.History)
+	}
+	if visits := len(got2.History); len(stubborn.prompts) != 2*visits {
+		t.Errorf("%d calls over %d visits: one follow-up per visit", len(stubborn.prompts), visits)
+	}
+}

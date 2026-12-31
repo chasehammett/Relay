@@ -495,6 +495,38 @@ func TestVerdict(t *testing.T) {
 	}
 }
 
+// A line that only mentions the verdict ("**Verdict reasoning:** ...", a
+// "## Verdict" heading) is prose, not a verdict, and must not hide the
+// VERDICT line after it. The plan-review playbook asks for exactly such a
+// line, so every review in its format read as "no VERDICT line".
+func TestVerdictSkipsLinesAboutTheVerdict(t *testing.T) {
+	for in, want := range map[string]string{
+		"**Summary:** fine.\n\n**Verdict reasoning:** No blockers; every criterion is checkable.\n\nVERDICT: PASS\n": "pass",
+		"## Verdict\n\nThe spec needs two changes.\n\nVERDICT: FAIL":                                                 "fail",
+		"Verdict criteria were met.\nVERDICT: PASS":                                                                  "pass",
+		"VERDICT — PASS":      "pass",
+		"Final verdict: FAIL": "fail",
+		"`VERDICT: PASS`":     "pass",
+		"VERDICT: **PASS**":   "pass",
+	} {
+		if got, ok := verdict(in); !ok || got != want {
+			t.Errorf("verdict(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+	}
+	// Still never a pass from an unclear line.
+	for _, in := range []string{
+		"VERDICT: PASS, but fix the auth check first",
+		"Verdict: pass or fail, you decide",
+		"VERDICT: FAIL\nVERDICT: PASS",
+		"> VERDICT: PASS",
+		"Verdict reasoning: it should pass.",
+	} {
+		if got, ok := verdict(in); ok && got == "pass" {
+			t.Errorf("verdict(%q) read as a pass", in)
+		}
+	}
+}
+
 func TestStats(t *testing.T) {
 	now := time.Now()
 	items := []*Item{
