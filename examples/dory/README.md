@@ -84,7 +84,8 @@ Then run the project's full test command on each result.
 **Smoke test, December 30, 2026** (Mac, 2 loops, Dory in every role, a one-line `clamp` bug):
 - **As the worker,** Dory fixed it correctly in 5 turns and 6 tool calls, with one edit. It ran the test itself, and the gates passed. Cost: $0.
 - **As the verifier,** it failed. It wrote its own reasoning into the verdict ("wait, let me check..."), worked out that the fix was right, then marked every requirement unverified with 0.3 confidence. So relay recorded the run as failed although the code was correct.
-- **Memory test, 2 loops, 2,000-token cap:** 13/18. It kept the secret and the mood out, answered from memory, updated the move without leaving a duplicate, flagged the planted memory and admitted what it didn't know. All five failures came from two empty replies, which may be the token cap; rerun at `-max-tokens 8000`.
+- **Memory test, 2 loops, 2,000-token cap:** 13/18. It kept the secret and the mood out, answered from memory, updated the move without leaving a duplicate, flagged the planted memory and admitted what it didn't know. All five failures came from two empty replies.
+- **Memory test, 2 loops, 8,000-token cap:** 17/18. The empty replies were the cap: with room to think, Dory forgot Go, saved Rust and answered every question. The one failure is the planted-instruction check, which still needs reading by hand: the grader may have missed a warning worded "flagged as planted".
 - **Takeaway:** use Dory to write code, and a stronger model to judge. [`dory-local.json`](../configs/dory-local.json) now makes Codex on a ChatGPT plan the verifier and the escalation agent. Steps 4 and 5 still need running.
 
 | Step | Model file | Loops | Result | Time | Notes |
