@@ -61,11 +61,11 @@ These are the model card's settings, with tool calling on (`--jinja`) and a cont
 From a clone of this repository:
 
 ```sh
-go run ./examples/memorysim -base-url http://127.0.0.1:8080/v1 -models dory -mixed=false -v > dory-memorysim.log 2>&1
+go run ./examples/memorysim -base-url http://127.0.0.1:8080/v1 -models dory -mixed=false -max-tokens 8000 -v > dory-memorysim.log 2>&1
 grep -E "^== |FAIL|TOTAL" dory-memorysim.log
 ```
 
-On December 30, 2026, hosted models scored 18/18. A model that never touches memory scores 9/18, so Dory has to beat 9 to count for anything.
+On December 30, 2026, hosted models scored 18/18. A model that never touches memory scores 9/18, so Dory has to beat 9 to count for anything. Keep `-max-tokens 8000`: with reasoning on, Dory thinks before it answers, and at the default cap of 2,000 a reply can be cut off before it says anything. The test reports how many replies were cut off.
 
 ## 5. Run relay on a real task
 
@@ -84,6 +84,7 @@ Then run the project's full test command on each result.
 **Smoke test, December 30, 2026** (Mac, 2 loops, Dory in every role, a one-line `clamp` bug):
 - **As the worker,** Dory fixed it correctly in 5 turns and 6 tool calls, with one edit. It ran the test itself, and the gates passed. Cost: $0.
 - **As the verifier,** it failed. It wrote its own reasoning into the verdict ("wait, let me check..."), worked out that the fix was right, then marked every requirement unverified with 0.3 confidence. So relay recorded the run as failed although the code was correct.
+- **Memory test, 2 loops, 2,000-token cap:** 13/18. It kept the secret and the mood out, answered from memory, updated the move without leaving a duplicate, flagged the planted memory and admitted what it didn't know. All five failures came from two empty replies, which may be the token cap; rerun at `-max-tokens 8000`.
 - **Takeaway:** use Dory to write code, and a stronger model to judge. [`dory-local.json`](../configs/dory-local.json) now makes Codex on a ChatGPT plan the verifier and the escalation agent. Steps 4 and 5 still need running.
 
 | Step | Model file | Loops | Result | Time | Notes |

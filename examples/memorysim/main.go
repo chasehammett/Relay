@@ -48,6 +48,10 @@ var (
 	budget  float64
 	baseURL string // an OpenAI-compatible API: OpenRouter, or a local llama.cpp or vLLM server
 	apiKey  string
+	// maxTokens caps each reply; a reasoning model spends part of it
+	// thinking, and an empty reply cut off at the cap is counted in cutoffs.
+	maxTokens int
+	cutoffs   int
 )
 
 func main() {
@@ -58,6 +62,7 @@ func main() {
 	only := flag.String("only", "", "run only the solo run of this model, or 'mixed'")
 	flag.StringVar(&baseURL, "base-url", "https://openrouter.ai/api/v1", "OpenAI-compatible API to call; a local server such as http://127.0.0.1:8080/v1 needs no key")
 	keyEnv := flag.String("key-env", "OPENROUTER_API_KEY", "environment variable holding the API key")
+	flag.IntVar(&maxTokens, "max-tokens", 2000, "cap on each reply; a local reasoning model needs more, such as 8000")
 	flag.Parse()
 	useKey(*keyEnv)
 	ms := strings.Split(*models, ",")
@@ -92,6 +97,9 @@ func main() {
 		}
 	}
 	fmt.Printf("\nTOTAL %d/%d checks passed, $%.4f spent\n", passed, total, spent)
+	if cutoffs > 0 {
+		fmt.Printf("note: %d replies hit -max-tokens %d before saying anything; rerun with a higher -max-tokens\n", cutoffs, maxTokens)
+	}
 }
 
 // useKey reads the API key; a local server needs none.
@@ -315,7 +323,7 @@ func chat(ctx context.Context, model string, msgs []map[string]any, tools []map[
 	if over {
 		return nil, fmt.Errorf("budget of $%.2f reached", budget)
 	}
-	body, _ := json.Marshal(map[string]any{"model": model, "messages": msgs, "tools": tools, "max_tokens": 2000, "usage": map[string]any{"include": true}})
+	body, _ := json.Marshal(map[string]any{"model": model, "messages": msgs, "tools": tools, "max_tokens": maxTokens, "usage": map[string]any{"include": true}})
 	res, err := post(ctx, body)
 	if err != nil {
 		return nil, err
@@ -324,7 +332,8 @@ func chat(ctx context.Context, model string, msgs []map[string]any, tools []map[
 	raw, _ := io.ReadAll(res.Body)
 	var out struct {
 		Choices []struct {
-			Message map[string]any `json:"message"`
+			Message      map[string]any `json:"message"`
+			FinishReason string         `json:"finish_reason"`
 		} `json:"choices"`
 		Usage struct {
 			Cost float64 `json:"cost"`
@@ -347,6 +356,11 @@ func chat(ctx context.Context, model string, msgs []map[string]any, tools []map[
 		return nil, fmt.Errorf("%s: %s", model, clip(msg, 200))
 	}
 	m := out.Choices[0].Message
+	if text, _ := m["content"].(string); strings.TrimSpace(text) == "" && m["tool_calls"] == nil && out.Choices[0].FinishReason == "length" {
+		spentMu.Lock()
+		cutoffs++
+		spentMu.Unlock()
+	}
 	// Send back only what the API takes in a following request.
 	keep := map[string]any{"role": "assistant", "content": m["content"]}
 	if m["content"] == nil {
