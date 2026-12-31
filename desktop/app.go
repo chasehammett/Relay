@@ -3,20 +3,13 @@
 
 package main
 
-// App is the desktop app's Go side: it opens a repository's line, serves
-// the control panel on a loopback port with a fresh token, and points the
-// window at it. Opening another folder stops the current line first,
-// and work in progress runs again next time.
+// The desktop app binds repository actions to the native window.
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"path"
@@ -25,10 +18,10 @@ import (
 	"sync"
 
 	"github.com/chasehammett/relay/internal/config"
+	"github.com/chasehammett/relay/internal/fileio"
 	"github.com/chasehammett/relay/internal/forge"
 	"github.com/chasehammett/relay/internal/panel"
 	"github.com/chasehammett/relay/internal/trust"
-	"github.com/chasehammett/relay/internal/workspace"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -39,23 +32,22 @@ const maxRecent = 8
 type App struct {
 	ctx context.Context
 
-	mu     sync.Mutex
-	stop   context.CancelFunc
-	done   chan struct{}
-	folder string
-	log    io.WriteCloser
+	mu       sync.Mutex
+	projects projectSessions
+	log      io.WriteCloser
 }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.log = openLog()
+	a.projects = newProjectSessions(loadPrefs().Projects)
 	if len(os.Args) > 1 {
 		go func() { _ = a.open(os.Args[1]) }()
 	}
 }
 
 func (a *App) shutdown(context.Context) {
-	a.closeLine()
+	a.closeProjects()
 	if a.log != nil {
 		_ = a.log.Close()
 	}
@@ -66,6 +58,8 @@ func (a *App) Version() string { return version }
 
 // Recent lists the folders opened before, newest first, that still exist.
 func (a *App) Recent() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	var out []string
 	for _, d := range loadPrefs().Recent {
 		if st, err := os.Stat(d); err == nil && st.IsDir() {
@@ -116,11 +110,9 @@ func (a *App) Clone(link string) string {
 // OpenFolder opens a folder from the recent list.
 func (a *App) OpenFolder(dir string) string { return errText(a.open(dir)) }
 
-// StartPage stops the line and shows the start page again.
+// StartPage shows the launcher while open Lines keep running.
 func (a *App) StartPage() {
-	a.closeLine()
-	runtime.WindowSetTitle(a.ctx, "relay")
-	runtime.WindowReloadApp(a.ctx)
+	runtime.EventsEmit(a.ctx, "projects:home")
 }
 
 func errText(err error) string {
@@ -130,78 +122,33 @@ func errText(err error) string {
 	return err.Error()
 }
 
-// open starts the line for the repository dir belongs to and shows its
-// panel. A repository with no relay.json, or one with no blueprint, is
-// offered the starter config.
-func (a *App) open(dir string) error {
-	root, err := workspace.Root(a.ctx, dir)
-	if err != nil {
-		return fmt.Errorf("%s is not inside a git repository", dir)
-	}
+// prepareLine retains the ordinary trust and config prompts for each repo.
+func (a *App) prepareLine(root string) (*projectLine, error) {
 	cfg := filepath.Join(root, "relay.json")
 	if _, err := os.Stat(cfg); errors.Is(err, os.ErrNotExist) {
 		if !a.ask("This repository has no relay.json", "Create a starter config with the default factory line? You can change its agents on the Models page.") {
-			return nil
+			return nil, nil
 		}
 		if err := panel.InitFactory(cfg); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if ok, err := a.trusted(cfg); err != nil || !ok {
-		return err
+		return nil, err
 	}
 	f, err := panel.Open(a.ctx, cfg, root, a.log)
 	if errors.Is(err, panel.ErrNoBlueprint) {
 		if !a.ask("relay.json has no factory line", "Add the default factory line to it?") {
-			return nil
+			return nil, nil
 		}
 		if err = panel.InitFactory(cfg); err == nil {
 			f, err = panel.Open(a.ctx, cfg, root, a.log)
 		}
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		_ = f.Store.Close()
-		return err
-	}
-	b := make([]byte, 18)
-	_, _ = rand.Read(b)
-	token := hex.EncodeToString(b)
-	url := "http://" + ln.Addr().String() + "/#token=" + token
-
-	a.closeLine()
-	ctx, stop := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	a.mu.Lock()
-	a.stop, a.done, a.folder = stop, done, root
-	a.mu.Unlock()
-	go func() {
-		defer close(done)
-		if err := panel.Serve(ctx, f, ln, token, nil); err != nil && a.log != nil {
-			fmt.Fprintf(a.log, "panel for %s: %v\n", root, err)
-		}
-		_ = f.Store.Close()
-	}()
-	rememberFolder(root)
-	runtime.WindowSetTitle(a.ctx, "relay · "+filepath.Base(root))
-	js, _ := json.Marshal(url)
-	runtime.WindowExecJS(a.ctx, "location.replace("+string(js)+")")
-	return nil
-}
-
-// closeLine stops the open line, if any, and waits for running stations.
-func (a *App) closeLine() {
-	a.mu.Lock()
-	stop, done := a.stop, a.done
-	a.stop, a.done, a.folder = nil, nil, ""
-	a.mu.Unlock()
-	if stop != nil {
-		stop()
-		<-done
-	}
+	return startProjectLine(a.ctx, f)
 }
 
 // trusted asks before running a repository's relay.json the first time,
@@ -236,7 +183,8 @@ func (a *App) ask(title, message string) bool {
 // prefs is what the app keeps between launches, in the user's config
 // folder: the recently opened repositories.
 type prefs struct {
-	Recent []string `json:"recent"`
+	Recent   []string `json:"recent"`
+	Projects []string `json:"projects,omitempty"`
 }
 
 func prefsPath() string {
@@ -257,8 +205,7 @@ func loadPrefs() prefs {
 	return p
 }
 
-func rememberFolder(dir string) {
-	p := loadPrefs()
+func (p *prefs) remember(dir string) {
 	recent := []string{dir}
 	for _, d := range p.Recent {
 		if d != dir && len(recent) < maxRecent {
@@ -266,15 +213,18 @@ func rememberFolder(dir string) {
 		}
 	}
 	p.Recent = recent
+}
+
+func savePrefs(p prefs) error {
 	path := prefsPath()
 	if path == "" {
-		return
+		return errors.New("desktop preferences folder unavailable")
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return
+		return err
 	}
 	b, _ := json.MarshalIndent(p, "", "  ")
-	_ = os.WriteFile(path, b, 0o600)
+	return fileio.WriteAtomic(path, b, 0o600)
 }
 
 // openLog is where the line's progress goes: the user's cache folder, since
